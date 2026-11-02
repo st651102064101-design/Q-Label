@@ -77,6 +77,12 @@
     return Math.max(0,Math.min(box.h,Number(height)||box.h));
   }
 
+  function hriOriginMm(el, barY, barH, textH) {
+    const gap = window.catalogHriGapMm?.(el) ?? 0.6;
+    const offset = window.catalogHriOffsetMm?.(el, gap) ?? Math.max(-gap, Number(el?.hri_offset_mm) || 0);
+    return el?.hri_placement === 'top' ? barY - textH - gap + offset : barY + barH + gap + offset;
+  }
+
   function zebraHri(el, dpi) {
     const dotsPerMm = (dpi || 203) / 25.4;
     return {
@@ -118,7 +124,7 @@
         }
         lines.push(line.trimEnd());continue;
       }
-      const chars=window.TextMeasure?window.TextMeasure.graphemes(paragraph):fallbackSegmenter?[...fallbackSegmenter.segment(paragraph)].map(part=>part.segment):Array.from(paragraph);let line='';for(const char of chars){if(line&&widthOf(line+char)>boxW){lines.push(line);line='';}line+=char;}lines.push(line);
+      const chars=window.TextMeasure?window.TextMeasure.graphemes(paragraph):fallbackSegmenter?[...fallbackSegmenter.segment(paragraph)].map(part=>part.segment):Array.from(paragraph);let line='';for(const char of chars){if(line&&widthOf(line+char)>boxW){const split=line.search(/\s+\S*$/u);if(split>0){lines.push(line.slice(0,split));line=line.slice(split).trimStart();}else {lines.push(line.trimEnd());line='';}}line+=char;}lines.push(line.trimEnd());
     }
     const naturalW=Math.max(.1,...lines.map(rawWidthOf)),w=el.text_wrap||el.text_auto_fit||el.text_box_width_mm?boxW:naturalW*widthScale;
     const native=el.native_text_layout,metricLine=native?Number(native.line_height_em)*fontSize:fontSize;
@@ -133,11 +139,54 @@
     const anchors={TopLeft:[0,0],TopCenter:[.5,0],TopRight:[1,0],CenterLeft:[0,.5],Center:[.5,.5],CenterRight:[1,.5],BottomLeft:[0,1],BottomCenter:[.5,1],BottomRight:[1,1]},point=anchors[el.native_text_layout.reference_point]||anchors.TopLeft;
     return{x:x-layout.w*point[0],y:y-layout.h*point[1]};
   }
+  function textBoxFrame(el,x,y,w,h){return el.text_box_border?`<rect data-text-box="true" x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#9ccc9c" stroke-width="0.3"/>`:'';}
+  function parseMarkup(kind,raw){
+    const source=String(raw??''),ranges=[];let text='';
+    const push=(chunk,style)=>{const start=text.length;text+=chunk;if(chunk&&(style.bold||style.italic))ranges.push({start,end:text.length,...style});};
+    if(kind==='rtf'){let bold=false,italic=false,i=0;const body=source.replace(/^{\\rtf1?/i,'').replace(/}$/,'');while(i<body.length){if(body[i]==='\\'){const word=/^\\([a-z]+)(-?\d+)? ?/i.exec(body.slice(i));if(word){const name=word[1].toLowerCase();if(name==='b')bold=word[2]!=='0';else if(name==='i')italic=word[2]!=='0';else if(name==='par')push('\n',{});i+=word[0].length;continue;}i++;continue;}if(body[i]==='{'||body[i]==='}'){i++;continue;}let chunk='';while(i<body.length&&body[i]!=='\\'&&body[i]!=='{'&&body[i]!=='}')chunk+=body[i++];push(chunk,{bold,italic});}return {text:text||' ',ranges};}
+    if(kind==='xaml'){const blocks=[...source.matchAll(/<(Bold|Italic|Run|TextBlock|Span)\b([^>]*)>([\s\S]*?)<\/\1>/gi)];if(!blocks.length)return {text:source.replace(/<[^>]+>/g,'')||' ',ranges};for(const block of blocks){const tag=block[1].toLowerCase(),inner=block[3].replace(/<[^>]+>/g,'');push(inner,{bold:tag==='bold'||/FontWeight\s*=\s*"Bold"/i.test(block[2]),italic:tag==='italic'||/FontStyle\s*=\s*"Italic"/i.test(block[2])});}return {text:text||' ',ranges};}
+    let bold=false,italic=false,i=0;while(i<source.length){if(source[i]==='<'){const tag=/^<\/?([a-z0-9]+)\b[^>]*>/i.exec(source.slice(i));if(tag){const name=tag[1].toLowerCase(),close=tag[0][1]==='/';if(name==='br')push('\n',{});else if(name==='b'||name==='strong')bold=!close;else if(name==='i'||name==='em')italic=!close;i+=tag[0].length;continue;}}let chunk='';while(i<source.length&&source[i]!=='<')chunk+=source[i++];push(chunk,{bold,italic});}return {text:text||' ',ranges};
+  }
+  function effectPose(name,t){
+    const s=Math.sin(t*Math.PI),s2=Math.sin(t*Math.PI*2),circle=-Math.PI/2+t*Math.PI*2;
+    const poses={
+      'Arch up':{x:t,y:.78-s*.55,rot:(t-.5)*-62,scale:1},
+      'Arch down':{x:t,y:.22+s*.55,rot:(t-.5)*62,scale:1},
+      'Circle':{x:.5+Math.cos(circle)*.34,y:.5+Math.sin(circle)*.36,rot:circle*180/Math.PI+90,scale:.72},
+      'Button':{x:t,y:.62-s*.38,rot:(t-.5)*-36,scale:.75+s*.55},
+      'Wave 1':{x:t,y:.5+s2*.32,rot:Math.cos(t*Math.PI*2)*-32,scale:1},
+      'Wave 2':{x:t,y:.5+Math.sin(t*Math.PI*3)*.28,rot:Math.cos(t*Math.PI*3)*28,scale:1},
+      'Slant up':{x:t,y:.78-t*.5,rot:-32,scale:1},
+      'Slant down':{x:t,y:.28+t*.5,rot:32,scale:1},
+      'Fade right':{x:t,y:.55,rot:0,scale:1.35-t*.85},
+      'Fade left':{x:t,y:.55,rot:0,scale:.5+t*.85},
+      'Fade up':{x:t,y:.78-t*.42,rot:0,scale:1.3-t*.75},
+      'Fade down':{x:t,y:.3+t*.42,rot:0,scale:.55+t*.75},
+      'Inflate':{x:t,y:.55,rot:0,scale:.55+s*.9},
+      'Deflate':{x:t,y:.55,rot:0,scale:1.25-s*.75},
+      'Curve up':{x:t,y:.72-s*.42,rot:(t-.5)*-42,scale:1},
+      'Curve down':{x:t,y:.28+s*.42,rot:(t-.5)*42,scale:1}
+    };
+    return poses[name]||{x:t,y:.5,rot:0,scale:1};
+  }
+  function effectPoint(name,t,w,h){
+    if(name==='Circle'){const ang=-Math.PI/2+t*Math.PI*2;return {x:w/2+Math.cos(ang)*w*(32/92),y:h/2+Math.sin(ang)*h*(15/46),rot:ang*180/Math.PI+90,opacity:1,scale:1};}
+    const p=effectPose(name,t);return {x:w*(.08+p.x*.84),y:h*(.12+p.y*.76),rot:p.rot,opacity:1,scale:p.scale};
+  }
+  function effectGlyphSize(w,h,count,name){if(name==='Circle')return h*(7/46);const n=Math.max(1,count);return Math.min(h*.22,(w*.78)/n);}
+  function effectSampleT(name,index,count){if(count<=1)return .5;return name==='Circle'?(index+.5)/count:index/(count-1);}
+  function renderEffectText(el,text,x,y){
+    const chars=Array.from(String(text||'AaBbCc')),w=Math.max(4,Number(el.text_box_width_mm)||28),h=Math.max(4,Number(el.text_box_height_mm)||14),size=effectGlyphSize(w,h,chars.length,el.text_effect),color=el.text_color||'#111';
+    let out=textBoxFrame(el,x,y,w,h);
+    chars.forEach((char,index)=>{const t=effectSampleT(el.text_effect,index,chars.length),p=effectPoint(el.text_effect,t,w,h),glyph=size*(p.scale||1);out+=`<text x="0" y="0" font-size="${glyph}" font-family="${esc(el.font_family||'Times New Roman')}" fill="${esc(color)}" opacity="${p.opacity}" dominant-baseline="middle" text-anchor="middle" transform="translate(${x+p.x} ${y+p.y}) rotate(${p.rot})">${esc(char)}</text>`;});
+    return out;
+  }
   function renderFormattedText(el,text,x,y){ if(el.letter_spacing_mm)return renderFormattedTextRanges(el,text,x,y,[]);
     const l=formattedTextLayout(el,text),color=el.text_inverse?'#fff':el.text_color||'#111',bg=el.text_inverse?'#000':el.text_background||'none';
     ({x,y}=nativeTextOrigin(el,l,x,y));
     let out=`<rect data-text-background="true" x="${x}" y="${y}" width="${l.w}" height="${l.h}" fill="${esc(bg)}"/>`;
     if(el.stroke_color&&Number(el.thickness_mm)>0)out+=`<rect x="${x}" y="${y}" width="${l.w}" height="${l.h}" fill="none" stroke="${esc(el.stroke_color)}" stroke-width="${Number(el.thickness_mm)}"${lineDash(el)}/>`;
+    out+=textBoxFrame(el,x,y,l.w,l.h);
     l.lines.forEach((line,i)=>{
       const align=el.text_align||'left',tx=x+(align==='right'?l.w:align==='center'?l.w/2:0),anchor=align==='right'?'end':align==='center'?'middle':'start';
       const justify=align==='justify'&&i<l.lines.length-1&&Array.from(line).length>1?` textLength="${l.w}" lengthAdjust="spacing"`:'';
@@ -161,7 +210,7 @@
     for(const item of targets)gaps.set(item,extra);return gaps;
   }
   function renderFormattedTextRanges(el,text,x,y,ranges){
-    const l=formattedRangeLines(el,text,ranges),align=el.text_align||'left',offset=el.vertical_align==='bottom'?l.height-l.lines.reduce((n,line)=>n+line.height*l.spacing,0):el.vertical_align==='middle'?(l.height-l.lines.reduce((n,line)=>n+line.height*l.spacing,0))/2:0;let out='';
+    const l=formattedRangeLines(el,text,ranges),align=el.text_align||'left',offset=el.vertical_align==='bottom'?l.height-l.lines.reduce((n,line)=>n+line.height*l.spacing,0):el.vertical_align==='middle'?(l.height-l.lines.reduce((n,line)=>n+line.height*l.spacing,0))/2:0;let out=textBoxFrame(el,x,y,l.width,Math.max(l.height,l.lines.reduce((n,line)=>n+line.height*l.spacing,0)));
     l.lines.forEach((line,index)=>{const gaps=justifyGaps(l,line,index,text,align);let cursor=x+(align==='right'?l.width:align==='center'?l.width/2:0),baseline=y+offset+l.lines.slice(0,index).reduce((n,item)=>n+item.height*l.spacing,0),tx=cursor-(align==='right'?line.width:align==='center'?line.width/2:0);for(const item of line.items){const color=item.style.text_inverse?'#fff':item.style.text_color||el.text_color||'#111',background=item.style.text_inverse?'#000':item.style.text_background||'none',decorations=[(item.style.underline??el.underline)?'underline':'',(item.style.strike??el.strike)?'line-through':''].filter(Boolean).join(' ')||'none',transform=l.scale!==1?` transform="translate(${tx} 0) scale(${l.scale} 1) translate(${-tx} 0)"`:'';if(background!=='none')out+=`<rect x="${tx}" y="${baseline}" width="${item.width/l.scale}" height="${item.size}" fill="${esc(background)}"${transform}/>`;out+=`<text x="${tx}" y="${baseline}" font-size="${item.size}" font-family="${esc(item.family)}" font-weight="${item.bold?'700':'400'}" font-style="${item.italic?'italic':'normal'}" text-decoration="${decorations}" text-anchor="start" dominant-baseline="hanging" opacity="${el.text_opacity??1}" fill="${esc(color)}"${transform}>${esc(item.char)}</text>`;tx+=item.width+(gaps.get(item)||0);}});return out;
   }
   function drawFormattedTextRangesCanvas(ctx,el,text,x,y,ranges){
@@ -198,6 +247,7 @@
       const canvas=document.createElement('canvas');
       canvas.width=Math.max(1,b.width);canvas.height=Math.max(1,b.height);
       const ctx=canvas.getContext('2d');
+      if(!ctx||typeof ctx.fillRect!=='function'||typeof canvas.toDataURL!=='function')return null;
       ctx.fillStyle=fill;
       window.LabelBitmap.runs(b,(px,py,w)=>ctx.fillRect(px,py,w,1));
       href=canvas.toDataURL('image/png');
@@ -427,14 +477,14 @@
         const barHeight=styledBarcode
           ? catalogBarHeight?catalogBarHeight(el,el.width_mm):Number(el.width_mm)*source.bitmap_height/source.bitmap_width
           : el.barcode_spec&&catalogBarHeight?catalogBarHeight(el,el.width_mm):Number(el.height_mm);
-        const hriGap=window.catalogHriGapMm?.(el)??0.6,hriOffset=window.catalogHriOffsetMm?.(el,hriGap)??Math.max(-hriGap,Number(el.hri_offset_mm)||0);
         if(options?.mode!=='print'&&!styledBarcode&&!el.shape_preset&&!el.table_model&&window.PictureColor){const color=window.PictureColor.markup(el,x,y,Number(el.width_mm)||1,Number(el.height_mm)||1);if(color)return color;}
-        const b = window.LabelBitmap.raster(source, mmToDots(el.width_mm, dpi), mmToDots(barHeight, dpi));
-        const d = dpi / 25.4;
+        const rasterDpi=editorDesignSheet(options)?Math.min(Number(dpi)||96,96):dpi;
+        const b = window.LabelBitmap.raster(source, mmToDots(el.width_mm, rasterDpi), mmToDots(barHeight, rasterDpi));
+        const d = rasterDpi / 25.4;
         const transparentBackground=el.transparent_background===true||el.source_format==='svg'||(!el.barcode_spec&&el.transparent_background!==false)||/^TIS Mark\s/.test(String(el.label||''));
         const background=el.text_inverse?'#000':el.text_background||(transparentBackground?'none':'#fff');
         let backgroundHeight=b.height/d,backgroundY=y;
-        if(styledBarcode){const labelHeight=formattedTextLayout({...el,text_box_width_mm:Number(el.width_mm)},barcodeText).h;backgroundHeight=barHeight+labelHeight;if(el.barcode_fill_scope==='text'){backgroundY=y+barHeight;backgroundHeight=labelHeight;}}
+        if(styledBarcode){const labelHeight=formattedTextLayout({...el,text_box_width_mm:Number(el.width_mm)},barcodeText).h;const textY=hriOriginMm(el,y,barHeight,labelHeight);backgroundY=el.barcode_fill_scope==='text'?textY:Math.min(y,textY);backgroundHeight=el.barcode_fill_scope==='text'?labelHeight:Math.max(y+barHeight,textY+labelHeight)-backgroundY;}
         let rects=background==='none'?'':`<rect data-barcode-background="true" data-fill-scope="${el.barcode_fill_scope==='text'?'text':'all'}" x="${x}" y="${backgroundY}" width="${b.width/d}" height="${backgroundHeight}" fill="${esc(background)}"/>`;
         const barFill=el.text_inverse?'#fff':String(el.barcode_spec?.bar_color||'#000');
         const barInk=editorDesignSheet(options)
@@ -444,14 +494,15 @@
         else window.LabelBitmap.runs(b, (px, py, w) => { rects += `<rect x="${x + px / d}" y="${y + py / d}" width="${w / d}" height="${1 / d}" fill="${barFill}"/>`; });
         if(styledBarcode){
           const hriSpec=window.catalogHriTextSpec?.(el,el.width_mm)||{...el,text_box_width_mm:Number(el.width_mm),text_box_height_mm:0,vertical_align:'top',text_align:el.hri_align||el.text_align||'center'};
-          rects+=`<g data-barcode-hri="true">${renderFormattedText(hriSpec,barcodeText,x,y+barHeight+hriGap+hriOffset)}</g>`;
+          const labelHeight=formattedTextLayout(hriSpec,barcodeText).h;
+          rects+=`<g data-barcode-hri="true">${renderFormattedText(hriSpec,barcodeText,x,hriOriginMm(el,y,barHeight,labelHeight))}</g>`;
         }
-        if(el.barcode_border)rects+=`<rect data-barcode-border="true" x="${x}" y="${y}" width="${b.width/d}" height="${backgroundHeight}" fill="none" stroke="${esc(el.stroke_color||'#111111')}" stroke-width="${Math.max(.01,Number(el.thickness_mm)||.2)}"/>`;
+        if(el.barcode_border)rects+=`<rect data-barcode-border="true" x="${x}" y="${backgroundY}" width="${b.width/d}" height="${backgroundHeight}" fill="none" stroke="${esc(el.stroke_color||'#111111')}" stroke-width="${Math.max(.01,Number(el.thickness_mm)||.2)}"/>`;
         return rects;
       }
       case 'text': {
         const text = ObjectData.resolve(el, data);
-        const scale=textScale(el),body=el.font_family?renderFormattedText(el,text,0,0):(()=>{const {fontSize,naturalWidth}=zebraTextStyle(el,dpi,text),color=el.text_inverse?'#fff':el.text_color||'#111',bg=el.text_inverse?'#000':el.text_background||'none';return `<rect data-text-background="true" x="0" y="0" width="${naturalWidth}" height="${el.height_mm||fontSize}" fill="${esc(bg)}"/><text x="0" y="0" font-size="${fontSize.toFixed(2)}" font-family="Arial, Helvetica, sans-serif" font-weight="400" dominant-baseline="hanging" fill="${esc(color)}">${esc(text)||' '}</text>`;})();
+        const scale=textScale(el),markup=el.text_markup?parseMarkup(el.text_markup,text):null,body=el.text_effect?renderEffectText(el,text,0,0):markup||el.text_runs?renderFormattedTextRanges({...el,font_family:el.font_family||'Arial',text_wrap:el.text_wrap!==false},markup?.text||text,0,0,markup?.ranges||el.text_runs):(el.font_family||el.text_wrap)?renderFormattedText(el,text,0,0):(()=>{const {fontSize,naturalWidth}=zebraTextStyle(el,dpi,text),color=el.text_inverse?'#fff':el.text_color||'#111',bg=el.text_inverse?'#000':el.text_background||'none';return `<rect data-text-background="true" x="0" y="0" width="${naturalWidth}" height="${el.height_mm||fontSize}" fill="${esc(bg)}"/><text x="0" y="0" font-size="${fontSize.toFixed(2)}" font-family="Arial, Helvetica, sans-serif" font-weight="400" dominant-baseline="hanging" fill="${esc(color)}">${esc(text)||' '}</text>`;})();
         return `<g transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${scale.x} ${scale.y})">${body}</g>`;
       }
       case 'barcode128':
@@ -683,20 +734,21 @@
           ? (window.catalogBarHeightMm?.(el,el.width_mm)??Number(el.width_mm)*source.bitmap_height/source.bitmap_width)
           : (el.barcode_spec&&window.catalogBarHeightMm?window.catalogBarHeightMm(el,el.width_mm):Number(el.height_mm));
         const barHeight=Math.max(1,Math.round(mmToDots(barHeightMm,dpi)));
-        const hriGap=window.catalogHriGapMm?.(el)??0.6,hriOffset=window.catalogHriOffsetMm?.(el,hriGap)??Math.max(-hriGap,Number(el.hri_offset_mm)||0);
-        const b=window.LabelBitmap.raster(source,width,barHeight),labelHeight=styledBarcode?mmToDots(formattedTextLayout({...el,text_box_width_mm:Number(el.width_mm)},barcodeText).h,dpi):0,totalHeight=barHeight+labelHeight;
+        const labelHeightMm=styledBarcode?formattedTextLayout({...el,text_box_width_mm:Number(el.width_mm)},barcodeText).h:0;
+        const textYmm=styledBarcode?hriOriginMm(el,el.y_mm||0,barHeightMm,labelHeightMm):0;
+        const b=window.LabelBitmap.raster(source,width,barHeight),labelHeight=mmToDots(labelHeightMm,dpi),textY=mmToDots(textYmm,dpi),top=styledBarcode?Math.min(y,textY):y,totalHeight=styledBarcode?Math.max(y+barHeight,textY+labelHeight)-top:barHeight;
         const transparentBackground=el.transparent_background===true||el.source_format==='svg'||(!el.barcode_spec&&!el.table_model&&!el.shape_preset&&el.transparent_background!==false)||/^TIS Mark\s/.test(String(el.label||''));
         const fill=el.text_inverse?'#000':el.text_background||(transparentBackground?'none':'#fff');
-        if(fill!=='none'){ctx.fillStyle=fill;ctx.fillRect(x,y,b.width,totalHeight);}
+        if(fill!=='none'){ctx.fillStyle=fill;ctx.fillRect(x,top,b.width,totalHeight);}
         ctx.fillStyle = el.text_inverse?'#fff':el.barcode_spec?.bar_color||'#000';
         window.LabelBitmap.runs(b, (px, py, w) => ctx.fillRect(x + px, y + py, w, 1));
         if(styledBarcode){
           const hriSpec=window.catalogHriTextSpec?.(el,el.width_mm)||{...el,text_box_width_mm:Number(el.width_mm),text_box_height_mm:0,vertical_align:'top',text_align:el.hri_align||el.text_align||'center'};
           ctx.save();ctx.scale(dpi/25.4,dpi/25.4);
-          drawFormattedTextCanvas(ctx,hriSpec,barcodeText,x*25.4/dpi,y*25.4/dpi+barHeight*25.4/dpi+hriGap+hriOffset);
+          drawFormattedTextCanvas(ctx,hriSpec,barcodeText,x*25.4/dpi,textYmm);
           ctx.restore();
         }
-        if(el.barcode_border){ctx.strokeStyle=el.stroke_color||'#111111';ctx.lineWidth=Math.max(1,mmToDots(Number(el.thickness_mm)||.2,dpi));ctx.strokeRect(x+ctx.lineWidth/2,y+ctx.lineWidth/2,Math.max(0,b.width-ctx.lineWidth),Math.max(0,totalHeight-ctx.lineWidth));}
+        if(el.barcode_border){ctx.strokeStyle=el.stroke_color||'#111111';ctx.lineWidth=Math.max(1,mmToDots(Number(el.thickness_mm)||.2,dpi));ctx.strokeRect(x+ctx.lineWidth/2,top+ctx.lineWidth/2,Math.max(0,b.width-ctx.lineWidth),Math.max(0,totalHeight-ctx.lineWidth));}
         break;
       }
       case 'text': {
@@ -704,7 +756,7 @@
         const h = el.height_dots || mmToDots(el.height_mm || 3, dpi);
         const w = el.width_dots || mmToDots(el.width_mm || 3, dpi);
         const scale=textScale(el);ctx.save();ctx.translate(x,y);ctx.scale(scale.x,scale.y);
-        if(el.font_family){ctx.scale(dpi/25.4,dpi/25.4);drawFormattedTextCanvas(ctx,el,text,0,0);}else drawFont0(ctx,text,0,0,h,w);
+        if(el.text_effect||el.text_markup||el.text_runs||el.font_family||el.text_wrap){ctx.scale(dpi/25.4,dpi/25.4);if(el.text_effect){const chars=Array.from(String(text||'')),bw=Math.max(4,Number(el.text_box_width_mm)||28),bh=Math.max(4,Number(el.text_box_height_mm)||14);ctx.fillStyle=el.text_color||'#111';chars.forEach((char,index)=>{const t=effectSampleT(el.text_effect,index,chars.length),p=effectPoint(el.text_effect,t,bw,bh);ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot*Math.PI/180);ctx.globalAlpha*=p.opacity;ctx.font=`${effectGlyphSize(bw,bh,chars.length,el.text_effect)*(p.scale||1)}px ${el.font_family||'Times New Roman'}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(char,0,0);ctx.restore();});}else {const markup=el.text_markup?parseMarkup(el.text_markup,text):null;if(markup||el.text_runs)drawFormattedTextRangesCanvas(ctx,{...el,font_family:el.font_family||'Arial',text_wrap:el.text_wrap!==false},markup?.text||text,0,0,markup?.ranges||el.text_runs);else drawFormattedTextCanvas(ctx,el,text,0,0);}}else drawFont0(ctx,text,0,0,h,w);
         ctx.restore();
         break;
       }
@@ -888,7 +940,8 @@
         const { hmm, wmm, naturalWidth } = zebraTextStyle(el, dpi, text);
         h = Math.max(hmm, hmm * 0.9);
         w = Math.max(.1, naturalWidth);
-        if(el.font_family){const layout=formattedTextLayout(el,text);w=layout.w;h=layout.h;({x,y}=nativeTextOrigin(el,layout,x,y));}
+        if(el.text_effect){w=Math.max(1,Number(el.text_box_width_mm)||28);h=Math.max(1,Number(el.text_box_height_mm)||14);}
+        else if(el.font_family||el.text_wrap||el.text_markup||el.text_runs){const layout=formattedTextLayout(el,el.text_markup?parseMarkup(el.text_markup,text).text:text);w=layout.w;h=layout.h;({x,y}=nativeTextOrigin(el,layout,x,y));}
         const scale=textScale(el);w*=scale.x;h*=scale.y;
       } else if (el.type === 'barcode128' || el.type === 'code39' || el.type === 'code93' || el.type === 'ean13') {
         const size = symbolSize(el, dpi, data);
@@ -903,7 +956,8 @@
         if(el.font_family&&el.barcode_bars&&el.barcode_spec?.show_text!==false){
           const barH=window.catalogBarHeightMm?.(el,w)??w*el.barcode_bars.bitmap_height/el.barcode_bars.bitmap_width;
           const hriSpec=window.catalogHriTextSpec?.(el,w)||{...el,text_box_width_mm:w,text_box_height_mm:0,vertical_align:'top'};
-          h=barH+formattedTextLayout(hriSpec,el.barcode_spec.text).h;
+          const hriH=formattedTextLayout(hriSpec,el.barcode_display_text||el.barcode_spec.text||'').h;
+          if(el.hri_placement==='top'){y-=hriH;h=barH+hriH;}else h=barH+hriH;
         }else if(el.barcode_spec&&window.catalogBarHeightMm)h=window.catalogBarHeightMm(el,w);
       } else if (el.type === 'box' || el.type === 'ellipse' || el.type === 'inverse' || el.type === 'line') {
         w = Number(el.width_mm) || 0; h = Math.max(Number(el.height_mm) || 0, el.thickness_mm || 0.3);
@@ -995,5 +1049,5 @@
     }
   }
 
-  window.LabelPreview = { renderPreviewSVG, renderElement, renderShapeOutline, rasterizeCanvas, rasterizeDesignSheetCanvas, canvasToGraphicBytes, computeBoxes, drawFormattedTextCanvas, drawFormattedTextRangesCanvas, renderFormattedTextRanges, formattedRangeLines, updateTableSVG };
+  window.LabelPreview = { renderPreviewSVG, renderElement, renderShapeOutline, rasterizeCanvas, rasterizeDesignSheetCanvas, canvasToGraphicBytes, computeBoxes, drawFormattedTextCanvas, drawFormattedTextRangesCanvas, renderFormattedTextRanges, formattedRangeLines, updateTableSVG, effectPose };
 })();

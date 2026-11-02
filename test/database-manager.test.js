@@ -79,6 +79,14 @@ test('replacing a linked source with Data Builder removes previous provider cred
  }finally{h.dom.window.close();}
 });
 
+test('connection file picker stays in the properties column',async()=>{
+ const h=await harness();try{
+  const file=h.d.querySelector('main input[type=file]');
+  assert.equal(file.parentElement.className,'dbm-actions');
+  assert.equal(file.parentElement.contains(h.d.querySelector('[aria-label="Refresh"]')),false);
+  assert.match(h.w.document.querySelector('style').textContent,/\.dbm-actions input\[type=file\]\{[^}]*max-width:100%/);
+ }finally{h.dom.window.close();}
+});
 test('late local source upload cannot overwrite a reopened manager',async()=>{
  const h=await harness();try{
   let resolve;const file=h.d.querySelector('input[type=file]');Object.defineProperty(file,'files',{value:[{name:'late.csv',arrayBuffer:()=>new Promise(r=>resolve=r)}]});const pending=file.onchange();h.d.close();h.w.DatabaseSetupUI.open();await wait(h.w);const before=JSON.stringify(h.w.editing);resolve(Buffer.from('id,name\n999,Stale'));await pending;await new Promise(r=>setTimeout(r,20));assert.equal(JSON.stringify(h.w.editing),before);

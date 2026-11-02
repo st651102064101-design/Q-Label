@@ -3,7 +3,15 @@
 #objectProperties .op-native-symbology label{display:flex;align-items:center;gap:8px;margin:0;min-width:0;}
 #objectProperties .op-native-symbology label>span{flex:none;}
 #objectProperties .op-native-symbology input,#objectProperties .op-native-symbology select{box-sizing:border-box;padding:6px 9px;min-height:34px;min-width:0;font:13px 'Segoe UI',sans-serif;color:var(--text,#334155);background:var(--card,#fff);border:1px solid var(--border,#d7dee8);border-radius:6px;}
-#objectProperties .op-native-symbology input:focus-visible,#objectProperties .op-native-symbology select:focus-visible{outline:2px solid #16a34a;outline-offset:1px;}
+#objectProperties .op-native-symbology input:focus-visible,#objectProperties .op-native-symbology select:focus-visible,#objectProperties .op-native-symbology .sym-bcid-face:focus-visible{outline:2px solid #16a34a;outline-offset:1px;}
+#objectProperties .op-native-symbology .sym-bcid{position:relative;flex:1;min-width:0;}
+#objectProperties .op-native-symbology .sym-bcid-native{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;}
+#objectProperties .op-native-symbology .sym-bcid-face{width:100%;justify-content:space-between;text-align:left;}
+#objectProperties .op-native-symbology .sym-bcid-face::after{content:'';width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid currentColor;}
+#objectProperties .op-native-symbology .sym-bcid-menu{position:absolute;z-index:40;left:0;right:0;top:calc(100% + 4px);max-height:240px;overflow-y:scroll;margin:0;padding:4px;border:1px solid var(--border,#d7dee8);border-radius:6px;background:var(--card,#fff);box-shadow:0 8px 24px #0f172a26;}
+#objectProperties .op-native-symbology .sym-bcid-menu[hidden]{display:none;}
+#objectProperties .op-native-symbology .sym-bcid-menu button{display:block;width:100%;min-height:28px;justify-content:flex-start;border:0;border-radius:4px;background:transparent;text-align:left;}
+#objectProperties .op-native-symbology .sym-bcid-menu button[aria-selected="true"]{background:#2563eb;color:#fff;}
 #objectProperties .op-native-symbology input:disabled,#objectProperties .op-native-symbology select:disabled{background:var(--panel,#f8fafc);color:var(--muted,#94a3b8);}
 #objectProperties .op-native-symbology input[type=checkbox]{min-height:0;height:14px;width:14px;margin:0;accent-color:#16a34a;}
 #objectProperties .op-native-symbology button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:6px 10px;font:12px 'Segoe UI',sans-serif;background:var(--card,#fff);color:var(--text,#334155);border:1px solid var(--border,#d7dee8);border-radius:6px;}

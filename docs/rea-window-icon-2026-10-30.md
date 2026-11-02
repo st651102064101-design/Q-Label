@@ -1,0 +1,7 @@
+# Q LABEL window icon, 2026-10-30
+
+User requested the current application identity on the taskbar. The existing SVG and ICO are Q LABEL's green label logo. The packaged BrowserWindow referred to build/icon.png inside app.asar, but the build directory was excluded. The packaged resources already include qlabel-document.ico. The window now uses that file; development uses build/icon.png. The EXE resource editing remains disabled; Windows shortcuts that use the executable icon may still show Electron.
+
+REA MCP tools were absent from the current catalog; the specified checkout README and MCP contract were unavailable because D:/Projects/Bratender/rea is missing. CLI fallback: scripts/rea-local.ps1, REA 6.7.0, inspect-pe-resources D:/Programs/BarTend.exe --format json, evidence ev_79d99bb97f53caaf03bea68fb16fe5980bc26a24e3192d80856017849a7b970b, output D:/QLabel-agent-work/bartend-icon-resources.json. SHA-256 0414401957c22df9c7bee4771934ccb5921b490afabe32c6b03e44b7e3bbf4d3. The PE resource inventory identifies icon-group resources but does not decode images or observe shell/window loading. No BarTender visual or behavior equivalence is asserted; the requested logo is Q LABEL's own.
+
+Superpowers: using-superpowers, systematic-debugging and test-driven-development. Targeted test fails before the implementation and passes afterwards. Full basic-suite and installed Windows taskbar verification are recorded separately in the final report.

@@ -17,3 +17,44 @@ test('native paragraph auto-fit keeps an unbreakable word on one line',()=>{
  const svg=api.renderElement(el,96,{},{});assert.equal((svg.match(/<text /g)||[]).length,1);assert.match(svg,/>ABCDEFGHIJKLMNOPQRSTUVWXYZ<\/text>/);
 });
 
+
+test('wrapped text without an explicit font renders multiple lines and has a wrapped selection box',()=>{
+ const api=preview(),el={type:'text',text:'alpha beta gamma delta',height_mm:4.5,width_mm:4.5,text_wrap:true,text_box_width_mm:12};
+ const svg=api.renderElement(el,203,{},{}), box=api.computeBoxes({elements:[el]}, {})[0];
+ assert.ok((svg.match(/<text /g)||[]).length>1,'wrapped text must render several lines');
+ assert.equal(box.w,12); assert.ok(box.h>4);
+});
+
+test('wrapped text uses a Zebra field block while normal text remains a single field',()=>{
+ const {renderLabelBody}=require('../lib/zpl');
+ const text={type:'text',x_mm:1,y_mm:1,text:'alpha beta gamma delta',height_mm:3,width_mm:3,text_wrap:true,text_box_width_mm:12};
+ const template={dpi:203,width_mm:100,height_mm:40,elements:[text]};
+ assert.match(renderLabelBody(template,{}),/\^FB96,\d+,/);
+ assert.doesNotMatch(renderLabelBody({...template,elements:[{...text,text_wrap:false}]},{}),/\^FB/);
+});
+
+test('wrapped text breaks between words before splitting a word',()=>{
+ const api=preview(),el={type:'text',text:'one two three',height_mm:4.5,text_wrap:true,text_box_width_mm:11};
+ const svg=api.renderElement(el,203,{},{});
+ const lines=[...svg.matchAll(/<text\b[^>]*>(.*?)<\/text>/g)].map(m=>m[1]);
+ assert.deepEqual(lines,['one','two','three']);
+});
+test('wrapped text draws the box shown in the tool preview',()=>{
+ const api=preview(),svg=api.renderElement({type:'text',text:'Sample Text',font_family:'Arial',text_wrap:true,text_box_width_mm:36,text_box_border:true},203,{},{});
+ assert.match(svg,/data-text-box="true"/);assert.match(svg,/Sample Text/);
+});
+test('transformed text places every character on the effect',()=>{
+ const api=preview(),svg=api.renderElement({type:'text',text:'AaBbCc',font_family:'Arial',text_effect:'Arch up',text_box_width_mm:28,text_box_height_mm:14},203,{},{});
+ assert.equal((svg.match(/<text /g)||[]).length,6);assert.match(svg,/rotate\(/);
+});
+test('circle text uses the same ellipse and letter size as the menu tile',()=>{
+ const api=preview(),w=92,h=46,svg=api.renderElement({type:'text',text:'AaBbCc',font_family:'Times New Roman',text_effect:'Circle',text_box_width_mm:w,text_box_height_mm:h,text_box_border:true},203,{},{});
+ const placed=[...svg.matchAll(/translate\(([-0-9.]+) ([-0-9.]+)\) rotate\(([-0-9.]+)\)/g)].map(m=>m.slice(1).map(Number));
+ assert.equal(placed.length,6);
+ placed.forEach((p,index)=>{const ang=-Math.PI/2+((index+.5)/6)*Math.PI*2;assert.ok(Math.abs(p[0]-(w/2+Math.cos(ang)*32))<0.02);assert.ok(Math.abs(p[1]-(h/2+Math.sin(ang)*15))<0.02);assert.ok(Math.abs(p[2]-(ang*180/Math.PI+90))<0.02);});
+ assert.match(svg,/font-size="7"/);
+});
+test('html markup draws bold text inside the wrap box',()=>{
+ const api=preview(),svg=api.renderElement({type:'text',text:'Sample <b>Text</b>',font_family:'Arial',text_markup:'html',text_wrap:true,text_box_width_mm:36,text_box_border:true},203,{},{});
+ assert.match(svg,/font-weight="700"/);assert.match(svg,/>T<\/text>/);
+});

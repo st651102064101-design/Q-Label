@@ -1,3 +1,255 @@
+## Project home without loading text v1.417 (2026-11-02)
+
+- Project cards no longer render Loading preview or Preview unavailable. The startup cover lifts after thumbnails settle (700 ms cap). REA MCP is not connected.
+
+## Placed text matches the tool sample v1.416 (2026-11-02)
+
+- A Text menu tool applies its sample text before the canvas editor opens, so Curve down stays AaBbCc instead of falling back to Text. The editor draws one selection or hover rectangle; the extra text-box stroke is not painted on the design canvas. REA MCP is not connected.
+
+## Circle label matches the menu tile v1.415 (2026-11-02)
+
+- Placed Circle text uses the menu tile ellipse (radius 32/92 by 15/46) and letter size 7/46 of the box height. REA MCP is not connected. This is still a Q LABEL approximation of the BarTender warp, not a traced glyph path.
+
+## Text menu without markup containers v1.414 (2026-11-02)
+
+- The Text menu no longer lists Markup Language Containers, RTF, HTML, or XAML. REA MCP is not connected. Existing markup objects already on a label keep their properties.
+
+## Circle transform tile v1.413 (2026-11-02)
+
+- The Circle transformed-text sample draws six letters around a ring in the menu tile and the hover tooltip. REA MCP is not connected. The curve is a Q LABEL approximation of the named effect.
+
+## Database field icon v1.412 (2026-11-02)
+
+- The database-field icon stays on a selected object after the selection chrome refreshes, including when several objects are selected together. REA MCP is not connected. This is Q LABEL selection chrome.
+
+## Database Setup file row v1.411 (2026-11-02)
+
+- The connection file picker and its action buttons stay in the properties column. They no longer cover the sidebar tools. REA MCP is not connected. This is Q LABEL Database Setup layout.
+
+## Template filter chip v1.410 (2026-11-02)
+
+- Choosing a filter closes the Add Filter dialog immediately. The applied filter appears beside Add Filter as a button with the category icon, the filter name, and a remove mark. REA MCP is not connected. This is Q LABEL Template Manager.
+
+## Editable template filter v1.409 (2026-11-02)
+
+- Editable only shows a plus icon. Turning it on lists templates whose files match a verified editable package, including a local file that shares its name with a cloud card. REA MCP is not connected. This is Q LABEL Template Manager.
+
+## Markup language properties v1.408 (2026-11-02)
+
+- Double-clicking an RTF, HTML, or XAML text object opens Markup Language Text properties: language, ignore page setup, automatic or fixed height, width, height, and content scale. Switching the sample language replaces the matching sample text. REA MCP is not connected. This is Q LABEL text properties.
+
+## Barcode symbology change v1.407 (2026-11-02)
+
+- Changing symbology updates the encoded symbol. An empty source no longer blocks the change with the 10,000-character message; a short sample that the new symbology accepts is encoded instead. The symbology list scrolls. REA MCP is not connected. This is Q LABEL barcode properties.
+
+## Transformed text placement v1.406 (2026-11-02)
+
+- Transformed text rotates each character around its own center and sizes the glyphs from the box so the word stays on the arch, circle, wave, slant, fade, inflate, or curve. Circle letters are spaced around the ring. REA MCP is not connected. The curves follow the named effects; they are not traced BarTender glyph paths.
+
+## Light default workspace v1.405 (2026-11-02)
+
+- The editor workspace defaults to light gray `#d1d5db`. A saved copy of the previous dark default `#4b5563` is replaced. A color the user chose in Preview Settings stays. REA MCP is not connected. This is Q LABEL workspace chrome.
+
+## All labels uses the recent table v1.404 (2026-11-02)
+
+- All labels follows the same list or grid choice as Recent projects. In the list it shows Name and Last opened. REA MCP is not connected. This is Q LABEL Project Home.
+
+## Ribbon command highlight v1.403 (2026-11-02)
+
+- A ribbon command no longer keeps the green active fill after the click. The fill appears while the pointer is over the button or while the button is pressed under the pointer. REA MCP is not connected. This is Q LABEL ribbon chrome.
+
+## Startup window stays hidden until Project Home v1.402 (2026-11-02)
+
+- A normal launch keeps the window hidden until Project Home has been drawn, then shows it once. The startup cover stays up until that draw. Opening a label file still waits for the document paint. REA MCP is not connected. This is Q LABEL startup presentation.
+
+## Preview pan and ruler ticks v1.401 (2026-11-02)
+
+- A pan from the scrollbars, mouse wheel, or middle button stays where it stopped. Zoom still bakes into the paper size. Ruler ticks outside the paper are light so they show on the dark workspace. REA MCP is not connected. This is Q LABEL workspace navigation.
+
+## Draft cover background v1.400 (2026-11-02)
+
+- A draft library template whose embedded preview has one non-white color around the edges gets that color as a full-page box behind the exported objects. A white cover and a template that already has a full-page box are left unchanged. REA MCP is not connected. The color is sampled from the preview image, not from a BarTender background record.
+
+## Transformed text gallery v1.399 (2026-11-02)
+
+- Each Transformed Text menu tile draws its own AaBbCc sample: arch, circle, button, wave, slant, fade, inflate, deflate and curve. The placed object uses the same pose. REA MCP is not connected. The curves follow the BarTender effect names; they are not a traced copy of BarTender's glyph outlines.
+
+## Page Setup tab panels v1.398 (2026-11-02)
+
+- A selected Page Setup tab hides the other panels. The two-column grid applies only to the visible panel, so the hidden attribute is not overridden. REA MCP is not connected. This is Q LABEL dialog chrome.
+
+## Text tools and wrap box v1.397 (2026-11-02)
+
+- Normal Wrapped keeps a fixed box and reflows when the box is resized. Word Processor, transformed text, RTF, HTML and XAML insert real text objects. Hovering a text tool shows a sample and a description. REA MCP is not connected. Transform geometry is a Q LABEL approximation of the BarTender effect names, not a measured BarTender text path.
+
+## Project home data starts immediately v1.396 (2026-11-02)
+
+- Settings, the label list, and the version request start while the rest of the editor scripts load. Project Home says it is loading until that data arrives, then shows the real recent projects. REA MCP is not connected. This does not change label geometry.
+
+## Startup stays on Project Home v1.395 (2026-11-02)
+
+- A normal launch keeps the project cover over the editor, removes the paper skeleton, and does not open the New Label wizard. The cover is removed when Project Home is shown. Opening a label file still goes to that document. REA MCP is not connected. This is Q LABEL startup routing.
+
+## Ribbon tab underline while focused v1.394 (2026-11-02)
+
+- `test/focus-appearance.test.js` keeps the inset underline on a selected ribbon tab while that tab has focus. The general focus policy still removes outlines and shadows from other controls. REA MCP is not connected. This is Q LABEL chrome, not a BarTender tab measurement.
+
+## Normal shortcut opens Project Home v1.393 (2026-11-02)
+
+- A normal application launch shows Project Home and does not create a blank New template. Opening a label file still goes straight to that document. `test/startup-home-performance-runtime.js` expects Home to be visible and `editing` to stay empty. REA MCP is not connected. This is Q LABEL startup routing, not a BarTender start page.
+
+## Draft sheet fits the artwork v1.392 (2026-11-02)
+
+- `test/draft-sheet.test.js` shrinks a draft label that is taller than its objects down to the artwork, leaves a label that already matches, and converts a tiny inch-sized draft on a large sheet into millimeters. A library file without its own page size uses the template size. REA MCP is not connected. This is draft sheet sizing, not a verified native page layout.
+
+## Recent project remove confirm v1.391 (2026-11-02)
+
+- `test/project-home.test.js` expects the recent-row close button to ask through `confirmAction` before calling `removeProjectFromRecent`. Cancelling leaves the row. Confirming removes it from Recent and leaves the file in All labels. REA MCP is not connected. This is Q LABEL's existing modern confirm dialog, not a native browser alert.
+
+## File menu icon color v1.390 (2026-11-02)
+
+- `test/ribbon-file-hover.test.js` expects each File command icon to keep a filled color, including the yellow folder, blue disk, green arrow, red close mark, amber page marks, teal history clock, and orange exit arrow. Hover does not repaint the icons green. REA MCP is not connected. These are desktop-style icon colors, not a measured BarTender icon set.
+
+## Editor first paint v1.389 (2026-11-02)
+
+- Cold start draws a blank label in the editor before the template list returns. Project Home stays hidden until the user asks for it. `test/startup-home-performance-runtime.js` expects the label canvas without the home page or the paper skeleton. REA MCP is not connected. This is Q LABEL startup chrome, not a BarTender start page.
+
+## Recovered draft objects v1.388 (2026-11-02)
+
+- `test/btw-draft-library.test.js` keeps a dropped pie shape, rich text, and an unsupported barcode in the draft under their exported names. The shape is a colored box, the rich text is text, and the barcode is a Code 128 placeholder. `verification.complete` stays false. REA MCP is not connected. This is not a verified native package.
+
+## Startup skeleton and undo hover v1.387 (2026-11-02)
+
+- `test/undo-dropdown.test.js` expects one thin gray line around the Undo control on hover. `test/project-home.test.js` expects the startup script to remove the home skeleton immediately and not build placeholder rows. The real Home shell is shown when its script loads. REA MCP is not connected. This is Q LABEL chrome, not a BarTender control.
+
+## Library object gaps v1.386 (2026-11-02)
+
+- `test/btw-draft-library.test.js` keeps a QR code that has height but no cached width, and fills a solid box from its OLE object color when FillStyle is None. A filename audit of the 477 measured library files records which drafts keep every exported object. Shapes, tables, rich text, RFID, magnetic stripe and several barcode types remain unsupported. Label background color is not in objects.xml. REA MCP is not connected. This is draft geometry, not a verified native package.
+
+## Preview zoom and pan cost v1.385 (2026-11-02)
+
+- `test/preview-navigation.test.js` keeps the cursor on the same paper point when zoom continues, without reading the scaled label. The zoom animation does not rebuild the label or redraw the ruler; those wait until navigation is idle. REA MCP is not connected. This is Q LABEL workspace navigation.
+
+## Preview zoom and pan v1.384 (2026-11-02)
+
+- `test/preview-navigation.test.js` keeps the cursor anchor while a zoom frame scales the existing paper instead of changing its layout size. During zoom and pan the ruler canvas is not reallocated and its blur is suspended. REA MCP is not connected; this is Q LABEL workspace navigation, not a BarTender control.
+
+## Undo split caret v1.383 (2026-11-02)
+
+- `test/undo-dropdown.test.js` keeps the history caret beside the Undo button, outside the window drag region, and without its own hover border. The pair uses one background while the pointer is over it. This matches the Word quick-access screenshot. REA MCP is not connected and no BarTender control was reconstructed.
+
+## Draft corner, UPC, and sample text v1.382 (2026-11-02)
+
+- `test/btw-draft-library.test.js` keeps a native UPC bar box at its centered position and groups the digits, places a right-aligned rule on the right half of the label, and keeps centered never-print sample text on the design. The draft wizard finish uses a rectangle so a corner picture is not clipped by the default rounded corner. This follows the embedded preview compared with objects.xml. REA MCP is not connected. It is not a verified native package.
+
+## Quick access caret v1.381 (2026-11-02)
+
+- `test/undo-dropdown.test.js` keeps the Undo history caret at a 8×5 view and a size that overrides the shared 22 px button icon rule. This is Q LABEL title-bar chrome matched to the Word screenshot. REA MCP is not connected and no BarTender control was reconstructed.
+
+## Draft overlap and editor raster v1.380 (2026-11-02)
+
+- `test/btw-draft-library.test.js` measures a bottom reference from the label bottom only when VerticalAlignment is Bottom, keeps a bottom reference without that alignment in top-down coordinates, formats data-source human-readable text with its character template and hidden prefix, and applies a stored date output pattern such as MMyy. `test/barcode-corner-radius.test.js` draws top human-readable text above the bars. Placement remains `draft-xml-geometry`. The rule comes from the embedded preview compared with objects.xml, not from a new REA trace, and it is not a verified native package. `docs/rea-draft-object-placement-2026-11-01.md` records that limit.
+
+## Template list duplicate v1.379 (2026-11-01)
+
+- `test/template-browser.test.js` verifies the installed A4A card is not listed beside the cloud card with the same file name. The remaining card keeps the cloud description and stays preview-only. BarTender's hosted Template Manager shows that one cloud card; the installed copy was a Q LABEL extra. Native list pixels were not remeasured.
+
+## Draft object placement v1.378 (2026-11-01)
+
+- `test/btw-draft-library.test.js` keeps exported pictures, fits text into its XML box, holds text at the label edge, and moves lines that start beyond half the label onto the label. `test/barcode-corner-radius.test.js` keeps a draft barcode at its XML height. `test/editor-hit-raster.test.js` uses 96 dpi for text hit testing when a 600 dpi document has eight or more objects. Placement remains `draft-xml-geometry`; it is not a verified native package. `docs/rea-draft-object-placement-2026-11-01.md` records that no new native layout measurement was taken.
+
+## Template card preview v1.377 (2026-11-01)
+
+- `test/template-browser.test.js` verifies an installed card with an empty thumbnail uses the single cloud preview for the same `.btw` file name and rewrites the S3 address to the public CDN. A card still falls back to “Label preview” when that unique cloud image is absent. Native card pixels were not remeasured; the hosted browser evidence is reused in `docs/rea-template-card-preview-2026-11-01.md`.
+
+## Fast document opening v1.371 (2026-10-30)
+
+- `test/document-startup.test.js`: completed launch survives delayed full init; geometry/chrome load before first document paint; optional script flight deduplication and retry. New unit inventory includes this file.
+- `test/document-startup-runtime.js`: isolated real Electron cold/warm opening, fixture file hashes, no Home/skeleton, object count, zoom 77%, missing/corrupt file handling and timings. No printer hardware benchmark.
+- Repaired stale Save As/native editor test harnesses, keeping assertions and Documents policy; focused five-file verification 115/115. Restored six-column barcode layout, effective gap controls, exact unchanged margins and system-unit border width; focused baseline UI verification115/115 and targeted Chromium runtime passed. Retired database catalog now has 21 active choices; both Excel Online and Google Sheets absence checks retained.
+
+## Document launch zoom and Symbol modal v1.370 (2026-10-30)
+
+- `test/project-home.test.js`: file launch presentation and 77% zoom guard; `test/tool-placement.test.js`: Symbol Font Character opens the picker without opening the Symbols menu. Inventory unchanged. Timing and UI behavior require Electron runtime checks.
+
+## Wizard banner height v1.345 (2026-10-30)
+
+- `test/printer-resolution.test.js`: fixed banner CSS; `test/wizard-banner-height-runtime.js`: Electron measures 80 px across all 10 step states including empty and multiline descriptions. Test inventory unchanged.
+
+## SVG import size v1.345 (2026-10-30)
+
+- `test/svg-import-size.test.js`: small SVG physical size from CSS pixels, 30 mm cap, label-bound fit, invalid dimensions. Inventory adds this test file.
+- `test/svg-import-size-runtime.js`: imports a 16 × 16 px SVG through the production file-change handler in an isolated Electron profile and verifies 4.2333 × 4.2333 mm plus 1024 px raster cache.
+- REA inspected BarTend.exe and traced the installed LeadTools SVG filter. The filter parses SVG, but REA did not establish BarTender's default object sizing; this is a Q LABEL fix, with native sizing unverified.
+
+## Documents projects v1.345 (2026-10-30)
+
+- `test/project-storage.test.js`: isolated legacy copy, collision, recent missing path, Documents restriction, first Save, Save As single file and real main IPC save/overwrite. `test/project-home.test.js`: missing project shows location and does not switch current. Unit inventory adds project-storage test. Verify isolated Electron and full suite before deployment.
+
+## Documents project storage — work in progress (2026-10-30)
+
+- `test/project-storage.test.js`: legacy-copy collision preservation, missing recent paths, existing recent-path upgrade, Documents path boundary and Save As single-file flow. Inventory adds `test/project-storage.test.js`. Not deployed; complete Save As and missing-file integration checks plus full suite before release.
+- `test/project-home.test.js`: missing-file warning leaves the existing project selected.
+
+## Home skeleton geometry v1.344 (2026-10-30)
+
+- `test/home-skeleton-layout-runtime.js`: 5 project rows in list/grid measured against actual Home geometry in isolated Electron. `test/project-home.test.js` covers saved view and row contents. Tests do not prove pixel parity at every window size. Unit inventory unchanged.
+
+## Undo dropdown v1.343 (2026-10-30)
+
+- `test/undo-dropdown.test.js`: newest-first labels, multi-step undo, Cancel and disabled state. `test/undo-dropdown-runtime.js`: actual Electron renderer two-step undo and redo stack. Unit inventory adds `test/undo-dropdown.test.js`. Native dropdown stacking and physical printer behavior unverified.
+
+## Home SVG v1.342 (2026-10-30)
+
+- `test/project-home.test.js`: brand points to an existing GUI SVG asset. Inventory unchanged.
+
+## Home skeleton and text placement v1.341 (2026-10-30)
+
+- `test/project-home.test.js`: skeleton follows list/grid and includes row placeholders. `test/tool-placement.test.js`: text placement uses both dragged dimensions. Physical mouse and printer output remain unverified. Inventory unchanged.
+
+## Parallel startup and immediate reload v1.340 (2026-10-30)
+
+- `test/startup-parallel.test.js`: settings and project-list requests start together and delayed fixture overlaps; inventory adds this unit test. `test/unsaved-document.test.js`: hot reload proceeds for dirty/unsaved drafts without writing them; user authorized discarding uncommitted work. `test/project-home.test.js` retains startup skeleton and home behavior. `test/startup-home-performance-runtime.js`: real Electron startup with 350 ms delayed IPC, home visible and calls beginning within 200 ms. Real performance depends on IPC and disk.
+
+## Responsive recent columns v1.339 (2026-10-30)
+
+- `test/recent-thumbnails.test.js`: responsive track configuration and 20 px icons. `test/recent-alignment-runtime.js`: 1–6 columns at widths 70, 120, 148, 180, 240 and 400 px with no overflow. Native layout unverified; test inventory unchanged.
+
+## Live renderer updates v1.338 (2026-10-30)
+
+- `test/hot-reload.test.js`: unpacked renderer configuration and retry after unsaved work is saved. `test/hot-reload-runtime.js`: real Electron file watch, deferred reload, same window and updated content; isolated profile. New test inventory: `test/hot-reload.test.js`. Main/preload changes still require restart.
+
+## Ribbon dropdowns above Page Setup v1.337 (2026-10-30)
+
+- `test/ribbon-hover-menus-runtime.js`: hit-tests Text, Picture, Barcode, Table and Symbols menus over Page Setup, and checks open/close/hover. Native stacking not verified. Unit test inventory unchanged.
+
+## Print footer wrapping v1.336 (2026-10-30)
+
+- `test/print-regressions.test.js`: footer wraps and actions do not shrink. `test/print-footer-runtime.js`: visible action bounds and scrolling at widths 460, 360 and 300 px in Electron. Unit test inventory unchanged. Native BarTender layout not verified.
+
+## Table dropdown above Shapes v1.335 (2026-10-30)
+
+- `test/ribbon-hover-menus.test.js`: hover dismissal hides the Table menu top layer. `test/ribbon-hover-menus-runtime.js`: overlapping Shapes dialog and Table menu hit testing and dropdown close/open. Test inventory unchanged. Native behavior not verified.
+
+## Normal Wrapped v1.334 (2026-10-30)
+
+- `test/native-text-layout.test.js`: wrapped SVG layout and selection without font, word boundaries, normal comparison, Zebra field block. Real printer and resizing behavior remain unverified. Test inventory unchanged.
+
+## Window icon v1.333 (2026-10-30)
+
+- `test/app-branding.test.js`: checks the packaged icon path and development icon path. Windows taskbar display requires a runtime check. Test inventory unchanged.
+
+## Text menu placement v1.332 (2026-10-30)
+
+- `test/tool-placement.test.js`: normal/wrapped menu entries are draggable and preserve wrapped payload; existing placement tests retain selection, dragging and cancel behavior. Existing inventory unchanged.
+- `test/tool-menus-runtime.js`: isolated Electron verifies click arms placement without insertion, pointer placement of Normal and Normal Wrapped, native drag events and drop of Wrapped, ghost, and disabled entries. Exact native BarTender menu interaction remains unverified.
+- Verification: focused unit 42/42 passed; isolated Electron runtime passed. `npm run test:basic`: 1,400/1,409 passed, 9 failed, 0 skipped; all three legacy stages passed and no undocumented tests. The nine failures match the pre-change baseline. Report `test/basic-unit-result.json`, full log `D:/QLabel-agent-work/text-menu-basic.log`.
+
+## ZDesigner network port and printer prefetch v1.331 (2026-10-30)
+
+- `test/print-regressions.test.js`: resolve ZDesigner port, single TCP send, no fallback retry after ambiguous send, USB fallback, invalid address, prefetch before dialog and selection race. Existing test inventory unchanged. Printer hardware output requires verification.
+- Verification: `node --test test/print-regressions.test.js` 45 passed, 0 failed; isolated `test/print-pdf-runtime.js` passed PDF output. `npm run test:basic`: 1,398/1,407 passed, 9 failed, 0 skipped, all three legacy stages passed and no undocumented tests. The nine failures match the recorded pre-change baseline. Report `test/basic-unit-result.json`, log `D:/QLabel-agent-work/zdesigner-basic-final.log`. User confirmed physical output using ZDesigner ZT411; latest diagnostic records one label at 13:32:23 local time and Windows queue is empty.
+
 ## Recently Used Objects two columns v1.330 (2026-10-30)
 
 - `test/recent-thumbnails.test.js` checks two flexible columns and 20 px SVG icons while retaining existing recent-object behavior; test inventory unchanged.
@@ -162,6 +414,10 @@
 ## Editable A4A BarTender library import v1.248 (2026-10-27)
 
 - `test/a4a-native-package.test.js` verifies the exact BTW SHA-bound package, four separate original text/Data Matrix objects, their original source references, live shared-source changes and explicit native form exclusion.
+- `test/library-reopen.test.js` verifies a saved native document reopens as four objects, keeps an edited shared CAGE value on both text and Data Matrix, and encodes that resolved value into the image barcode without flattening to one preview picture.
+- `test/library-industry-batches.test.js` verifies Template Manager industry filters summarize the measured export batch. Barcode, text, line/grid/table, and other object tags are counted from `objects.xml`. Only the admitted A4A hash is editable; a cloud card with the same filename stays preview-only.
+- `test/printer-resolution.test.js` verifies that after a preview-only library selection the Starting Point document line names the measured blocker classes and still disables Next and Finish. `docs/rea-part-g-template-open-2026-11-01.md` records the REA CLI evidence that the native Template Browser returns a selected file and does not open the label object model.
+- `test/btw-draft-library.test.js` verifies a measured export opens as separate draft text, barcode, and line objects with source values, and that a different file hash does not receive that draft. Draft placement is not a verified native package.
 - `test/btw-native-forms.test.js` verifies whitespace-formatted native PromptValues XML is retained; `test/printer-resolution.test.js` verifies the unsupported native form control is visibly disabled and cannot be forced on at Finish.
 - `electron test/a4a-native-import-runtime.js` exercises the production library IPC and wizard Finish with the real A4A fixture, edits CAGE shared data, confirms text and barcode inputs update, explicitly saves and reopens all four objects. Isolated app data; no printer.
 - `scripts/build-a4a-native-package.js` deterministically rebuilds `lib/assets/btw-native-packages/4c4afa8060191968c5d34f06865a029c4f53c25164e14b094e368040be18b783.json` from retained native exports and snapshot evidence.
@@ -316,7 +572,9 @@ Side Edges / Printed Item Shape / Summary preview pane และ `StockPreview` 
 
 Verification: `npm run test:basic` ผ่าน 1,051/1,051 tests, 0 failed/0 skipped; legacy checks 3/3 ผ่าน; inventory gap 0. รายงาน `test/basic-unit-result.json`.
 
-Template Manager + New Document Starting Point v1.216: `test/template-browser.test.js` ครอบคลุม Add a filter modal, 3 tabs, BarTender CDN filter tab/option icons (`FilterIcons`, `TechnologyIcons`, `IndustryIcons`) พร้อม snapshot JSON ใน `gui/assets/template-browser/filters/`, industry/standard/shape tile filters, removable chips, Escape, no-results, pagination, CDN thumbnail URL, dialog overflow และ green palette/logo source. `test/template-browser-runtime.js` วัด grid/card และ filter modal ที่ 1560/1000/600px พร้อม capture `test-results/template-manager-filter-dialog.png`. `test/printer-resolution.test.js` ตรวจ selected-library preview HTML, thumbnail, dimensions, selected document name และ Next enabled; `electron test/wizard-preview-runtime.js` ตรวจหน้า Starting Point ใน runtime.
+Template Manager editability v1.372: `test/template-browser.test.js` ตรวจป้าย Editable objects บน A4A ที่ติดตั้งในเครื่อง, ป้าย Preview only บนสำเนา Cloud ชื่อเดียวกัน, และปุ่ม Editable only. `test/printer-resolution.test.js` ตรวจว่า preview-only ปิด Next/Finish และแพ็กเกจที่ยืนยันแล้วเปิด Next พร้อมข้อความ Editable native objects.
+
+Template Manager + New Document Starting Point v1.216: `test/template-browser.test.js` ครอบคลุม Add a filter modal, 3 tabs, BarTender CDN filter tab/option icons (`FilterIcons`, `TechnologyIcons`, `IndustryIcons`) พร้อม snapshot JSON ใน `gui/assets/template-browser/filters/`, industry/standard/shape tile filters, removable chips, Escape, no-results, pagination, CDN thumbnail URL, dialog overflow และ green palette/logo source. `test/template-browser-runtime.js` วัด grid/card และ filter modal ที่ 1560/1000/600px พร้อม capture `test-results/template-manager-filter-dialog.png`. `test/printer-resolution.test.js` ตรวจ selected-library preview HTML, thumbnail, dimensions, selected document name และ Next/Finish ที่ปิดเมื่อยังเป็น preview-only; `electron test/wizard-preview-runtime.js` ตรวจหน้า Starting Point ใน runtime.
 
 Printed Item Shape v1.205: `test/printer-resolution.test.js` ตรวจหน้าใหม่นี้อยู่ถัดจาก Side Edges, ปุ่ม Back/Next/Finish, ตัวเลือกรูปทรงทั้งสี่, preview เปลี่ยนตามตัวเลือก, Summary และ shape ที่บันทึกใน template; Circle แยกจาก Ellipse ใน SVG preview, editor outline/background, overflow/grid guide และ ZPL print border. REA strings evidence ยืนยัน caption `Printed Item Shape`/`Ellipse` ใน BtEnu.dll เท่านั้น; runtime parity/output native ยังเป็นช่องว่าง.
 
@@ -1936,3 +2194,7 @@ Full basic suite run-start v1.301: FAIL, 1371/1380 passed, 9 failed, 0 skipped; 
 ## Ellipse default and stock backdrop v1.316 (2026-10-29)
 
 - `test/printer-resolution.test.js`: selecting ellipse from the default custom 4 × 4 in sets 4.1 × 4 in, switching back restores the default, and an independently edited size is preserved. `test/stock-preview.test.js`: stock background gradient is blue. `test/wizard-roll-reference-runtime.js`: isolated Electron checks ellipse dimensions and stock gradient.
+## Documents storage prototype — incomplete (2026-10-30)
+
+- `test/project-storage.test.js`: isolated migration collision and recent missing path checks. Save As, open association, production migration and full suite are not complete; do not deploy as a finished change. Existing save-as fixtures require adaptation to the Documents policy.
+

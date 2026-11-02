@@ -113,6 +113,8 @@
       if(context.sourceBitmaps?.[element.id])result.artwork=context.sourceBitmaps[element.id];
       if(context.sourceMatrices?.[element.id])result.matrix=context.sourceMatrices[element.id];
       if(!element.gs1&&parts.some(part=>part.hriText!=null))result.hriText=transformLegacy(parts.map(part=>part.hriText??part.text).join(''),element.data_transform,element.data_prefix,element.data_suffix);
+      const draftHri=element.barcode_spec?.draft_hri_template;
+      if(typeof draftHri==='string'&&draftHri&&!element.gs1){try{result.hriText=Transforms.characterTemplate(result.hriText??text,draftHri);}catch(_){}}
       return result;
     });}
     if(context.requestedSourceIds)for(const id of context.requestedSourceIds){try{resolvedDefinitions[id]=source(id);}catch(error){diagnostics.push({code:error.code||'evaluation-error',message:error.message,definitionId:error.definitionId||id,path:error.path||[],severity:'error'});}}

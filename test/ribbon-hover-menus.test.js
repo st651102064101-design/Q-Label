@@ -16,3 +16,11 @@ test('moving to a different ribbon button closes open dropdown instantly without
  const hover=target=>{const e=new w.Event('pointerover',{bubbles:true});Object.defineProperty(e,'pointerType',{value:'mouse'});target.dispatchEvent(e);};
  hover(d.querySelector('#menu-item'));assert.equal(closed,0,'moving into menu retains it');hover(d.querySelector('#insertTextTool span'));assert.equal(closed,0,'own trigger retains it');hover(d.querySelector('#rectangle span'));assert.equal(closed,1,'other command closes in the same event');assert.equal(opened,0,'hover does not open another menu');dom.window.close();
 });
+
+test('closing the Table dropdown through the ribbon registry also leaves the top layer',()=>{
+ const dom=new (require('jsdom').JSDOM)('<div id="ribbon-insert"><button class="table-insert-command"></button><button id="other" class="ribbon-command"></button></div><div class="table-menu"></div>',{runScripts:'outside-only'}),w=dom.window,d=w.document;let hidden=0;
+ w.FloatingMenuTopLayer={hide(menu){hidden++;menu.hidden=true;}};
+ w.eval(fs.readFileSync(path.join(__dirname,'../gui/ribbon-hover-menus.js'),'utf8'));
+ const e=new w.Event('pointerover',{bubbles:true});Object.defineProperty(e,'pointerType',{value:'mouse'});d.querySelector('#other').dispatchEvent(e);
+ assert.equal(hidden,1);assert.equal(d.querySelector('.table-menu').hidden,true);dom.window.close();
+});

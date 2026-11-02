@@ -20,5 +20,15 @@
   function mapZoomAnchor(anchor,size,margin,scroll={x:0,y:0}){
     return {x:anchor.pointX+scroll.x-margin.marginLeft-anchor.ratioX*size.width,y:anchor.pointY+scroll.y-margin.marginTop-anchor.ratioY*size.height};
   }
-  root.PreviewNavigation={createMiddlePanState,wheelAction,captureZoomAnchor,mapZoomAnchor};
+  // Scale the existing paper instead of changing its layout size on every frame.
+  function visualZoomFrame(layout,zoom,anchor){
+    const scale=zoom/layout.zoom;
+    return {scale,x:anchor.pointX-layout.marginLeft-anchor.ratioX*layout.width*scale,y:anchor.pointY-layout.marginTop-anchor.ratioY*layout.height*scale};
+  }
+  // The paper point under the cursor, using the frozen layout instead of reading the scaled SVG.
+  function retargetZoom(layout,pan,zoom,point){
+    const scale=zoom/layout.zoom,width=layout.width*scale,height=layout.height*scale;
+    return {ratioX:width?(point.x-layout.marginLeft-pan.x)/width:0,ratioY:height?(point.y-layout.marginTop-pan.y)/height:0,pointX:point.x,pointY:point.y};
+  }
+  root.PreviewNavigation={createMiddlePanState,wheelAction,captureZoomAnchor,mapZoomAnchor,visualZoomFrame,retargetZoom};
 })(window);

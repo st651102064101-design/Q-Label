@@ -3,6 +3,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const labelDocument = require('../lib/label-document');
 
+test('label open dialog defaults to qlabel filter', () => {
+  const opts = labelDocument.labelDocumentOpenDialogOptions({ defaultPath: 'C:\\\\Users\\\\me\\\\Documents' });
+  assert.equal(opts.defaultPath, 'C:\\\\Users\\\\me\\\\Documents');
+  assert.equal(opts.filters[0].extensions[0], 'qlabel');
+});
+
 test('label save dialog defaults to qlabel extension and filter', () => {
   const opts = labelDocument.labelDocumentSaveDialogOptions({ defaultName: 'Original-copy.qlabel' });
   assert.equal(opts.defaultPath, 'Original-copy.qlabel');

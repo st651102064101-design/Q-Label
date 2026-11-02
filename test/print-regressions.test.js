@@ -200,6 +200,43 @@ test('every non-optimized format explicitly resets quantity to one after an earl
   const j=preparePrintJob({template:t,copies:1,performance:{variableData:false}});assert.equal((j.zpl.toString().match(/\^XA/g)||[]).length,1);assert.match(j.zpl.toString(),/\^PQ1\s*\^XZ/);
 });
 function runtime(overrides){return require('../gui/print-ipc')({ipcMain:{handle(){}},dialog:{},settings:()=>({}),printerNames:async()=>[],...overrides});}
+test('ZDesigner network monitor resolves its registry IP before sending and avoids spooler',async()=>{
+ let command='',sent=[],spool=0;
+ const r=runtime({queryPrinter:async cmd=>{command=cmd;return JSON.stringify({host:'192.168.1.5',port:9100})},sendNetwork:async(...args)=>sent.push(args),sendWindowsPrinterByName:async()=>spool++});
+ await r.print({template:base(),copies:1,connection:{type:'printer',printer:'ZDesigner ZT411-600dpi ZPL'}});
+ assert.match(command,/ZDesigner Port Monitor/);assert.match(command,/IPAddress/);
+ assert.equal(sent.length,1);assert.equal(sent[0][0],'192.168.1.5');assert.equal(sent[0][1],9100);assert.equal(spool,0);
+});
+test('printer details are prefetched before opening and immediately displayed on selection',async()=>{
+ const h=harness();try{
+  const calls=[];h.w.zebra.listPrinters=async()=>['First','Second'];h.w.zebra.printerInfo=async name=>{calls.push(name);return{ok:true,status:'Normal',jobs:0,driver:'Driver '+name,port:'Port '+name}};
+  assert.equal(typeof h.w.prefetchPrintPrinterInfo,'function');
+  await h.w.prefetchPrintPrinterInfo();assert.deepEqual(calls.sort(),['First','Second']);
+  await h.w.openPrintDialog();h.w.el('pdPrinter').value='Second';await h.w.el('pdPrinter').onchange();
+  assert.equal(h.w.el('pdDriver').textContent,'Driver Second');assert.equal(h.w.el('pdPort').textContent,'Port Second');
+ }finally{h.close();}
+});
+test('late printer info never replaces the newly selected printer',async()=>{
+ const h=harness();try{
+  let resolveFirst;const first=new Promise(resolve=>resolveFirst=resolve);h.w.zebra.printerInfo=name=>name==='First'?first:Promise.resolve({ok:true,status:'Normal',jobs:0,driver:'Second driver',port:'Second port'});
+  h.w.zebra.listPrinters=async()=>['First','Second'];
+  h.w.getConnection=()=>({type:'printer',printer:'First'});
+  const open=h.w.openPrintDialog();await new Promise(r=>setTimeout(r,0));const opt=h.w.document.createElement('option');opt.value='Second';h.w.el('pdPrinter').append(opt);
+  h.w.el('pdPrinter').value='Second';await h.w.el('pdPrinter').onchange();
+  resolveFirst({ok:true,status:'Normal',jobs:0,driver:'First driver',port:'First port'});await open;
+  assert.equal(h.w.el('pdDriver').textContent,'Second driver');
+ }finally{h.close();}
+});
+test('invalid network address falls back to Windows RAW queue without TCP send',async()=>{
+ let tcp=0,spool=0;const r=runtime({queryPrinter:async()=>JSON.stringify({host:'999.1.1.1',port:9100}),sendNetwork:async()=>tcp++,sendWindowsPrinterByName:async()=>spool++});
+ await r.print({template:base(),copies:1,connection:{type:'printer',printer:'Zebra'}});assert.equal(tcp,0);assert.equal(spool,1);
+});
+test('default printer display alias queries the real queue for details',async()=>{
+ const handlers={},commands=[];
+ require('../gui/print-ipc')({ipcMain:{handle:(name,fn)=>handlers[name]=fn},dialog:{},settings:()=>({}),printerNames:async()=>[],queryPrinter:async cmd=>{commands.push(cmd);return JSON.stringify({status:'Normal',driver:'Zebra',port:'ZT411',jobs:0})}});
+ const info=await handlers['print-printer-info'](null,'Default (currently Zebra ZT411)');
+ assert.equal(info.ok,true);assert.match(commands[0],/Get-Printer -Name 'Zebra ZT411'/);assert.doesNotMatch(commands[0],/Default \(currently/);
+});
 test('network send failure never resubmits the same possibly received job via Windows spooler',async()=>{
   let tcp=0,spool=0;const r=runtime({queryPrinter:async()=>JSON.stringify({host:'192.0.2.1',port:9100}),sendNetwork:async()=>{tcp++;throw Error('timeout after submission');},sendWindowsPrinterByName:async()=>{spool++;}});
   await assert.rejects(r.print({template:base(),copies:1,connection:{type:'printer',printer:'Zebra'}}),/timeout after submission/);assert.equal(tcp,1);assert.equal(spool,0);
@@ -257,4 +294,8 @@ test('print output falls back to Tear-off for an unconfirmed legacy mode and kee
   const confirmed=preparePrintJob({template,copies:1,connection},settings);
   assert.equal(confirmed.template.print_mode,'C');
   assert.match(confirmed.zpl.toString(),/\^MMC/);
+});
+
+test('print footer can wrap action buttons without clipping labels',()=>{
+ const h=harness();try{const footer=h.w.el('printDialog').querySelector('footer');assert.equal(h.w.getComputedStyle(footer).flexWrap,'wrap');for(const button of footer.querySelectorAll('button'))assert.equal(h.w.getComputedStyle(button).flexShrink,'0');}finally{h.close();}
 });

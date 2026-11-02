@@ -9,11 +9,17 @@ module.exports=function createPrintRuntime({ipcMain,dialog,settings,saveSettings
   const runPS=command=>new Promise((resolve,reject)=>execFile('powershell.exe',['-NoProfile','-NonInteractive','-Command',command],{windowsHide:true,timeout:12000},(err,out,stderr)=>err?reject(new Error(stderr?.trim()||err.message)):resolve(out.trim())));
   const escaped=value=>String(value||'').replace(/'/g,"''");
   const mediaProfiles=require('../lib/printer-media-profile');
+  async function networkPrinterTarget(name){
+    const queue=resolveWindowsPrinterQueueName(name);
+    const raw=await(queryPrinter||runPS)(`$p=Get-Printer -Name '${escaped(queue)}' -ErrorAction Stop; $port=Get-PrinterPort -Name $p.PortName -ErrorAction Stop; $hostValue=$port.PrinterHostAddress; $portValue=$port.PortNumber; if (-not $hostValue -and $port.PortMonitor -eq 'ZDesigner Port Monitor') { $registryPath=Join-Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Print\\Monitors\\ZDesigner Port Monitor\\Ports' $p.PortName; $monitor=Get-ItemProperty -LiteralPath $registryPath -ErrorAction Stop; $hostValue=$monitor.IPAddress; $portValue=$monitor.PortNumber }; [pscustomobject]@{host=$hostValue;port=$portValue}|ConvertTo-Json -Compress`);
+    const info=JSON.parse(raw),host=String(info.host||'').trim(),port=Number(info.port)||9100;
+    if(!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)||host.split('.').some(part=>Number(part)>255)||!Number.isInteger(port)||port<1||port>65535)return null;
+    return{host,port};
+  }
   async function mediaTarget(c){
     if(c.type==='ip'&&c.ip)return{host:c.ip,port:Number(c.port)||9100};
     if(c.type==='printer'){
-      const raw=await(queryPrinter||runPS)(`$p=Get-Printer -Name '${escaped(c.printer)}' -ErrorAction Stop; $port=Get-PrinterPort -Name $p.PortName -ErrorAction Stop; [pscustomobject]@{host=$port.PrinterHostAddress;port=$port.PortNumber}|ConvertTo-Json -Compress`);
-      const info=JSON.parse(raw);if(info.host)return{host:info.host,port:Number(info.port)||9100};
+      const target=await networkPrinterTarget(c.printer);if(target)return target;
     }
     throw Error('Reading media requires a bidirectional network printer connection.');
   }
@@ -44,9 +50,7 @@ module.exports=function createPrintRuntime({ipcMain,dialog,settings,saveSettings
       // Prefer RAW TCP for an IP printer. This bypasses a Windows queue that
       // may be in Error with stale jobs while the Zebra itself is reachable.
       try {
-        const raw=await (queryPrinter||runPS)(`$p=Get-Printer -Name '${escaped(connection.printer)}' -ErrorAction Stop; $port=Get-PrinterPort -Name $p.PortName -ErrorAction Stop; [pscustomobject]@{host=$port.PrinterHostAddress;port=$port.PortNumber}|ConvertTo-Json -Compress`);
-        const info=JSON.parse(raw); const host=String(info.host||'').trim();
-        if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host))rawTarget={host,port:Number(info.port)||9100};
+        rawTarget=await networkPrinterTarget(connection.printer);
       } catch (_) { /* Port discovery failed; use the Windows RAW queue. */ }
       if(rawTarget){await sendNetwork(rawTarget.host,rawTarget.port,buffer,8000);return;}
       // A RAW submission can reach the printer before Windows reports a
@@ -99,7 +103,7 @@ module.exports=function createPrintRuntime({ipcMain,dialog,settings,saveSettings
     }catch(error){if(serialReservation){if(bytesSent){await serialStore.markUnknown(serialReservation.jobId);throw Error('Print outcome is unknown for serialized job '+serialReservation.jobId+'. Reserved values will not be reused. '+error.message);}await serialStore.markFailed(serialReservation.jobId,{definitelyNotSent:true});}throw error;}finally{sending=false;}
   }
   ipcMain.handle('prepare-print-job',async(_e,payload)=>{try{const j=await preparePrintJobAsync(payload,settings(),{serialStore});return{ok:true,calibration:j.calibration,registration:j.registration,registrationKey:j.registrationKey,template:j.template,dataList:j.dataList,previewTemplates:j.previewTemplates,previewIndexes:j.previewIndexes,count:j.count,labels:j.labels,bytes:j.zpl.length,zpl:j.zpl.toString('ascii'),offsetX:j.offsetX,offsetY:j.offsetY};}catch(e){return{ok:false,error:e.message};}});
-  ipcMain.handle('print-printer-info',async(_e,name)=>{try{const out=await runPS(`$ErrorActionPreference='Stop'; $taskPrinter=Get-Printer -Name '${escaped(name)}'; $taskJobs=@(Get-PrintJob -PrinterName '${escaped(name)}'); [pscustomobject]@{status=$taskPrinter.PrinterStatus.ToString();driver=$taskPrinter.DriverName;port=$taskPrinter.PortName;location=$taskPrinter.Location;comment=$taskPrinter.Comment;jobs=$taskJobs.Count}|ConvertTo-Json -Compress`);return{ok:true,...JSON.parse(out)};}catch(e){return{ok:false,error:e.message};}});
+  ipcMain.handle('print-printer-info',async(_e,name)=>{try{const queue=resolveWindowsPrinterQueueName(name);const out=await(queryPrinter||runPS)(`$ErrorActionPreference='Stop'; $taskPrinter=Get-Printer -Name '${escaped(queue)}'; $taskJobs=@(Get-PrintJob -PrinterName '${escaped(queue)}'); [pscustomobject]@{status=$taskPrinter.PrinterStatus.ToString();driver=$taskPrinter.DriverName;port=$taskPrinter.PortName;location=$taskPrinter.Location;comment=$taskPrinter.Comment;jobs=$taskJobs.Count}|ConvertTo-Json -Compress`);return{ok:true,...JSON.parse(out)};}catch(e){return{ok:false,error:e.message};}});
   ipcMain.handle('print-printer-properties',async(_e,{name,preferences})=>{const queue=resolveWindowsPrinterQueueName(name);const installed=await printerNames();if(!installed.includes(name)&&!installed.includes(queue))return{ok:false,error:'Printer not installed.'};return new Promise(resolve=>{const child=execFile('rundll32.exe',['printui.dll,PrintUIEntry',preferences?'/e':'/p','/n',queue],{windowsHide:false});child.once('spawn',()=>resolve({ok:true}));child.once('error',e=>resolve({ok:false,error:e.message}));});});
   ipcMain.handle('print-cache',async(_e,{connection,action,names})=>{try{
     if(action==='flush')return await clearCache(connection);

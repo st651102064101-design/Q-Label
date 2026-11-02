@@ -36,6 +36,7 @@
   style.textContent += '#newLabelWizard #nwStockList{display:block;box-sizing:border-box;width:210px;height:120px;padding:3px;border:1px solid #9aa5b1;border-radius:0;background:#fff}#newLabelWizard #nwStockList option{padding:1px 3px}#newLabelWizard .nw-stock-selection,#newLabelWizard .nw-items-page{align-self:start;min-width:0;max-width:560px}#newLabelWizard .nw-stock-help,#newLabelWizard .nw-items-help{max-width:430px;margin:0 0 12px;color:#111827;line-height:1.3}#newLabelWizard .nw-stock-mode,#newLabelWizard .nw-item-modes{display:grid;gap:5px;margin:0 0 8px 12px}#newLabelWizard .nw-stock-mode .nw-radio,#newLabelWizard .nw-item-modes .nw-radio{justify-content:flex-start;min-height:18px;margin:0;padding:0;border:0;border-radius:0;background:transparent;color:#111827}#newLabelWizard .nw-stock-mode .nw-radio:has(input:checked),#newLabelWizard .nw-item-modes .nw-radio:has(input:checked){border:0;background:transparent}#newLabelWizard .nw-stock-fields{display:grid;grid-template-columns:88px 210px;align-items:start;gap:5px 8px;margin-left:34px}#newLabelWizard .nw-stock-fields label{display:contents;margin:0;color:#334155;font-weight:400}#newLabelWizard .nw-stock-fields label>span{align-self:center;color:#6b7280}#newLabelWizard .nw-stock-fields select:not([size]){box-sizing:border-box;width:210px;height:24px;border:1px solid #9aa5b1;border-radius:0;padding:2px 5px}#newLabelWizard .nw-stock-fields select[size]{font-weight:400}#newLabelWizard .nw-stock-fields select:disabled{color:#7b8490;background:#f3f4f6}#newLabelWizard #nwCustomStock{margin:0}#newLabelWizard .nw-items-page fieldset{display:grid;grid-template-columns:150px 150px;width:300px;margin:0 0 0 24px;padding:0;border:0}#newLabelWizard .nw-items-page fieldset label{display:grid;grid-template-columns:52px 64px;align-items:center;margin:2px 0;color:#6b7280}#newLabelWizard .nw-items-page input[type=number]{box-sizing:border-box;width:58px;height:22px;padding:2px 5px}#newLabelWizard .nw-items-page fieldset:disabled input{color:#858b94;background:#f3f4f6}#newLabelWizard .nw-printer-picker{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,178px);gap:14px;align-items:start;padding-right:12px;box-sizing:border-box}#newLabelWizard #nwPrinter{box-sizing:border-box;width:100%;height:164px;padding:3px}#newLabelWizard .nw-printer-actions{display:grid;gap:10px;padding-top:2px;box-sizing:border-box;width:100%;max-width:178px}#newLabelWizard .nw-printer-actions button{min-height:30px;background:#fff;border:1px solid #aaa;border-radius:3px;color:#222;font:inherit;cursor:pointer}#newLabelWizard .nw-printer-actions button:hover:not(:disabled){background:#f3f8fc;border-color:#718096}#newLabelWizard .nw-printer-actions button:disabled{opacity:.5;cursor:default}@media(max-width:600px){#newLabelWizard .nw-printer-picker{grid-template-columns:1fr}#newLabelWizard .nw-printer-actions{grid-template-columns:1fr 1fr}#newLabelWizard .nw-stock-fields{grid-template-columns:80px minmax(0,1fr)}#newLabelWizard #nwStockList,#newLabelWizard .nw-stock-fields select:not([size]){width:100%}}';
   style.textContent += '#newLabelWizard>header,#newLabelWizard>form{box-sizing:border-box!important;width:100%!important;margin:0!important;padding:0!important}#newLabelWizard .nw-body,#newLabelWizard .nw-body>aside{margin-right:0!important;padding-right:0!important}#newLabelWizard>form>footer{box-sizing:border-box!important;margin:0!important;padding:8px 16px 10px!important;justify-content:flex-end}';
   style.textContent += '#newLabelWizard[open],#newLabelWizard[open]:has(footer),#newLabelWizard[open]:has(>form>footer){overflow:hidden!important;scrollbar-gutter:auto!important;scrollbar-width:none!important}#newLabelWizard[open]::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}#newLabelWizard>header.modal-window-header{box-sizing:border-box!important;position:relative;z-index:1;margin:-1px -1px 0!important;width:calc(100% + 2px)!important;height:32px!important;min-height:32px!important;max-height:32px!important;padding:0 0 0 4px!important;border:0!important;border-radius:6px 6px 0 0!important;background:#16a34a!important;overflow:hidden;cursor:default}#newLabelWizard header .nw-window-title{flex:1;min-width:0;color:#fff}#newLabelWizard header.modal-window-original-close{display:none!important}#newLabelWizard header .modal-window-controls{margin:0!important;padding:0!important;gap:0!important;height:100%!important;align-self:stretch!important}#newLabelWizard header .modal-window-controls button{width:40px!important;min-width:40px!important;height:100%!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;color:#fff!important}#newLabelWizard header .modal-window-controls button:last-child{border-top-right-radius:6px!important}#newLabelWizard header .modal-window-controls button:last-child:hover{background:#15803d!important;color:#fff!important}#newLabelWizard header .modal-window-controls svg{stroke:#fff!important}';
+  style.textContent+='#newLabelWizard>form>.nw-heading,#newLabelWizard:has(.nw-body[data-step="0"])>form>.nw-heading{height:80px!important;min-height:80px!important;max-height:80px!important;flex:0 0 80px!important}';
   document.head.append(style);
   style.textContent+='#newLabelWizard .nw-window-title{display:flex;align-items:center;justify-content:flex-start;text-align:left;gap:8px}#newLabelWizard .nw-brand-icon{box-sizing:border-box;width:30px;height:24px;padding:0;background:transparent;border-radius:0;object-fit:contain}#newLabelWizard>form>.nw-heading{position:relative;isolation:isolate;box-sizing:border-box;flex:0 0 auto;width:100%!important;min-height:74px;margin:0!important;padding:10px 0 11px 14px!important;overflow:hidden;background:#fff;border-bottom:1px solid #bcc4cd}#newLabelWizard .nw-heading-art{position:absolute;z-index:0;inset:0;width:100%!important;height:100%!important;max-width:none;margin:0;padding:0;border:0;object-fit:cover;object-position:right center;pointer-events:none;display:block}#newLabelWizard .nw-heading-copy{position:relative;z-index:1;max-width:min(100% - 180px,52%);padding-right:12px}#newLabelWizard .nw-heading-copy strong{display:block;color:#172b3a;font-weight:700}#newLabelWizard .nw-heading-copy p{color:#334155;font-size:12px;line-height:1.35;margin:5px 0 0}@media(max-width:600px){#newLabelWizard .nw-heading-copy{max-width:calc(100% - 120px)}#newLabelWizard .nw-heading-art{object-fit:cover;object-position:right center}}';
   style.textContent+='#newLabelWizard:has(#nwStockPredefined:checked) .nw-body[data-step="1"]{grid-template-columns:minmax(0,1fr) 180px;gap:12px}#newLabelWizard:has(#nwStockPredefined:checked) .nw-body[data-step="1"] aside{display:flex;background:transparent;padding:0;justify-content:flex-start}#newLabelWizard:has(#nwStockPredefined:checked) .nw-body[data-step="1"] aside>svg{display:block;width:100%;height:auto;max-height:220px;border:1px solid #a3adb7}#newLabelWizard:has(#nwStockPredefined:checked) .nw-stock-help{max-width:340px}@media(max-width:650px){#newLabelWizard:has(#nwStockPredefined:checked) .nw-body[data-step="1"]{grid-template-columns:1fr}#newLabelWizard:has(#nwStockPredefined:checked) .nw-body[data-step="1"] aside{width:180px;justify-self:center}}';
@@ -178,8 +179,9 @@
         const file=await window.zebra.ensureBarTenderLibraryBtw(item);
         if(file?.ok){
           const nativePackage=file.import_mode==='verified-native-objects'&&file.native_package?.complete===true&&file.native_package?.verification?.complete===true?file.native_package:null;
-          if(!file.artwork&&!nativePackage)throw new Error(file.conversion_error||'Editable native conversion is not verified for this template.');
-          resolved={...item,relative_path:file.path,resolved_path:file.path,imported_artwork:file.artwork,imported_native_package:nativePackage,conversion_error:file.conversion_error,objects_decomposed:!!nativePackage};
+          const draftPackage=file.import_mode==='draft-native-objects'&&file.draft_package?.elements?.length?file.draft_package:null;
+          if(!file.artwork&&!nativePackage&&!draftPackage)throw new Error(file.conversion_error||'Editable native conversion is not verified for this template.');
+          resolved={...item,relative_path:file.path,resolved_path:file.path,imported_artwork:file.artwork,imported_native_package:nativePackage,imported_draft_package:draftPackage,conversion_error:file.conversion_error,objects_decomposed:!!(nativePackage||draftPackage)};
           const meta=file.metadata;
           if(meta?.width_mm&&meta?.height_mm){
             resolved.width_in=meta.width_in;
@@ -188,6 +190,9 @@
           if(meta?.page_width_in&&meta?.page_height_in){
             libraryPageWidthIn=meta.page_width_in;
             libraryPageHeightIn=meta.page_height_in;
+          }else if(meta?.width_in>0&&meta?.height_in>0){
+            libraryPageWidthIn=meta.width_in;
+            libraryPageHeightIn=meta.height_in;
           }
         }else throw new Error(file?.error||'Could not prepare the selected library template.');
       }
@@ -212,11 +217,13 @@
         q('PaperH').value=+(libraryPageHeightIn*25.4/factor).toFixed(unit==='in'?6:4);
       }
       const docName=resolved.btw_file_name||`${resolved.name}.btw`;
+      const measuredBlockers=!resolved.imported_native_package&&!resolved.imported_draft_package&&window.QLabelIndustryBatches?.blockers?.(resolved)||[];
+      const conversionStatus=resolved.imported_native_package?'Editable native objects':resolved.imported_draft_package?'Editable draft objects':`Preview only; editable conversion pending${measuredBlockers.length?`. Measured blockers: ${measuredBlockers.join(', ')}`:''}`;
       q('Name').value=docName.replace(/\.btw$/i,'');
-      q('LibraryDocument').textContent=`Document: ${docName}${resolved.imported_native_package?' — Editable native objects':' — Preview only; editable conversion pending'}`;
+      q('LibraryDocument').textContent=`Document: ${docName} — ${conversionStatus}`;
       q('LibraryDocument').hidden=false;
       q('DataEntryWrap').hidden=false;
-      const excludedForm=resolved.imported_native_package?.native_forms?.excluded===true;
+      const excludedForm=resolved.imported_native_package?.native_forms?.excluded===true||!!resolved.imported_draft_package;
       q('DataEntryForm').disabled=excludedForm;
       q('DataEntryForm').checked=false;
       q('DataEntryUnsupported').hidden=!excludedForm;
@@ -415,7 +422,9 @@
     const body=dialog.querySelector('.nw-body');body.dataset.step=String(step);
     {const sub=step===7&&bgSub>=0?activeBgPages()[bgSub]:null;dialog.querySelector('.nw-heading strong').textContent=sub?sub[3]:headings[step][0];dialog.querySelector('.nw-heading p').textContent=sub?sub[4]:headings[step][1];syncBackgroundPages();}
     const libraryBlocked=step===0&&usesLibraryStartingPoint()&&!selectedLibraryTemplate;
-    q('Back').disabled=step===0||busy;q('Next').disabled=step===8||busy||libraryBlocked||(step===1&&!selectedPrinterDpi);q('Finish').disabled=busy||libraryBlocked||step===4||step===6||step===7;
+    const libraryUsable=!!(selectedLibraryTemplate&&(selectedLibraryTemplate.imported_native_package||selectedLibraryTemplate.imported_draft_package));
+    const libraryPreviewOnly=!!(selectedLibraryTemplate&&!libraryUsable);
+    q('Back').disabled=step===0||busy;q('Next').disabled=step===8||busy||libraryBlocked||(step===0&&libraryPreviewOnly)||(step===1&&!selectedPrinterDpi);q('Finish').disabled=busy||libraryBlocked||(step===0&&libraryPreviewOnly)||step===4||step===6||step===7;
     const previewHidden=step===0?!selectedLibraryTemplate:(step<2||(step===2&&!usesPredefinedStock()));
     q('Preview').parentElement.hidden=previewHidden;body.dataset.preview=previewHidden?'hidden':'visible';
     ensureStartingPreview().hidden=step!==0||!selectedLibraryTemplate;
@@ -540,27 +549,48 @@
       }
       if(selectedLibraryTemplate){
         const nativePackage=selectedLibraryTemplate.imported_native_package;
-        if(!nativePackage)throw new Error(selectedLibraryTemplate.conversion_error||'Editable native conversion is not verified for this template. Preview only; Finish cannot create an editable document.');
+        const draftPackage=selectedLibraryTemplate.imported_draft_package;
+        if(!nativePackage&&!draftPackage)throw new Error(selectedLibraryTemplate.conversion_error||'Editable native conversion is not verified for this template. Preview only; Finish cannot create an editable document.');
+        if(nativePackage){
         for(const key of ['native_document','native_forms','print_order','elements','sourceDefinitions','dataSourceSchemaVersion','sourceDocumentId','values','field_meta','page','fonts','width_mm','height_mm','label_shape','corner_radius_mm','template_pages','template_page_active','designs','design_active','design_side','pages','page_orientation','print_orientation','mirror','negative','stock','media_tracking'])if(nativePackage[key]!==undefined)tpl[key]=structuredClone(nativePackage[key]);
         tpl.bartender_library_template.artwork_imported=false;
         tpl.bartender_library_template.objects_decomposed=true;
         tpl.bartender_library_template.native_source_sha256=nativePackage.source.sha256;
         tpl.bartender_library_template.native_verification=structuredClone(nativePackage.verification);
+        }else{
+          tpl.elements=structuredClone(draftPackage.elements);
+          tpl.sourceDefinitions=structuredClone(draftPackage.sourceDefinitions);
+          tpl.dataSourceSchemaVersion=draftPackage.dataSourceSchemaVersion;
+          tpl.bartender_library_template.artwork_imported=false;
+          tpl.bartender_library_template.objects_decomposed=true;
+          tpl.bartender_library_template.draft_geometry=true;
+          tpl.label_shape='rectangle';
+          tpl.corner_radius_mm=0;
+          window.DraftSheet?.fitDraftSheetToArtwork(tpl);
+        }
       }
       if(q('Printer').value){el('printerSelect').value=q('Printer').value;await window.zebra.saveSettings({printer:q('Printer').value});settings.printer=q('Printer').value;updateConnSummary();}
       current={name:tpl.name,file:null,editable:true};rawTemplate=null;editing=null;window.resetNewProjectView?.();openEditor(tpl);window.markNewLabelDraft?.();
       dialog.close();window.hideProjectHome?.();
     }catch(error){q('Error').textContent=error.message||String(error);}finally{busy=false;render();}
   };
+  const isWizardLaunchSuppressed=()=>window.__QLABEL_OPENING_DOCUMENT__===true||window.shouldSuppressNewLabelWizard?.()===true;
+  const shouldAutoCloseNewLabelWizard=()=>isWizardLaunchSuppressed()||document.documentElement.classList.contains('qlabel-editor-from-file')||document.documentElement.classList.contains('qlabel-open-document');
   const openWizard=()=>{
+    if(isWizardLaunchSuppressed())return;
     if(dialog.open)return;sideMediaWidthMm=null;ellipseDefaultAdjusted=false;printerResolutionRequest++;selectedPrinterDpi=null;dialog.querySelector('form').reset();window.NewLabelStockMode.setInitialStockMode(dialog);selectedStock=null;clearLibrarySelection();libraryPageWidthIn=8.5;libraryPageHeightIn=11;step=0;bgSub=-1;bgColorValue=null;busy=false;unit='in';sideEdgesEnabled=true;edgeLeftMm=edgeRightMm=DEFAULT_SIDE_EDGE_MM;printedItemShape='rounded';templatePageOrientation='normal';q('PrintedShapeRounded').checked=true;q('OrientPortrait').checked=true;q('MirrorImage').checked=false;q('Negative').checked=false;q('SideEdgesYes').checked=true;q('SideEdgesNo').checked=false;q('Unit').value=unit;resetCustomStockDimensions();syncTemplateOrientationUi();syncTemplateSizeUnits();renderSideEdges();q('Error').textContent='';q('DriverNotice').textContent='';q('DriverNotice').hidden=true;
     wizardPrinterSyncStep=-1;wizardPrinterSyncTicket++;
     syncWizardPrintersFromApp();requestWizardPrinterSync();
     populateStockCategories();syncStartingPointUi();q('Printer').onchange();preview();render();dialog.showModal();
   };
   window.openNewLabelWizard=()=>{
+    if(document.documentElement.classList.contains('qlabel-startup-home'))return;
+    if(isWizardLaunchSuppressed())return;
+    document.documentElement.classList.remove('qlabel-editor-from-file');
     if(dialog.open)return;
-    if(window.getCloseState?.().dirty)return window.prepareEditorNavigation().then(allowed=>{if(allowed)openWizard();});
+    if(window.getCloseState?.().dirty)return window.prepareEditorNavigation().then(allowed=>{if(allowed&&!isWizardLaunchSuppressed())openWizard();});
     return openWizard();
   };
+  if(isWizardLaunchSuppressed())queueMicrotask(()=>window.dismissNewLabelWizard?.());
+  new MutationObserver(()=>{if(dialog.open&&shouldAutoCloseNewLabelWizard())dialog.close();}).observe(dialog,{attributes:true,attributeFilter:['open']});
 })();

@@ -2,10 +2,21 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 const supportsWindowClosePrompt=ipcRenderer.sendSync('window-close-handler-status')===true;
+const openingDocumentFromFile = ipcRenderer.sendSync('peek-launch-label-path') === true;
+const qlabelLaunch = {
+  openingDocument: openingDocumentFromFile,
+  suppressNewLabelWizard: openingDocumentFromFile,
+};
 
+contextBridge.exposeInMainWorld('__QLABEL_OPENING_DOCUMENT__', openingDocumentFromFile);
+contextBridge.exposeInMainWorld('__QLABEL_LAUNCH__', qlabelLaunch);
 contextBridge.exposeInMainWorld('zebra', {
+  documentReady: details => ipcRenderer.send('document-first-paint',details),
+  startupHomeReady: () => ipcRenderer.send('startup-home-paint'),
   listTemplates: () => ipcRenderer.invoke('list-templates'),
   loadTemplateRaw: (file) => ipcRenderer.invoke('load-template-raw', file),
+  loadTemplateFromPath: (absPath) => ipcRenderer.invoke('load-template-from-path', absPath),
+  describeLabelDocumentPath: (absPath) => ipcRenderer.invoke('describe-label-document-path', absPath),
   loadEditHistory: (file) => ipcRenderer.invoke('load-edit-history', file),
   saveEditHistory: (file, history) => ipcRenderer.invoke('save-edit-history', { file, history }),
   saveEditHistorySync: (file, history) => ipcRenderer.sendSync('save-edit-history-sync', { file, history }),
@@ -79,6 +90,13 @@ contextBridge.exposeInMainWorld('zebra', {
     const listener=()=>callback();
     ipcRenderer.on('window-close-requested',listener);
     return ()=>ipcRenderer.removeListener('window-close-requested',listener);
+  },
+  setWindowTitle: (title) => ipcRenderer.send('sync-window-title', title),
+  getLaunchLabelPath: () => ipcRenderer.invoke('get-launch-label-path'),
+  onOpenLabelDocument: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('open-label-document', listener);
+    return () => ipcRenderer.removeListener('open-label-document', listener);
   },
   openTemplatesFolder: () => ipcRenderer.invoke('open-templates-folder'),
   serverStart: () => ipcRenderer.invoke('server-start'),

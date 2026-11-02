@@ -218,6 +218,8 @@ test('native library package that excludes its original form disables the option
  const p=require('./fixtures/native-package-contract').fixture();p.native_forms={enabled:false,original_enabled:true,excluded:true,controls:[{name:'Text Input Box 1',value:'A'}],behaviorComplete:false};
  w.zebra.ensureBarTenderLibraryBtw=async()=>({ok:true,path:'C:/Library/FormExcluded.btw',import_mode:'verified-native-objects',native_package:p,artwork:null,metadata:{width_in:2,height_in:1,page_width_in:8.5,page_height_in:11}});
  w.openTemplateBrowser=async()=>({item:{name:'Form excluded fixture'}});w.openNewLabelWizard();await tick();await tick();field('TemplateLibrary').click();await tick();await tick();
+ assert.equal(field('Next').disabled,false,'a verified native package can continue');
+ assert.match(field('LibraryDocument').textContent,/Editable native objects/);
  assert.equal(field('DataEntryForm').disabled,true);assert.equal(field('DataEntryForm').checked,false);
  assert.equal(field('DataEntryUnsupported').hidden,false);assert.match(field('DataEntryUnsupported').textContent,/unavailable/i);
  field('DataEntryForm').checked=true;await dialog.querySelector('form').onsubmit({preventDefault(){}});await tick();
@@ -242,7 +244,40 @@ test('Starting Point matches the selected library template preview layout',async
   assert.match(field('Size').textContent,/Page Size:\s*8\.5\s*x\s*11\s*in/i);
   assert.match(field('Size').textContent,/Template Size:\s*3\s*x\s*1\s*in/i);
   assert.match(field('LibraryDocument').textContent,/Document:\s*A4A Label\.btw/i);
-  assert.equal(field('Next').disabled,false,'a selected library template can continue');
+  assert.match(field('LibraryDocument').textContent,/Preview only/i);
+  assert.equal(field('Next').disabled,true,'preview-only library templates stay on Starting Point');
+  assert.equal(field('Finish').disabled,true,'preview-only library templates cannot Finish');
+  dom.window.close();
+});
+test('Starting Point names the measured blockers for a preview-only library file',async()=>{
+  const {dom,w,field}=wizardHarness(async()=>({dpi:600}));
+  w.eval(require('node:fs').readFileSync(require.resolve('../gui/library-industry-batches-data'),'utf8'));
+  w.eval(require('node:fs').readFileSync(require.resolve('../gui/library-industry-batches'),'utf8'));
+  w.openNewLabelWizard();await tick();
+  w.openTemplateBrowser=async()=>({mode:'local',item:{name:'Accessory Box',industry:'Retail',btw_file_name:'Accessory Box.btw',width_in:4,height_in:3,thumbnail_url:'https://example.test/box.png'}});
+  field('TemplateLibrary').click();await tick();await tick();
+  assert.match(field('LibraryDocument').textContent,/Preview only/);
+  assert.match(field('LibraryDocument').textContent,/Measured blockers: barcode, text/);
+  assert.equal(field('Next').disabled,true);
+  assert.equal(field('Finish').disabled,true);
+  dom.window.close();
+});
+test('a measured library draft can continue and Finish as separate objects',async()=>{
+  const {dom,w,dialog,field}=wizardHarness(async()=>({dpi:600}));
+  w.structuredClone=structuredClone;
+  const draft={draft:true,verification:{complete:false,scope:'draft-xml-geometry'},dataSourceSchemaVersion:1,sourceDefinitions:{},elements:[{id:'text-1',type:'text',name:'Text 1',x_mm:2,y_mm:1,width_mm:30,height_mm:3,text:'PART'},{id:'barcode-1',type:'image',name:'Barcode 1',x_mm:4,y_mm:20,width_mm:40,height_mm:10,barcode_spec:{bcid:'code39ext',text:'ABC123'}}]};
+  w.zebra.ensureBarTenderLibraryBtw=async()=>({ok:true,path:'C:/Library/BMW.btw',import_mode:'draft-native-objects',draft_package:draft,artwork:{png_data_url:'data:image/png;base64,AA=='},metadata:{width_in:6.25,height_in:4,page_width_in:8.5,page_height_in:11}});
+  w.openTemplateBrowser=async()=>({item:{name:'BMW',btw_file_name:'BMW.btw'}});
+  w.openNewLabelWizard();await tick();await tick();
+  field('TemplateLibrary').click();await tick();await tick();
+  assert.match(field('LibraryDocument').textContent,/Editable draft objects/);
+  assert.equal(field('Next').disabled,false);
+  assert.equal(field('Finish').disabled,false);
+  await dialog.querySelector('form').onsubmit({preventDefault(){}});await tick();
+  assert.equal(w.createdTemplate.elements.length,2);
+  assert.equal(w.createdTemplate.elements[0].text,'PART');
+  assert.equal(w.createdTemplate.bartender_library_template.draft_geometry,true);
+  assert.equal(w.createdTemplate.bartender_library_template.native_verification,undefined);
   dom.window.close();
 });
 
@@ -277,7 +312,8 @@ test('New Label wizard starts at Starting Point and advances to printer selectio
   w.openTemplateBrowser=async()=>({mode:'local',item:{name:'A4A Label',industry:'Defense',relative_path:'Military/MIL-STD-130/A4A Label.btw',btw_file_name:'A4A Label.btw',width_in:3,height_in:1,thumbnail_url:'https://example.test/a4a.png'}});
   field('TemplateLibrary').click();await tick();await tick();
   assert.equal(field('SelectTemplate').disabled,false);
-  assert.equal(field('Next').disabled,false,'choosing a library template unlocks Next');
+  assert.equal(field('Next').disabled,true,'an unverified library template does not unlock Next');
+  assert.match(field('LibraryDocument').textContent,/Preview only/i);
   assert.match(field('LibraryDocument').textContent,/Document:\s*A4A Label\.btw/i);
   field('BlankTemplate').click();await tick();field('Next').click();await tick();
   assert.equal(dialog.querySelector('.nw-heading strong').textContent,'Select the Printer');
@@ -838,4 +874,8 @@ test('default ellipse uses 4.1 by 4 inches without changing custom sizes',async(
  const {dom,w,field}=wizardHarness(async()=>({dpi:600}));w.openNewLabelWizard();await tick();field('StockCustom').checked=true;field('StockCustom').dispatchEvent(new w.Event('change'));for(let i=0;i<5;i++)field('Next').click();
  field('PrintedShapeEllipse').click();assert.equal(Number(field('Width').value),4.1);assert.equal(Number(field('Height').value),4);assert.match(field('Size').textContent,/4\.1 x 4 in/);
  field('PrintedShapeRounded').click();assert.equal(Number(field('Width').value),4);field('Width').value='3';field('Width').dispatchEvent(new w.Event('input',{bubbles:true}));field('PrintedShapeEllipse').click();assert.equal(Number(field('Width').value),3);dom.window.close();
+});
+
+test('wizard banner keeps a fixed height for every step',()=>{
+ const {dom,w,dialog}=wizardHarness(async()=>({dpi:600}));const css=[...w.document.querySelectorAll('style')].map(s=>s.textContent).join('\n');assert.match(css,/\.nw-heading\{height:80px!important;min-height:80px!important;max-height:80px!important;flex:0 0 80px!important/);dom.window.close();
 });

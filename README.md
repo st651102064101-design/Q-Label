@@ -4,9 +4,9 @@
 
 # Q LABEL
 
-**โปรแกรมออกแบบและพิมพ์ฉลาก · เวอร์ชัน v1.330**
+**โปรแกรมออกแบบและพิมพ์ฉลาก · เวอร์ชัน v1.371**
 
-[![Version](https://img.shields.io/badge/version-v1.330-16a34a)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-v1.371-16a34a)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Electron](https://img.shields.io/badge/Electron-31-47848F)](https://www.electronjs.org/)
 
@@ -64,7 +64,7 @@ node cli.js print --template product-51x25 --printer "Zebra" --set title="Produc
 npm run test:basic
 ```
 
-การตรวจล่าสุดของ v1.330 ผ่าน 1,393 จาก 1,402 unit tests และมี 9 รายการเดิมที่ยังล้มเหลวในส่วน barcode picker, database catalog และ Page Setup; การตรวจพื้นฐานทั้งสามขั้นตอนผ่าน ดูรายละเอียดใน [UNIT_TEST_BASIC.md](UNIT_TEST_BASIC.md) การทดสอบเหล่านี้ไม่ได้ยืนยันผลจากเครื่องพิมพ์หรือฐานข้อมูลจริงทุกชนิด
+การตรวจล่าสุดของ v1.371 ผ่าน unit tests ทั้งหมด 1,459 รายการ และการตรวจพื้นฐานทั้งสามขั้นตอนผ่าน ดูรายละเอียดใน [UNIT_TEST_BASIC.md](UNIT_TEST_BASIC.md) และรายงานเวลาเปิดไฟล์ใน [เอกสารประกอบรุ่น](docs/rea-fast-document-opening-2026-10-30.md) การทดสอบเหล่านี้ไม่ได้ยืนยันผลเครื่องพิมพ์หรือฐานข้อมูลจริงทุกชนิด
 
 ## ที่มาและสัญญาอนุญาต
 

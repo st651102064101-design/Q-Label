@@ -8,6 +8,7 @@
     if(source.dataset.sourceField)return {kind:'field',value:source.dataset.sourceField};
     if(source.dataset.sourceText!==undefined)return {kind:'object-value',value:source.dataset.sourceText};
     const type=source.dataset.insertTool||source.dataset.add||(source.id==='addImageBtn'?'image':null);
+    if(type==='text'&&(source.dataset.textWrapped!==undefined||source.dataset.textStyle)){const payload={kind:'tool',value:'text'};if(source.dataset.textWrapped!==undefined)payload.textWrapped=source.dataset.textWrapped==='true';if(source.dataset.textStyle){try{payload.textStyle=JSON.parse(source.dataset.textStyle);}catch{}}return payload;}
     return type?{kind:'tool',value:type}:null;
   }
   function beginRecentObjectDrag(event,element){

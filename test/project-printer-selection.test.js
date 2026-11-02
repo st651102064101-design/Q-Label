@@ -30,10 +30,12 @@ test('opening another label project restores its saved printer selection',async(
   const source=fs.readFileSync(require.resolve('../gui/renderer'),'utf8');
   const printerStart=source.indexOf('let availablePrinters = null;');
   const printerEnd=source.indexOf('let editorSel = null;',printerStart);
-  const selectStart=source.indexOf('async function selectTemplate(file, startup = false) {');
-  const selectEnd=source.indexOf('\nfunction setPreviewLoading(',selectStart);
+  const identityStart=source.indexOf('function recentProjectKey(');
+  const identityEnd=source.indexOf('function purgeRecentProjectReference(',identityStart);
+  const selectStart=source.indexOf('function reopenSameProjectIfActive(');
+  const selectEnd=source.indexOf('\nfunction isLabelDocumentLaunchPresentation(',selectStart);
   assert.ok(printerStart>=0&&printerEnd>printerStart&&selectStart>=0&&selectEnd>selectStart,'renderer integration functions are available');
-  const dom=new JSDOM('<!doctype html><html><body><select id="printerSelect"><option value="Zebra ZT610">Zebra ZT610</option></select><input id="copies"><div id="editorView" style="display:none"></div><div id="previewFrame"></div></body></html>',{runScripts:'dangerously'});
+  const dom=new JSDOM('<!doctype html><html><body><select id="printerSelect"><option value="Zebra ZT610">Zebra ZT610</option></select><input id="copies"><div id="editorView" style="display:none"></div><div id="previewControls"></div><div id="previewHint"></div><div id="previewFrame"></div></body></html>',{runScripts:'dangerously'});
   const w=dom.window,saves=[];
   w.ProjectPrinterSelection=require('../gui/project-printer-selection');
   w.PrintGeometry={normalizeTemplate:template=>template};
@@ -51,8 +53,15 @@ test('opening another label project restores its saved printer selection',async(
     const getConnection=()=>({});
     const seedTemplateValues=()=>{};
     const applyPrintPage=()=>{};
+    const dismissStartupPresentation=()=>{};
+    const ensureEditorPreviewVisible=()=>{};
+    const openEditor=raw=>{editing=raw;};
+    const restoreEditHistory=()=>{};
+    const recordEditRevision=()=>{};
+    const editRevisions=[];
     ${source.slice(printerStart,printerEnd)}
     availablePrinters=['Zebra ZT610','Zebra ZT411'];
+    ${source.slice(identityStart,identityEnd)}
     ${source.slice(selectStart,selectEnd)}
     window.selectProjectTemplate=selectTemplate;
   `);

@@ -21,6 +21,18 @@ app.on('browser-window-created',(_e,win)=>{win.on('show',()=>win.hide());win.web
       {name:'Barcode',button:'#insertBarcodeTool',menu:'.barcode-menu'},
       {name:'Table',button:'#ribbon-insert .table-insert-command',menu:'.table-menu'}
     ];
+    lastCase='Table above Shapes';
+    const overlap=await run(`(()=>{document.querySelector('.shape-insert-command').click();const d=document.querySelector('.shape-picker');d.style.setProperty('left','10px','important');d.style.setProperty('top','90px','important');d.style.setProperty('margin','0','important');document.querySelector('.table-insert-command').click();const m=document.querySelector('.table-menu'),r=m.getBoundingClientRect(),hit=document.elementFromPoint(r.left+20,r.top+20);return {open:m.matches(':popover-open'),hit:!!hit&&m.contains(hit),dialog:d.open};})()`);
+    assert.deepEqual(overlap,{open:true,hit:true,dialog:true},'Table menu must receive pointer events above Shapes');
+    await run("document.querySelector('.table-insert-command').click();document.querySelector('.shape-picker').close()");
+    for(const c of [...cases,{name:'Symbols',button:'[aria-label="Insert Symbols"]',menu:'.symbols-menu'}]){
+      lastCase=c.name+' above Page Setup';
+      await run("(()=>{const d=document.querySelector('#pageSetupDialog');d.showModal();d.style.setProperty('left','10px','important');d.style.setProperty('top','90px','important');d.style.setProperty('margin','0','important');})()");
+      await run(`document.querySelector(${JSON.stringify(c.button)}).click()`);await wait(200);
+      const hit=await run(`(()=>{const m=document.querySelector(${JSON.stringify(c.menu)}),r=m.getBoundingClientRect(),hit=document.elementFromPoint(r.left+20,r.top+60);return {open:m.matches(':popover-open'),hit:!!hit&&m.contains(hit)};})()`);
+      assert.deepEqual(hit,{open:true,hit:true},c.name+' should be above Page Setup and receive pointer events');
+      await run(`document.querySelector(${JSON.stringify(c.button)}).click();document.querySelector('#pageSetupDialog').close()`);await wait(100);
+    }
     for(const c of cases){
       lastCase=c.name;
       await hover(c.button);assert.equal(await visible(c.menu),false,c.name+' stays closed on hover');

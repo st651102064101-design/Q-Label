@@ -100,7 +100,7 @@ test('SQL Server and Azure SQL wizard opens the server connection page and commi
 
 test('retired Excel Online source is not offered in the data source picker',()=>{
  const {w,q,dom}=ui();
- try{w.DatabaseSetupUI.open();assert.equal(q('[data-type=online]'),null);assert.equal(q('.db-types').querySelectorAll('button').length,22);}
+ try{w.DatabaseSetupUI.open();assert.equal(q('[data-type=online]'),null);assert.equal(q('[data-type=google-sheets]'),null);assert.equal(q('.db-types').querySelectorAll('button').length,21);}
  finally{dom.window.close();}
 });
 

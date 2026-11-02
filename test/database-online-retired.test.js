@@ -9,9 +9,10 @@ test('retired Excel Online source is excluded from catalog and icons',()=>{
  const {getDatabaseTypes,getDatabaseType}=require('../lib/database/catalog');
  const {getRetiredDatabaseTypeMessage}=require('../lib/database/retired-types');
  const types=getDatabaseTypes();
- assert.equal(types.length,22);
+ assert.equal(types.length,21);
  assert.equal(types.some(type=>type.id==='online'||type.name==='Excel Online'),false);
  assert.equal(getDatabaseType('online'),undefined);
+ assert.equal(getDatabaseType('google-sheets'),undefined);
  assert.match(getRetiredDatabaseTypeMessage('online'),/no longer supported/i);
  const window={};vm.runInNewContext(fs.readFileSync(require.resolve('../gui/database-type-icons'),'utf8'),{window});
  assert.equal(Object.hasOwn(window.DatabaseTypeIcons.files,'online'),false);

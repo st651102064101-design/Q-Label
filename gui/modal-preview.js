@@ -79,7 +79,7 @@
       if(spec&&!document.activeElement.disabled&&!document.activeElement.readOnly&&(focused!=='pageGapX'||columns>1)&&(focused!=='pageGapY'||rows>1))dimensions=focusDimension(focused,spec,id);
     }
     const pageSetupSingle=inPageSetup;
-    const workspaceColor=localStorage.getItem('previewWorkspaceColor')||getComputedStyle(document.querySelector('.preview-pane')||document.body).getPropertyValue('--preview-workspace').trim()||'#4b5563';
+    const workspaceColor=localStorage.getItem('previewWorkspaceColor')||getComputedStyle(document.querySelector('.preview-pane')||document.body).getPropertyValue('--preview-workspace').trim()||'#d1d5db';
     const gridPitch=Math.max(2,Number(document.getElementById('gridStep')?.value||.5)*scale),gridDef=workspace&&document.getElementById('chkGrid')?.checked?`<pattern id="${id}grid" width="${gridPitch}" height="${gridPitch}" patternUnits="userSpaceOnUse"><circle cx="${gridPitch/2}" cy="${gridPitch/2}" r=".35" fill="#64748b" opacity=".65"/></pattern>`:'';target.innerHTML=`<svg viewBox="0 0 250 340" role="img" aria-label="Paper and label layout preview"><defs>${gridDef}<marker id="${id}arrow" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="3.5" markerHeight="3.5" orient="auto-start-reverse"><path d="M 8 1 L 1 4 L 8 7" fill="none" stroke="#252a30" stroke-width="1.5"/></marker><marker id="${id}gapArrow" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="3.5" markerHeight="3.5" orient="auto-start-reverse"><path d="M 8 1 L 1 4 L 8 7" fill="none" stroke="#07883f" stroke-width="1.5"/></marker><filter id="${id}s"><feDropShadow dx="0" dy="2" stdDeviation="4" flood-opacity=".3"/></filter><clipPath id="${id}c"><rect x="${x}" y="${y}" width="${w*scale}" height="${h*scale}"/></clipPath></defs><rect width="250" height="340" fill="${workspaceColor}"/><rect x="${x}" y="${y}" width="${w*scale}" height="${h*scale}" fill="white" stroke="#111" stroke-width="1" shape-rendering="crispEdges"/><g clip-path="url(#${id}c)">${labels}</g><path d="${marks}" fill="none" stroke="#7b8490" stroke-width=".8" shape-rendering="crispEdges"/><g class="margin-dimensions">${dimensions}</g></svg><small>Template Size: ${fmt(itemW)} × ${fmt(itemH)} ${unit}</small>`;
     // Continuous backing fades locally beside the label, rather than at the viewport edges.
     const paperSvg=target.querySelector('svg');
@@ -210,7 +210,7 @@
     }
     if(workspace){
       const svg=target.querySelector('svg'),back=svg.querySelector(':scope > rect');
-      back.setAttribute('fill',document.getElementById('previewBackgroundColor')?.value||'#4b5563');
+      back.setAttribute('fill',document.getElementById('previewBackgroundColor')?.value||'#d1d5db');
       const fixedNav=document.body.classList.contains('navbar-fixed'),fixedRuler=document.body.classList.contains('ruler-fixed');
       let chrome='';
       if(fixedNav)chrome+='<rect width="250" height="29" fill="white"/><text x="7" y="8" font-size="5" fill="#263547">File    Home    Insert    Layout    Data    View</text><path d="M8 14h7v9H8z M24 16h10v7H24z M44 14v9m-3-3 3 3 3-3 M60 15h8v8h-8z" fill="none" stroke="#263547" stroke-width="1"/>';

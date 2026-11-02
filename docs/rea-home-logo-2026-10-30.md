@@ -1,0 +1,3 @@
+# Home logo SVG, 2026-10-30
+
+Home brand image referenced ../build/icon.svg, absent from the packaged app. Copied existing Q LABEL SVG into gui/assets/branding and updated reference. REA MCP and checkout absent; this is Q LABEL branding, not native BarTender behavior. Prior resource evidence ev_d20379e876bccad4e4b48bf8227c1ae72eb6cffb4aa146a181a47464f1a4887 does not establish native logo rendering; no parity claim. Installed BarTend.exe hash 0414401957c22df9c7bee4771934ccb5921b490afabe32c6b03e44b7e3bbf4d3 and BtEnu.dll c2e506295a94ce0378f86f522732f3055225ad8babdd3c99a8065302f1f88e0b. TDD: new packaged-path test failed before the fix and passed afterwards. Version 1.342 deployed via renderer reload. Runtime visual verification pending.

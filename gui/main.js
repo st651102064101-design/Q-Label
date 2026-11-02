@@ -2,7 +2,15 @@
 
 const { app, BrowserWindow, Menu, ipcMain, shell, dialog, clipboard } = require('electron');
 const net = require('net');
-const { APP_NAME, applicationWindowTitle, configureApplicationIdentity, pinBrowserWindowTitle } = require('./app-branding');
+const {
+  APP_NAME,
+  applicationIconPath,
+  applicationWindowTitle,
+  configureApplicationIdentity,
+  pinBrowserWindowTitle,
+  isBrandedWindowTitle,
+  isDocumentWindowTitle,
+} = require('./app-branding');
 
 app.setName(APP_NAME);
 
@@ -17,6 +25,7 @@ require('./database-ipc').registerDatabaseIpc({ipcMain,dialog});
 const zlib = require('zlib');
 const { displayVersion } = require('../package.json');
 const displayVersionLabel=Number.isFinite(displayVersion)&&/^\d+(?:\.\d{1,2})?$/.test(String(displayVersion))?displayVersion.toFixed(3):String(displayVersion);
+function currentDisplayVersion(){try{return String(JSON.parse(fs.readFileSync(path.join(__dirname,'..','package.json'),'utf8')).displayVersion||displayVersionLabel);}catch(_){return displayVersionLabel;}}
 // A second window, or a cache folder another process still holds, makes
 // Chromium fail with "Unable to move the cache" (0x5) and "Gpu Cache Creation failed".
 app.commandLine.appendSwitch('disk-cache-dir', path.join(os.tmpdir(), 'bratender-disk-cache'));
@@ -37,6 +46,10 @@ const { isNewDocumentShortcut } = require('../lib/new-document-shortcut');
 const { startServer } = require('../lib/server');
 const labelDocument = require('../lib/label-document');
 
+let mainWindow = null;
+const startupClock=performance.now();
+const startupTimings={};
+let pendingOpenLabelPath = extractLaunchLabelPath(process.argv);
 let printServer = null; // istanza del print server HTTP (se attivo)
 let hotReloadTimer = null;
 let hotReloadWindow = null;
@@ -59,7 +72,7 @@ function watchEditorFiles(win) {
       hotReloadBusy=true;
       try{
         const saved=await target.webContents.executeJavaScript('window.prepareHotReload ? window.prepareHotReload() : true');
-        if(saved===false)return;
+        if(saved===false){hotReloadPending=true;return;}
         try{const next=JSON.parse(fs.readFileSync(packageFile,'utf8'));if(next.displayVersion){const label=Number.isFinite(next.displayVersion)&&/^\d+(?:\.\d{1,2})?$/.test(String(next.displayVersion))?next.displayVersion.toFixed(3):String(next.displayVersion);target.setTitle(applicationWindowTitle(label));}}catch(_){}
         target.webContents.reloadIgnoringCache();
       }catch(error){console.warn('Could not refresh the editor after a file change:',error.message);}
@@ -95,16 +108,16 @@ let SETTINGS_FILE = null;
 let EDIT_HISTORY_DIR = null;
 
 function ensureUserDirs() {
-  USER_TEMPLATES_DIR = path.join(app.getPath('userData'), 'templates');
+  USER_TEMPLATES_DIR = app.getPath('documents');
   SETTINGS_FILE = path.join(app.getPath('userData'), 'settings.json');
   EDIT_HISTORY_DIR = path.join(app.getPath('userData'), 'edit-history');
-  try { fs.mkdirSync(USER_TEMPLATES_DIR, { recursive: true }); } catch (_) {}
+  try { const marker=path.join(app.getPath('userData'),'documents-migration.json');if(!fs.existsSync(marker)){const store=require('../lib/project-storage'),result=store.migrateLegacyProjects(path.join(app.getPath('userData'),'templates'),USER_TEMPLATES_DIR),settings=loadSettings();if(Array.isArray(settings.recentTemplateFiles))saveSettings({recentTemplateFiles:store.upgradeRecentProjects(settings.recentTemplateFiles,USER_TEMPLATES_DIR)});fs.writeFileSync(marker,JSON.stringify(result));if(result.conflicts.length)console.warn('Existing Documents projects retained; legacy copies remain in app data:',result.conflicts);} } catch (error) { console.error('Unable to migrate label projects:',error); }
   try { fs.mkdirSync(EDIT_HISTORY_DIR, { recursive: true }); } catch (_) {}
 }
 
 function editHistoryPath(file) {
   const name=path.basename(String(file||''));
-  if(!name||name==='.'||name==='..'||!name.toLowerCase().endsWith('.json'))throw new Error('Invalid label history key.');
+  if(!name||name==='.'||name==='..'||!/\.(json|qlabel)$/i.test(name))throw new Error('Invalid label history key.');
   return path.join(EDIT_HISTORY_DIR,name+'.gz');
 }
 function loadEditHistory(file) {
@@ -162,14 +175,14 @@ function listTemplateFiles() {
   } catch (_) {}
   try {
     for (const f of fs.readdirSync(USER_TEMPLATES_DIR)) {
-      if (f.endsWith('.json') && !hiddenFactoryTemplates.has(f)) map.set(f, { dir: USER_TEMPLATES_DIR, editable: true });
+      if (/\.(json|qlabel)$/i.test(f) && !hiddenFactoryTemplates.has(f)) {try{const doc=readTemplateFile(USER_TEMPLATES_DIR,f);if(doc&&Array.isArray(doc.elements))map.set(f,{dir:USER_TEMPLATES_DIR,editable:true,doc});}catch(_){}}
     }
   } catch (_) {}
   return map;
 }
 
-function templateSummary(file, dir, editable) {
-  const t = readTemplateFile(dir, file);
+function templateSummary(file, dir, editable, parsed) {
+  const t = parsed || readTemplateFile(dir, file);
   const elements = (t.elements || []).map((el, i) => ({
     index: i,
     label: el.label || `${el.type}${el.text ? ' — ' + el.text : ''}`,
@@ -183,8 +196,9 @@ function templateSummary(file, dir, editable) {
   });
   return {
     file,
+    path: path.join(dir, file),
     editable,
-    name: t.name || file.replace('.json', ''),
+    name: t.name || file.replace(/\.(json|qlabel)$/i, ''),
     description: t.description || '',
     dpi: t.dpi || 203,
     width_mm: t.width_mm,
@@ -196,22 +210,69 @@ function templateSummary(file, dir, editable) {
   };
 }
 
+function templateProjectKey(item) {
+  const file = item?.file || item?.path || '';
+  return path.basename(String(file)).replace(/\.(json|qlabel)$/i, '').toLowerCase();
+}
+
 function listTemplates() {
   const out = [];
   for (const [file, info] of listTemplateFiles()) {
-    try { out.push(templateSummary(file, info.dir, info.editable)); } catch (_) {}
+    try { out.push(templateSummary(file, info.dir, info.editable, info.doc)); } catch (_) {}
+  }
+  for(const missing of require('../lib/project-storage').missingRecentProjects(loadSettings().recentTemplateFiles,USER_TEMPLATES_DIR)){
+    const key = templateProjectKey(missing);
+    const index = out.findIndex(item => templateProjectKey(item) === key);
+    if (index >= 0) {
+      if (!out[index].missing) continue;
+      out[index] = missing;
+    } else out.push(missing);
   }
   out.sort((a, b) => a.name.localeCompare(b.name));
   return out;
 }
 
+function readTemplateFromAbsolutePath(absPath) {
+  const resolved = path.resolve(String(absPath || '').trim());
+  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) throw new Error('Template not found: ' + resolved);
+  if (!/\.(json|qlabel)$/i.test(resolved)) throw new Error('Unsupported project format.');
+  const file = path.basename(resolved);
+  const map = listTemplateFiles();
+  const info = map.get(file);
+  if (info && path.resolve(path.join(info.dir, file)) === resolved) return readTemplateFile(info.dir, file);
+  return readTemplateFile(path.dirname(resolved), file);
+}
+
+function describeLabelDocumentPath(absPath) {
+  const resolved = path.resolve(String(absPath || '').trim());
+  const file = path.basename(resolved);
+  const documentsRoot = path.resolve(USER_TEMPLATES_DIR);
+  const editable = path.dirname(resolved).toLowerCase() === documentsRoot.toLowerCase();
+  return { ...templateSummary(file, path.dirname(resolved), editable), path: resolved, file };
+}
+
 // Carica il JSON completo di un template (per l'editor).
 function loadTemplateRaw(file) {
+  const missing=require('../lib/project-storage').missingRecentProjects(loadSettings().recentTemplateFiles,USER_TEMPLATES_DIR).find(item=>item.file===file);
+  if(missing)throw new Error('Template not found: '+missing.path);
   const map = listTemplateFiles();
   const info = map.get(file);
   if (!info) throw new Error('Template not found: ' + file);
-  const template = restoreLegacyLibraryArtwork(readTemplateFile(info.dir, file));
+  const template = require('../lib/btw-draft-library').applySavedDraftCover(restoreLegacyLibraryArtwork(readTemplateFile(info.dir, file)));
   template.language = 'zpl';
+  return template;
+}
+
+async function loadTemplateFromAbsolutePath(absPath) {
+  let template = require('../lib/btw-draft-library').applySavedDraftCover(restoreLegacyLibraryArtwork(readTemplateFromAbsolutePath(absPath)));
+  template.language = 'zpl';
+  const library = template.bartender_library_template;
+  if (library?.btw_url && !library.artwork_imported && Array.isArray(template.elements) && !template.elements.length) {
+    try {
+      const prepared = await ensureLibraryBtwFile({ ...library, relative_path: library.path }, app.getPath('userData'));
+      if (prepared.ok) template = restoreLegacyLibraryArtwork({ ...template, bartender_library_template: { ...library, path: prepared.path } });
+    } catch (_) { /* keep opening possible when legacy source is unavailable */ }
+  }
   return template;
 }
 
@@ -223,7 +284,7 @@ function loadTemplateForPrint(file) {
 // Salva/crea un template nella cartella utente (scrivibile).
 function saveTemplate(file, json) {
   const safe = path.basename(file).replace(/[^\w.\-]/g, '_');
-  const requested=path.basename(file),existing=requested.endsWith('.json')?requested:requested+'.json';
+  const requested=path.basename(file),existing=/\.(json|qlabel)$/i.test(requested)?requested:requested+'.json';
   // Existing project identities may contain spaces, Unicode and numbered suffixes.
   const name = fs.existsSync(path.join(USER_TEMPLATES_DIR,existing))?existing:(safe.endsWith('.json') ? safe : safe + '.json');
   const full = path.join(USER_TEMPLATES_DIR, name);
@@ -236,8 +297,8 @@ function createTemplate(json) {
   for(const dir of [BUNDLED_TEMPLATES_DIR,USER_TEMPLATES_DIR]){
     if(!fs.existsSync(dir))continue;
     for(const file of fs.readdirSync(dir)){
-      if(!/\.json$/i.test(file))continue;
-      reserved.add(file.replace(/\.json$/i,'').toLowerCase());
+      if(!/\.(json|qlabel)$/i.test(file))continue;
+      reserved.add(file.replace(/\.(json|qlabel)$/i,'').toLowerCase());
       try{const template=readTemplateFile(dir,file);if(template.name)reserved.add(String(template.name).trim().toLowerCase());}catch(_){}
     }
   }
@@ -254,7 +315,7 @@ function createTemplate(json) {
 
 function deleteTemplate(file) {
   const name = path.basename(file);
-  if (!name.endsWith('.json')) return { ok: false, error: 'Invalid template.' };
+  if (!/\.(json|qlabel)$/i.test(name)) return { ok: false, error: 'Invalid template.' };
   const full = path.join(USER_TEMPLATES_DIR, name);
   const wasCustom = fs.existsSync(full);
   if (wasCustom) { fs.unlinkSync(full); }
@@ -274,7 +335,7 @@ function resolveTemplatePath(file) {
 }
 
 function cleanTemplateName(value) {
-  const name = String(value || '').trim().replace(/\.json$/i, '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/g, '');
+  const name = String(value || '').trim().replace(/\.(json|qlabel)$/i, '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/g, '');
   if (!name || name === '.' || name === '..') throw new Error('Enter a valid project name.');
   return name.slice(0, 100);
 }
@@ -293,7 +354,7 @@ function duplicateTemplate(file, requestedName) {
 function renameTemplate(file, requestedName) {
   const { info, full: source } = resolveTemplatePath(file);
   if (!info.editable) throw new Error('Built-in sample projects cannot be renamed.');
-  const name = cleanTemplateName(requestedName), targetName = `${name}.json`, target = path.join(USER_TEMPLATES_DIR, targetName);
+  const name = cleanTemplateName(requestedName), targetName = `${name}${path.extname(source)}`, target = path.join(USER_TEMPLATES_DIR, targetName);
   if (targetName !== path.basename(source) && fs.existsSync(target)) throw new Error('A project with this name already exists.');
   const template = JSON.parse(fs.readFileSync(source, 'utf8'));
   template.name = name;
@@ -339,11 +400,52 @@ async function doPrint(payload) {
   return printRuntime.print({ ...payload, template: payload.template || loadTemplateForPrint(payload.file) });
 }
 
+function extractLaunchLabelPath(argv) {
+  for (const arg of argv || []) {
+    const text = String(arg || '').trim().replace(/^"|"$/g, '');
+    if (!/\.qlabel$/i.test(text)) continue;
+    if (/electron(?:\.exe)?$/i.test(text)) continue;
+    try {
+      const resolved = path.resolve(text);
+      if (fs.existsSync(resolved) && fs.statSync(resolved).isFile()) return resolved;
+    } catch (_) { /* ignore bad paths from shell */ }
+  }
+  return null;
+}
+
+function focusMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if(mainWindow.__awaitingDocument)return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function queueOpenLabelPath(labelPath) {
+  if (!labelPath) return;
+  try {
+    pendingOpenLabelPath = path.resolve(String(labelPath));
+  } catch (_) {
+    pendingOpenLabelPath = String(labelPath);
+  }
+  deliverPendingOpenLabel();
+}
+
+function deliverPendingOpenLabel() {
+  if (!pendingOpenLabelPath || !mainWindow || mainWindow.isDestroyed()) return;
+  const contents = mainWindow.webContents;
+  if (contents.isDestroyed() || contents.isLoadingMainFrame()) return;
+  contents.send('open-label-document', { path: pendingOpenLabelPath });
+  pendingOpenLabelPath = null;
+}
+
 // --- Finestra ---
 function createWindow() {
   const s = loadSettings();
   const b = s.windowBounds || {};
   const win = new BrowserWindow({
+    show: false,
+    backgroundColor: '#eef1f5',
     width: b.width || 1200,
     height: b.height || 820,
     x: b.x,
@@ -355,16 +457,17 @@ function createWindow() {
       titleBarStyle: 'hidden',
       titleBarOverlay: { color: '#ffffff', symbolColor: '#334155', height: 38 },
     } : {}),
-    icon: path.join(__dirname, '..', 'build', 'icon.png'),
+    icon: applicationIconPath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, sourceRoot: path.join(__dirname, '..') }),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      backgroundThrottling: false,
     },
   });
   Menu.setApplicationMenu(null);
   win.setMenuBarVisibility(false);
-  pinBrowserWindowTitle(win, applicationWindowTitle(displayVersionLabel));
+  pinBrowserWindowTitle(win, () => applicationWindowTitle(currentDisplayVersion()));
   win.webContents.on('before-input-event', (event, input) => {
     if (isNewDocumentShortcut(input)) {
       // Consume the native event so the renderer fallback cannot open twice.
@@ -384,14 +487,22 @@ function createWindow() {
       event.preventDefault();
     }
   });
-  if (s.windowMaximized) win.maximize();
+  win.__awaitingDocument=!!pendingOpenLabelPath;
+  if (s.windowMaximized && !win.__awaitingDocument) win.maximize();
   win.loadFile(path.join(__dirname, 'index.html'));
   watchEditorFiles(win);
+  mainWindow = win;
+  startupTimings.windowCreated=performance.now()-startupClock;
+  const revealFallback=setTimeout(()=>{if(!win.isDestroyed()&&!win.isVisible()){win.__awaitingDocument=false;if(s.windowMaximized)win.maximize();win.show();}},8000);
+  win.once('closed',()=>clearTimeout(revealFallback));
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null;
+  });
 
   let closeRequestPending=false;
   const notifyCloseRequest=()=>{if(win.isDestroyed()||win.webContents.isCrashed())return;closeRequestPending=false;win.webContents.send('window-close-requested');};
   win.on('close',event=>{if(approvedCloseWindows.has(win)){approvedCloseWindows.delete(win);return;}event.preventDefault();closeRequestPending=true;if(!win.webContents.isLoadingMainFrame())notifyCloseRequest();});
-  win.webContents.on('did-finish-load',()=>{if(closeRequestPending)notifyCloseRequest();});
+  win.webContents.on('did-finish-load',()=>{if(closeRequestPending)notifyCloseRequest();deliverPendingOpenLabel();});
 
   const persistBounds = () => {
     if (!win.isMaximized()) saveSettings({ windowBounds: win.getBounds() });
@@ -405,6 +516,35 @@ const sourceSerialStore = require('../lib/source-serialization').createStore(pat
 const printRuntime = require('./print-ipc')({ ipcMain, dialog, serialStore:sourceSerialStore, settings: loadSettings, saveSettings, printerNames: listWindowsPrinters, sendWindowsPrinterByName, sendNetwork, sendUSBWindows, sendUSBUnix, recordJob:job=>{const dir=path.join(app.getPath('userData'),'print-diagnostics');fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,'last-print.zpl'),job.zpl);fs.writeFileSync(path.join(dir,'last-wire.zpl'),job.wire);fs.writeFileSync(path.join(dir,'last-print.json'),JSON.stringify({time:new Date().toISOString(),connection:job.connection,count:job.count,labels:job.labels,templates:job.templates},null,2));} });
 
 // --- IPC ---
+ipcMain.on('startup-home-paint',event=>{
+  if(!mainWindow||mainWindow.isDestroyed()||event.sender!==mainWindow.webContents||mainWindow.__startupHomeShown)return;
+  mainWindow.__startupHomeShown=true;
+  if(!mainWindow.isVisible()){if(loadSettings().windowMaximized)mainWindow.maximize();mainWindow.show();}
+});
+ipcMain.on('document-first-paint',(event,details)=>{
+  if(!mainWindow||mainWindow.isDestroyed()||event.sender!==mainWindow.webContents)return;
+  if(!startupTimings.documentPainted)startupTimings.documentPainted=performance.now()-startupClock;
+  mainWindow.__awaitingDocument=false;
+  if(!mainWindow.isVisible()){if(loadSettings().windowMaximized)mainWindow.maximize();mainWindow.show();}
+  try{fs.writeFileSync(path.join(app.getPath('userData'),'startup-diagnostics.json'),JSON.stringify({time:new Date().toISOString(),main:startupTimings,renderer:details?.timings||{},error:details?.error||null},null,2));}catch(_){}
+});
+ipcMain.on('peek-launch-label-path', (event) => {
+  event.returnValue = !!pendingOpenLabelPath;
+});
+
+ipcMain.handle('get-launch-label-path', () => {
+  const launchPath = pendingOpenLabelPath;
+  pendingOpenLabelPath = null;
+  return launchPath;
+});
+
+ipcMain.on('sync-window-title', (event, pageTitle) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || win.isDestroyed()) return;
+  const normalized = String(pageTitle || '').trim();
+  if (isDocumentWindowTitle(normalized) || isBrandedWindowTitle(normalized)) win.setTitle(normalized);
+});
+
 ipcMain.handle('list-templates', () => listTemplates());
 ipcMain.handle('load-template-raw', async (_e, file) => {
   let template=loadTemplateRaw(file);
@@ -416,6 +556,11 @@ ipcMain.handle('load-template-raw', async (_e, file) => {
     }catch{/* Opening an existing project remains possible when its old source is unavailable. */}
   }
   return template;
+});
+ipcMain.handle('load-template-from-path', async (_e, absPath) => loadTemplateFromAbsolutePath(absPath));
+ipcMain.handle('describe-label-document-path', (_e, absPath) => {
+  try { return { ok: true, ...describeLabelDocumentPath(absPath) }; }
+  catch (error) { return { ok: false, error: error.message }; }
 });
 ipcMain.handle('load-edit-history', (_e,file) => loadEditHistory(file));
 ipcMain.handle('save-edit-history', (_e,{file,history}) => { try{return saveEditHistory(file,history);}catch(error){return {ok:false,error:error.message};} });
@@ -493,6 +638,9 @@ ipcMain.handle('ensure-bartender-library-btw', async (_event, item) => {
     const metadata = readBtwMetadata(file.path);
     const artwork = extractBtwPreview(bytes, metadata);
     if(nativePackage)return {...file,metadata:{...metadata,width_mm:nativePackage.width_mm,height_mm:nativePackage.height_mm,width_in:nativePackage.width_mm/25.4,height_in:nativePackage.height_mm/25.4,page_width_in:nativePackage.page.width_mm/25.4,page_height_in:nativePackage.page.height_mm/25.4},artwork,native_package:nativePackage,import_mode:'verified-native-objects',elements:nativePackage.elements,objects_decomposed:true};
+    let draftPackage=null;
+    try{draftPackage=require('../lib/btw-draft-library').loadDraftLibraryPackage(bytes,{labelWidthMm:Number(metadata?.width_in)>0?metadata.width_in*25.4:null,labelHeightMm:Number(metadata?.height_in)>0?metadata.height_in*25.4:null});}catch{draftPackage=null;}
+    if(draftPackage)return {...file,metadata,artwork,draft_package:draftPackage,import_mode:'draft-native-objects',elements:draftPackage.elements,objects_decomposed:true};
     if (!artwork) return { ok:false, error:'This BTW template has no supported artwork preview. It cannot be opened as an empty label.' };
     // The embedded preview is a raster. Guessing editable text/barcode regions
     // from it changes the label artwork, so retain the complete image.
@@ -513,10 +661,16 @@ ipcMain.handle('get-installed-font-families',()=>{
 // Apri un file (CSV o JSON) e restituisci nome + contenuto testuale.
 ipcMain.handle('pick-file', async (_e, kind) => {
   const symbolImport=kind==='symbol';
+  const labelOpen = kind === 'label';
   const filters = symbolImport ? [{name:'Symbol artwork',extensions:['svg','png','jpg','jpeg','webp']}] : kind === 'xml' ? [{name:'XML',extensions:['xml']}] : kind === 'csv'
     ? [{ name: 'CSV', extensions: ['csv', 'txt'] }]
+    : labelOpen
+    ? labelDocument.labelDocumentOpenDialogOptions({ defaultPath: USER_TEMPLATES_DIR }).filters
     : [{ name: 'Template JSON', extensions: ['json'] }];
-  const r = await dialog.showOpenDialog({ properties: symbolImport?['openFile','multiSelections']:['openFile'], filters });
+  const dialogOptions = labelOpen
+    ? labelDocument.labelDocumentOpenDialogOptions({ defaultPath: USER_TEMPLATES_DIR })
+    : { properties: symbolImport?['openFile','multiSelections']:['openFile'], filters };
+  const r = await dialog.showOpenDialog(dialogOptions);
   if (r.canceled || !r.filePaths[0]) return { canceled: true };
   try {
     if(symbolImport){
@@ -530,23 +684,36 @@ ipcMain.handle('pick-file', async (_e, kind) => {
       });
       return {canceled:false,files};
     }
-    const content = fs.readFileSync(r.filePaths[0], 'utf8');
-    return { canceled: false, name: path.basename(r.filePaths[0]), content };
+    const pickedPath = r.filePaths[0];
+    if (labelOpen) {
+      const resolved = path.resolve(pickedPath);
+      const documentsRoot = path.resolve(USER_TEMPLATES_DIR);
+      if (path.dirname(resolved).toLowerCase() !== documentsRoot.toLowerCase()) {
+        return { canceled: true, error: 'Open Q LABEL documents from your Documents folder.' };
+      }
+      if (!/\.(qlabel|json)$/i.test(resolved)) {
+        return { canceled: true, error: 'Choose a Q LABEL document (.qlabel).' };
+      }
+    }
+    const content = fs.readFileSync(pickedPath, 'utf8');
+    const name = path.basename(pickedPath);
+    return { canceled: false, name, file: name, path: pickedPath, content };
   } catch (e) { return { canceled: true, error: e.message }; }
 });
 
 // Salva contenuto testuale scegliendo dove (Salva con nome).
 ipcMain.handle('save-file', async (_e, payload = {}) => {
   const { defaultName, content } = payload;
-  const dialogOptions = labelDocument.isLabelDocumentSave(payload)
-    ? labelDocument.labelDocumentSaveDialogOptions({ defaultName })
+  const isLabel=labelDocument.isLabelDocumentSave(payload);
+  const dialogOptions = isLabel
+    ? labelDocument.labelDocumentSaveDialogOptions({ defaultName: path.join(USER_TEMPLATES_DIR,path.basename(defaultName || 'label.qlabel')) })
     : { defaultPath: defaultName || 'export.json' };
   const r = await dialog.showSaveDialog(dialogOptions);
   if (r.canceled || !r.filePath) return { canceled: true };
   const filePath = labelDocument.isLabelDocumentSave(payload)
     ? labelDocument.normalizeSavedLabelDocumentPath(r.filePath)
     : r.filePath;
-  try { fs.writeFileSync(filePath, content, 'utf8'); return { canceled: false, path: filePath }; }
+  try { const file=isLabel?require('../lib/project-storage').projectFilename(filePath,USER_TEMPLATES_DIR):undefined;const value=isLabel?JSON.stringify({...JSON.parse(content),name:labelDocument.basenameWithoutLabelExtension(file)},null,2):content;fs.writeFileSync(filePath, value, 'utf8'); return { canceled: false, path: filePath, ...(file?{file}: {}) }; }
   catch (e) { return { canceled: true, error: e.message }; }
 });
 
@@ -812,7 +979,7 @@ ipcMain.handle('reset-settings', () => {
   try { fs.writeFileSync(SETTINGS_FILE, '{}', 'utf8'); return { ok: true }; }
   catch (e) { return { ok: false, error: e.message }; }
 });
-ipcMain.handle('app-version', () => displayVersionLabel);
+ipcMain.handle('app-version', () => currentDisplayVersion());
 ipcMain.on('window-close-handler-status',event=>{event.returnValue=true;});
 ipcMain.on('approve-window-close',event=>{const win=BrowserWindow.fromWebContents(event.sender);if(!win||win.isDestroyed())return;approvedCloseWindows.add(win);win.close();});
 function revealApplicationWindowForClosePrompt(win){
@@ -866,20 +1033,34 @@ ipcMain.handle('create-desktop-shortcut', () => {
   } catch (e) { return { ok: false, error: e.message }; }
 });
 
-app.whenReady().then(() => {
-  configureApplicationIdentity(app, { packaged: app.isPackaged });
-  ensureUserDirs();
-  if (process.platform === 'win32') {
-    const registration = require('../lib/windows-qlabel-association').registerWindowsQlabelDocumentType({ appName: APP_NAME });
-    if (!registration.ok && !registration.skipped) console.warn('Could not register .qlabel file type:', registration.error);
-  }
-  createWindow();
-  ensureDesktopShortcut();
-  if (loadSettings().serverEnabled) startPrintServer();
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', (_event, argv) => {
+    queueOpenLabelPath(extractLaunchLabelPath(argv));
+    focusMainWindow();
   });
-});
+  app.on('open-file', (event, filePath) => {
+    event.preventDefault();
+    queueOpenLabelPath(filePath);
+    focusMainWindow();
+  });
+  app.whenReady().then(() => {
+    configureApplicationIdentity(app, { packaged: app.isPackaged });
+    ensureUserDirs();
+    if (process.platform === 'win32') {
+      const registration = require('../lib/windows-qlabel-association').registerWindowsQlabelDocumentType({ appName: APP_NAME });
+      if (!registration.ok && !registration.skipped) console.warn('Could not register .qlabel file type:', registration.error);
+    }
+    createWindow();
+    ensureDesktopShortcut();
+    if (loadSettings().serverEnabled) startPrintServer();
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+}
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

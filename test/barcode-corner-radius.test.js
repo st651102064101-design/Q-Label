@@ -47,6 +47,16 @@ test('catalog bar height prefers bars-only bitmap over stale height_mm', () => {
   }, 40) - 10) < 0.01);
 });
 
+test('draft barcode boxes keep the XML height instead of the encoded bitmap aspect', () => {
+  assert.equal(catalogBarHeightMm({
+    type: 'image',
+    width_mm: 40,
+    height_mm: 8,
+    barcode_spec: { draft_box: true },
+    barcode_bars: { bitmap_width: 80, bitmap_height: 80 },
+  }, 40), 8);
+});
+
 test('linear barcode corner radius clips preview SVG like pictures', () => {
   const { dom, w } = previewWindow();
   const template = {
@@ -92,6 +102,14 @@ test('canvas raster uses the bar height for rounded clipping and keeps a separat
   w.HTMLCanvasElement.prototype.getContext=()=>context;
   const template={width_mm:70,height_mm:40,dpi:254,elements:[{type:'barcode128',x_mm:5,y_mm:5,bar_height_mm:10,module_width:2,show_text:true,text:'12345678',corner_radius_mm:4}]};w.LabelPreview.rasterizeCanvas(template,{},null,{});
   const rounded=ops.find(x=>x[0]==='roundRect');assert.ok(rounded);assert.equal(rounded[4],100,'bar clip height is 10 mm at 254 dpi');assert.ok(ops.some(x=>x[0]==='rect'&&x[2]===150&&x[4]>0),'HRI has an unclipped rectangular region below bars');dom.window.close();
+});
+test('draft human readable placed on top is drawn above the bars',()=>{
+  const {dom,w}=previewWindow();w.LabelBitmap=require('../gui/bitmap');
+  const el={type:'image',x_mm:8,y_mm:20,width_mm:40,height_mm:12,font_family:'Arial',font_size_pt:14,hri_placement:'top',hri_gap_mm:0.3,barcode_spec:{bcid:'code128',show_text:true,text:'123456',draft_box:true},barcode_bars:{bitmap_width:8,bitmap_height:2,bitmap_hex:'FFFF'}};
+  const doc=new w.DOMParser().parseFromString(w.LabelPreview.renderPreviewSVG({width_mm:80,height_mm:60,dpi:600,elements:[el]},{}),'image/svg+xml');
+  const text=doc.querySelector('[data-barcode-hri="true"] text');
+  assert.ok(text);assert.ok(Number(text.getAttribute('y'))<el.y_mm);
+  dom.window.close();
 });
 test('catalog barcode with separate HRI rounds the bars, not the entire object',()=>{
   const {dom,w}=previewWindow();w.LabelBitmap=require('../gui/bitmap');

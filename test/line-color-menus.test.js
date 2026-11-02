@@ -47,13 +47,19 @@ test('library search filters by name and never invents entries',()=>{
   assert.deepEqual(ColorPicker.recentColors(),[]);
 });
 
-test('Text and Picture menus disable every feature Q LABEL cannot perform',()=>{
+test('Text menu tools are usable and each one describes itself on hover',()=>{
   const text=ToolMenus.textSections(),picture=ToolMenus.pictureSections();
   const enabled=sections=>sections.filter(i=>!i.heading&&!i.disabled).map(i=>i.text);
-  assert.deepEqual(enabled(text),['Normal','Normal Wrapped','Symbol Font Character']);
+  assert.deepEqual(enabled(text),['Normal','Normal Wrapped','Word Processor','Symbol Font Character',...Array(16).fill('AaBbCc')]);
+  assert.ok(text.filter(i=>!i.heading).every(i=>i.detail&&i.sample));
+  assert.equal(text.filter(i=>i.grid&&i.disabled).length,0);
+  const tiles=text.filter(i=>i.grid);
+  assert.equal(new Set(tiles.map(i=>i.html)).size,16);
+  assert.match(tiles[0].html,/class="transform-tile"/);
+  assert.match(text.find(i=>i.value==='transform:Arch up').html,/rotate\(31\.0/);
+  assert.match(text.find(i=>i.value==='transform:Fade right').html,/font-size="16\.2/);
+  assert.equal((text.find(i=>i.value==='transform:Circle').html.match(/<text /g)||[]).length,6);
   assert.deepEqual(enabled(picture),['Insert from File…']);
-  assert.equal(text.filter(i=>i.grid).length,16);
-  assert.ok(text.filter(i=>i.grid).every(i=>i.disabled));
   for(const key of ['normal','wrapped','symbol','file'])assert.equal(typeof ToolMenus.actions[key],'function');
 });
 

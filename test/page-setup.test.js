@@ -78,8 +78,19 @@ test('Page Setup is enlarged by 30 percent while keeping the preview and setting
   const h=await harness(),css=[...h.w.document.querySelectorAll('style')].map(style=>style.textContent).join('');
   assert.match(css,/#pageSetupDialog\[open\]\{[^}]*width:min\(780px,94vw\)[^}]*height:min\(606px,92vh\)/);
   assert.match(css,/#pageSetupDialog>\.modal-preview-layout\{[^}]*grid-template-columns:minmax\(0,1fr\) 210px/);
-  assert.ok(css.includes('#pageSetupDialog #setupPage')&&css.includes('grid-template-columns:repeat(2,minmax(0,1fr))'),'Page tab uses a two-column field grid');
+  assert.ok(css.includes('#pageSetupDialog #setupPage:not([hidden])')&&css.includes('grid-template-columns:repeat(2,minmax(0,1fr))'),'Page tab uses a two-column field grid only while that tab is selected');
   assert.ok(css.includes('setup-page-orient-grid')&&css.includes('grid-template-columns:minmax(0,1fr)'),'Orientation and effects share one compact row');
+  h.close();
+});
+test('selecting another Page Setup tab hides the previous panel',async()=>{
+  const h=await harness();
+  h.w.document.getElementById('tabPage').click();
+  assert.equal(h.w.document.getElementById('setupPage').hidden,false);
+  h.w.document.getElementById('tabLayout').click();
+  const page=h.w.document.getElementById('setupPage'),layout=h.w.document.getElementById('setupLayout');
+  assert.equal(page.hidden,true);assert.equal(layout.hidden,false);
+  assert.equal(h.w.getComputedStyle(page).display,'none');
+  assert.notEqual(h.w.getComputedStyle(layout).display,'none');
   h.close();
 });
 test('page effect printer images keep the surrounding background transparent',()=>{
@@ -381,6 +392,19 @@ test('automatic template restores editable gap from saved automatic-gap state',a
   const toggle=h.w.el('pageGapManual').closest('label');assert.ok(toggle.compareDocumentPosition(h.w.el('pageGapXField'))&h.w.Node.DOCUMENT_POSITION_FOLLOWING);
   await h.set('pageGapX',5);assert.equal(h.w.editing.page.gap_x_mm,5);assert.equal(h.w.editing.page.manual_gap,true);assert.equal(h.w.editing.width_mm,35);
   assert.equal(h.preview().querySelectorAll('[data-layout-cell]').length,2);h.close();
+});
+
+test('editing a gap preserves exact saved margins until a margin field changes',async()=>{
+  const h=await harness(),w=h.w;
+  Object.assign(w.editing.page,{rows:2,columns:2,left_mm:1.27,right_mm:2.54,top_mm:1.27,bottom_mm:2.54});
+  w.refreshEditorUI();await h.tab('Layout');
+  assert.equal(w.el('pageLeft').value,'1.3','margins keep the requested one-decimal display');
+  await h.set('pageGapX',3);
+  assert.deepEqual(['left_mm','right_mm','top_mm','bottom_mm'].map(key=>w.editing.page[key]),[1.27,2.54,1.27,2.54],'editing a gap does not round unchanged margins');
+  await h.set('pageLeft',4.6);await h.set('pageGapY',2);
+  assert.equal(w.editing.page.left_mm,4.6,'a deliberate margin edit still commits');
+  assert.equal(w.editing.page.right_mm,2.54,'other margins retain their exact values');
+  h.close();
 });
 
 test('Layout automatic gap and focus dimensions use the same committed geometry',async()=>{

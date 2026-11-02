@@ -1,0 +1,7 @@
+# Home skeleton and drag-size text, 2026-10-30
+
+User requested Home skeleton match Q LABEL list/grid layout and text insertion drag match the drawn size. Applied Superpowers systematic debugging and TDD. REA MCP catalog and checkout README/contracts unavailable. Same-feature retained evidence `ev_d20379e876bccad4e4b48bf8227c1ae72eb6cffb4aa146a181a47464f1a4887` for skeleton is unrelated BarTender wizard resources; text `ev_26ae962de50c678db7c49b0e4b09ed930b9da37d3b716c672a19a51c4c7c7ebf` documents Normal Wrapped but not drag geometry. Native details unavailable; these implement user-requested Q LABEL behavior, not native parity. Installed BarTend.exe SHA256 0414401957c22df9c7bee4771934ccb5921b490afabe32c6b03e44b7e3bbf4d3; BtEnu.dll c2e506295a94ce0378f86f522732f3055225ad8babdd3c99a8065302f1f88e0b.
+
+Root causes: static skeleton had no remembered rows, always used grid; text placement uniformly changed font height and ignored width. Skeleton now keeps last recent-count/view for initial layout, adds list row placeholders and updates when data arrives. Text placement assigns independent text scale based on intended width/height, shared with preview and commit. Unit tests for these failures passed. Synthetic menu runtime covers placement but not drag sizing; physical mouse and print remain unverified. Existing settings/home logic and no-save reload are retained.
+
+User also requests Documents-only project storage and missing-file warning; this requires main process persistence/association work and safe migration, not implemented in this change.

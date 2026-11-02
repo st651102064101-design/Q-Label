@@ -3,6 +3,12 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {JSDOM}=require('jsdom');
 const api=require('../gui/tool-placement');
+test('Symbol Font Character opens the Symbol dialog directly',()=>{
+  const dom=new JSDOM('<button aria-label="Insert Symbols"></button>',{runScripts:'outside-only'}),w=dom.window;
+  let dialog=0,menu=0;w.TisSymbolMenu={openPicker(){dialog++}};w.document.querySelector('button').onclick=()=>menu++;
+  w.eval(fs.readFileSync(require.resolve('../gui/tool-menus'),'utf8'));
+  w.ToolMenus.actions.symbol();assert.equal(dialog,1);assert.equal(menu,0);dom.window.close();
+});
 function source(html){return new JSDOM(html).window.document.body.firstElementChild;}
 for(const type of ['code39','barcode128','code93','ean13','text','box','ellipse','line','inverse','qrcode','datamatrix','image','svg']){
   test(type+' supports sidebar and navbar placement',()=>{
@@ -29,7 +35,7 @@ test('recent object drag reaches the production drop handler and produces a sele
   const button=d.querySelector('button'),element={type:'image',shape_preset:'plus',width_mm:20,height_mm:15,stroke_color:'#111111',fill_color:'none'};
   button.addEventListener('dragstart',event=>{w.eval('activeInsertPayload=null');w.payload=api.beginRecentObjectDrag(event,element);w.eval('activeInsertPayload=window.payload');});
   const start=code.indexOf("  document.addEventListener('dragstart',event=>{",code.indexOf("const insertPane=el('insertSidebar'),frame=el('previewFrame')"));
-  const end=code.indexOf('\n  onConnTypeChange();',start);assert.ok(start>=0&&end>start);
+  const end=code.indexOf('\n  onConnTypeChange(',start);assert.ok(start>=0&&end>start);
   w.eval(`(()=>{const frame=el('previewFrame');${code.slice(start,end)} })()`);
   const transfer={items:{},setData(k,v){this.items[k]=v},getData(k){return this.items[k]||''}};
   const fire=(node,type,x,y)=>{const event=new w.Event(type,{bubbles:true,cancelable:true});Object.assign(event,{dataTransfer:transfer,clientX:x,clientY:y});node.dispatchEvent(event);return event;};
@@ -42,6 +48,19 @@ test('symbol, shape, field and object value payloads',()=>{
   for(const [attr,value,kind,expected] of [['tis-symbol-index','2','tis-symbol',2],['shape-preset','star','shape-preset','star'],['source-field','Name','field','Name'],['source-text','','object-value','']])assert.deepEqual(api.payload(source(`<button data-${attr}="${value}"></button>`)),{kind,value:expected});
 });
 test('catalog specification is obtained at click time',()=>{const node=source('<button></button>');let text='A';node._placementPayload=()=>({kind:'catalog-barcode',value:{bcid:'code128',text}});text='B';assert.equal(api.payload(node).value.text,'B');});
+test('text menu placement preserves the Normal Wrapped variant',()=>{
+ const node=source('<button data-insert-tool="text" data-text-wrapped="true">Normal Wrapped</button>');
+ assert.deepEqual(api.payload(node),{kind:'tool',value:'text',textWrapped:true});
+});
+test('text menu creates draggable placement entries for normal and wrapped text',()=>{
+ const dom=new JSDOM('<button id="insertTextTool"></button><button id="insertPictureTool"></button>',{runScripts:'outside-only'}),w=dom.window;
+ w.LineMenus={show(anchor,items,opts){for(const item of items){if(item.heading)continue;const node=w.document.createElement('button');node.disabled=!!item.disabled;node.dataset.value=item.value;opts.onItem?.(node,item);w.document.body.append(node);}},close(){}};
+ w.eval(fs.readFileSync(require.resolve('../gui/tool-menus'),'utf8'));w.ToolMenus.toggle('text');
+ for(const value of ['normal','wrapped']){const node=w.document.querySelector(`[data-value="${value}"]`);assert.equal(node.draggable,true);assert.equal(node.dataset.insertTool,'text');assert.equal(node.dataset.textWrapped,value==='wrapped'?'true':'false');}
+ const word=w.document.querySelector('[data-value="word-processor"]');assert.equal(word.draggable,true);assert.equal(JSON.parse(word.dataset.textStyle).text_runs.length,2);
+ const arch=w.document.querySelector('[data-value="transform:Arch up"]');assert.equal(JSON.parse(arch.dataset.textStyle).text_effect,'Arch up');
+ dom.window.close();
+});
 test('non tools are ignored',()=>assert.equal(api.payload(source('<button>File</button>')),null));
 test('rectangle ghost remains an outline and original icon is unchanged',()=>{const node=source('<button><svg fill="none" stroke="#123"><rect width="20" height="20"/></svg></button>');const original=node.innerHTML;const ghost=api.ghost(node,node.ownerDocument);assert.equal(ghost.getAttribute('fill'),'none');assert.equal(ghost.getAttribute('stroke'),'#123');assert.equal(node.innerHTML,original);});
 test('explicit barcode fills and image previews survive cloning',()=>{const node=source('<button><svg fill="black"><path d="M0 0"/></svg></button>');assert.equal(api.ghost(node,node.ownerDocument).getAttribute('fill'),'black');const image=source('<button><img src="symbol.svg"/></button>');assert.equal(api.ghost(image,image.ownerDocument).getAttribute('src'),'symbol.svg');});
@@ -110,3 +129,7 @@ test('diagonal line tool drag previews and commits the same slanted endpoints',(
   w.dispatchEvent(new w.MouseEvent('pointerup',{clientX:end.x,clientY:end.y}));const item=w.eval('editing.elements[0]');assert.equal(item.type,'line');equalLinePoints(w.LineGeometry.endpoints(item),[start,end]);assert.equal(w.eval('editing.elements.length'),1);
 });
 function equalLinePoints(actual,expected){for(let i=0;i<2;i++){assert.ok(Math.abs(actual[i].x-expected[i].x)<1e-8,`x${i}: ${actual[i].x} != ${expected[i].x}`);assert.ok(Math.abs(actual[i].y-expected[i].y)<1e-8,`y${i}: ${actual[i].y} != ${expected[i].y}`);}}
+
+test('drag-sized text applies both requested dimensions',()=>{
+ const fs=require('fs'),vm=require('vm'),src=fs.readFileSync(require.resolve('../gui/renderer'),'utf8'),start=src.indexOf('function applyElementBox('),end=src.indexOf('// Restituisce',start);const ctx={editing:{dpi:203,margin_mm:{}},designPaperBounds:()=>({minX:0,minY:0}),window:{},tableResizeBases:new WeakMap(),barcodeModuleCount:()=>1};vm.runInNewContext(src.slice(start,end),ctx);const text={type:'text',height_mm:4.5};ctx.applyElementBox(text,{x:1,y:2,w:30,h:12},{w:10,h:4});assert.equal(text.text_scale_x,3);assert.equal(text.text_scale_y,3);
+});

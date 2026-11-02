@@ -34,7 +34,11 @@
 #templateBrowserDialog #tbPrev:disabled,#templateBrowserDialog #tbNext:disabled{opacity:.35;cursor:default}
 #templateBrowserDialog #tbStatus{font-style:italic;color:#9ca3af;font-size:12px;line-height:20px}
 #templateBrowserDialog .tb-chips[hidden]{display:none!important}
-#templateBrowserDialog .tb-chips{flex:none;background:white;border:0}
+#templateBrowserDialog .tb-chips{flex:none;display:flex;align-items:center;gap:8px;margin:0;padding:0;background:transparent;border:0}
+#templateBrowserDialog .tb-chip{display:inline-flex;align-items:center;gap:8px;height:34px;margin:0;padding:4px 10px 4px 4px;border:1px solid #d7dee8;border-radius:6px;background:#fff;color:#111827;font:13px "Segoe UI",sans-serif;cursor:pointer}
+#templateBrowserDialog .tb-chip-icon{display:grid;place-items:center;width:26px;height:26px;border-radius:4px;overflow:hidden}
+#templateBrowserDialog .tb-chip-icon img{width:18px;height:18px;display:block;object-fit:contain}
+#templateBrowserDialog .tb-chip-x{color:#64748b;font-size:16px;line-height:1}
 #templateBrowserDialog .tb-filter-panel{position:absolute;z-index:10;top:140px;left:26px;right:26px;max-width:700px;max-height:calc(100% - 210px);overflow:auto;padding:20px;background:white;border:1px solid #9ca3af;border-radius:5px;box-shadow:0 8px 30px #0003}
 #templateBrowserDialog .tb-filter-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;padding:20px 0}
 #templateBrowserDialog .tb-filter-option{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}

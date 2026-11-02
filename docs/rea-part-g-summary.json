@@ -1,0 +1,141 @@
+{
+  "evidence_id": "ev_05e2598e57353bc865dda5e0857b2e102b658b3dac6209e9cd2902bbc7d09b99",
+  "provider": {
+    "id": "rea-dotnet-static",
+    "name": "REA managed static analysis provider",
+    "version": "1"
+  },
+  "subject": {
+    "name": "Seagull.TemplateBrowser.dll",
+    "digest": {
+      "sha256": "7bd51bbd0c668f01c87fc904e2199b12607ad0a13a22f09efa5a697022a21f87"
+    },
+    "local_path": "D:\\Programs\\Seagull.TemplateBrowser.dll",
+    "format": "pe",
+    "architecture": "x86_64"
+  },
+  "parameters": {
+    "type_names": [
+      "Seagull.TemplateBrowser.TemplateBrowserForm",
+      "Seagull.TemplateBrowser.TemplateBrowserManager"
+    ]
+  },
+  "limitations": [
+    "Metadata tokens are build-local coordinates and are only meaningful with the reported artifact SHA-256 and MVID.",
+    "CIL instruction anchors are decoded from file-backed method bodies only; no target assembly is loaded or executed.",
+    "Exported types are reported from ExportedType rows as declared; forwarded types are not resolved in their implementing assemblies.",
+    "User strings are the #US literals loaded by ldstr in the inspected method bodies, with their own coverage; instruction anchors and normalized CIL digests keep their build-local tokens.",
+    "Member signatures decode ECMA-335 primitive, class, valuetype, generic instantiation, generic variable, pointer, byref, single-dimension and general array, function pointer, custom modifier, and typed reference forms; class and valuetype operands keep their encoded TypeDefOrRefOrSpec values, and unsupported forms such as vararg sentinels retain raw signature hashes.",
+    "Types, fields, methods, call edges, field accesses, and user strings cover only the selected declaring types; coverage describes that selection. Edge targets outside it keep their names but are not described."
+  ],
+  "coverage": {
+    "state": "complete",
+    "issues": []
+  },
+  "selection": {
+    "type_names": [
+      "Seagull.TemplateBrowser.TemplateBrowserForm",
+      "Seagull.TemplateBrowser.TemplateBrowserManager"
+    ],
+    "unmatched_type_names": []
+  },
+  "typeCount": 2,
+  "methodCount": 29,
+  "types": [
+    {
+      "name": "Seagull.TemplateBrowser.TemplateBrowserForm",
+      "methods": []
+    },
+    {
+      "name": "Seagull.TemplateBrowser.TemplateBrowserManager",
+      "methods": []
+    }
+  ],
+  "interesting": [
+    "TemplateBrowserForm_LoadAsync",
+    "WebView_WebMessageReceived",
+    "TemplateBrowserForm_Resize",
+    "LaunchTemplateBrowser",
+    "LaunchTemplateBrowser",
+    "ShowTemplateBrowserForm",
+    "OnWebMessageReceived"
+  ],
+  "strings": [
+    "SOFTWARE\\Seagull Scientific\\BarTender\\General",
+    "TemplateBrowserURL",
+    "{\"token\":\"0x70000083\",\"offset\":13887,\"value\":\"\"}",
+    "inches",
+    "https://templatebrowser.bartendercloud.com/bttemplatebrowser/",
+    "Selected file URL: ",
+    "File Selected",
+    "document.getElementById('archiveVersion').innerText = ",
+    ";",
+    "document.getElementById('unitOfMeasurement').innerText = '",
+    "';",
+    "WebView",
+    "Template Browser",
+    "Internet is required to access Template Library",
+    "Error",
+    "en-US",
+    "Ready",
+    "Close",
+    "de",
+    "fr",
+    "es",
+    "it",
+    "cs",
+    "da",
+    "en",
+    "fi",
+    "ja",
+    "ko",
+    "nl",
+    "no",
+    "pl",
+    "sv",
+    "th",
+    "pt",
+    "pt-PT",
+    "zh",
+    "zh-HK",
+    "zh-CN",
+    "zh-TW",
+    "zh-Hans",
+    "zh-Hant",
+    "Input cannot be null or empty.",
+    "Input must be in the format 'xx.x'.",
+    "000",
+    "8.8.8.8"
+  ],
+  "methodNames": [
+    "get__selectedLang",
+    "set__selectedLang",
+    "get__archiveVersion",
+    "set__archiveVersion",
+    "get__unitOfMeasurement",
+    "set__unitOfMeasurement",
+    "get__baseUrl",
+    "set__baseUrl",
+    ".ctor",
+    "TemplateBrowserForm_LoadAsync",
+    "WebView_WebMessageReceived",
+    "SendArchiveVersion",
+    "SendUnitOfMeasurement",
+    "TemplateBrowserForm_Resize",
+    "AdjustFormSize",
+    "Dispose",
+    "InitializeComponent",
+    ".ctor",
+    "LaunchTemplateBrowser",
+    "LaunchTemplateBrowser",
+    "ShowTemplateBrowserForm",
+    "GetReceivedFilePath",
+    "OnWebMessageReceived",
+    "LanguageMap",
+    "VersionMap",
+    "IsInternetAvailable",
+    "Dispose",
+    "Dispose",
+    "Finalize"
+  ]
+}

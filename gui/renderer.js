@@ -62,7 +62,8 @@ function armSidebarPlacement(source,payload){
     if(icon){placementGhost.append(icon);}
     else if(payload.kind==='recent-object'){
       try{const item={...payload.value,x_mm:0,y_mm:0},box=window.LabelPreview.computeBoxes({...editing,elements:[item]},sampleData(editing))[0];placementGhost.innerHTML=window.LabelPreview.renderPreviewSVG({...editing,width_mm:Math.max(1,box?.w||20),height_mm:Math.max(1,box?.h||20),margin_mm:{left:0,top:0},page:{enabled:false},elements:[item]},sampleData(editing),[0],qrCache);placementGhost.querySelector('svg')?.setAttribute('width','36');placementGhost.querySelector('svg')?.setAttribute('height','36');}catch{placementGhost.textContent='+';}
-    }else placementGhost.innerHTML='<svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor"><rect x="3" y="3" width="18" height="18"/><path d="M12 6v12M6 12h12"/></svg>';
+    }else if(payload.kind==='tool'&&payload.value==='text')placementGhost.innerHTML='<svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 5h16M12 5v14M8 19h8"/></svg>';
+    else placementGhost.innerHTML='<svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor"><rect x="3" y="3" width="18" height="18"/><path d="M12 6v12M6 12h12"/></svg>';
   }
   document.body.append(placementGhost);
   if(placementPointer)placementGhost.style.transform=`translate(${placementPointer.x+12}px,${placementPointer.y+12}px)`;
@@ -79,8 +80,9 @@ document.addEventListener('click',event=>{
   if(payload){
     event.preventDefault();event.stopImmediatePropagation();
     armSidebarPlacement(source,payload);
+    if(source.closest('.tool-menu'))window.LineMenus?.close();
     source.closest('dialog')?.close();
-    source.closest('.barcode-menu')?.setAttribute('hidden','');return;
+    if(source.closest('.barcode-menu'))window.closeBarcodeMenu?.();return;
   }
 },true);
 document.addEventListener('pointerdown',event=>{
@@ -104,6 +106,7 @@ document.addEventListener('pointerdown',event=>{
   preview.setAttribute('width','0');preview.setAttribute('height','0');preview.style.display='none';
   const shapeDraft=payload.kind==='shape-preset'?{shape_preset:payload.value,thickness_mm:.3,fill_color:'none',stroke_color:'#111111'}:payload.kind==='recent-object'&&payload.value.shape_preset?payload.value:null;
   const primitiveDraft=payload.kind==='tool'?createInsertElementDraft(payload.value):payload.kind==='recent-object'?payload.value:null;
+  if(primitiveDraft?.type==='text'&&payload.textStyle)Object.assign(primitiveDraft,payload.textStyle);
   const isLine=primitiveDraft?.type==='line';
   const linePreview=isLine?document.createElementNS(ns,'line'):null;
   if(linePreview){linePreview.setAttribute('stroke',primitiveDraft.stroke_color||'#111');linePreview.setAttribute('stroke-width',primitiveDraft.thickness_mm||.3);linePreview.setAttribute('pointer-events','none');svg.append(linePreview);}
@@ -117,7 +120,7 @@ document.addEventListener('pointerdown',event=>{
     if(latest.shiftKey){const dx=end.x-point.x,dy=end.y-point.y;if(isLine){const length=Math.hypot(dx,dy),angle=Math.round(Math.atan2(dy,dx)/(Math.PI/4))*(Math.PI/4);end={x:point.x+length*Math.cos(angle),y:point.y+length*Math.sin(angle)};}else{const w=Math.max(Math.abs(dx),Math.abs(dy)*aspectRatio);end={x:point.x+(dx<0?-1:1)*w,y:point.y+(dy<0?-1:1)*w/aspectRatio};}}
     const w=Math.abs(end.x-point.x),h=Math.abs(end.y-point.y);
     outline.setAttribute('x',Math.min(point.x,end.x));outline.setAttribute('y',Math.min(point.y,end.y));outline.setAttribute('width',w);outline.setAttribute('height',h);
-    for(const attr of ['x','y','width','height'])preview.setAttribute(attr,outline.getAttribute(attr));
+    preview.setAttribute('x',Math.min(point.x,end.x));preview.setAttribute('y',Math.min(point.y,end.y));preview.setAttribute('width',w);preview.setAttribute('height',h);
     preview.style.display=w>0&&h>0?'':'none';
     if(isLine){preview.style.display='none';outline.style.display='none';linePreview.setAttribute('x1',point.x);linePreview.setAttribute('y1',point.y);linePreview.setAttribute('x2',end.x);linePreview.setAttribute('y2',end.y);return;}
     if(shapeDraft&&w>0&&h>0){preview.setAttribute('viewBox',`0 0 ${w} ${h}`);preview.innerHTML=window.ShapeTools.render({...shapeDraft,width_mm:w,height_mm:h},0,0);}
@@ -126,12 +129,17 @@ document.addEventListener('pointerdown',event=>{
       const original=window.LabelPreview.computeBoxes({...editing,elements:[draft]},data)[0];
       if(original){
         applyElementBox(draft,{x:0,y:0,w:Math.max(.3,w),h:Math.max(.3,h)},original);
-        draft.x_mm=0;draft.y_mm=0;
+        draft.x_mm=0;draft.y_mm=0;draft.text_box_border=false;
         const box=window.LabelPreview.computeBoxes({...editing,margin_mm:{left:0,top:0},elements:[draft]},data)[0];
         preview.setAttribute('viewBox',`0 0 ${Math.max(.01,box.w)} ${Math.max(.01,box.h)}`);
         preview.setAttribute('width',Math.max(.01,box.w));preview.setAttribute('height',Math.max(.01,box.h));
         preview.removeAttribute('stroke');preview.removeAttribute('stroke-width');
         preview.innerHTML=window.LabelPreview.renderElement(draft,editing.dpi||203,data,qrCache);
+        if(draft.type==='text'&&inverse){
+          let l=Infinity,t=Infinity,r=-Infinity,b=-Infinity;
+          for(const node of preview.querySelectorAll('text')){const rect=node.getBoundingClientRect();if(!rect.width&&!rect.height)continue;for(const [cx,cy] of [[rect.left,rect.top],[rect.right,rect.bottom]]){const p=new DOMPoint(cx,cy).matrixTransform(inverse);l=Math.min(l,p.x);t=Math.min(t,p.y);r=Math.max(r,p.x);b=Math.max(b,p.y);}}
+          if(Number.isFinite(l)&&r>l&&b>t){outline.setAttribute('x',l);outline.setAttribute('y',t);outline.setAttribute('width',r-l);outline.setAttribute('height',b-t);}
+        }
       }
     }
   };
@@ -252,11 +260,13 @@ function dmValuesOf(tpl, data, includeEmptyDesignSample = false) {
 }
 // Recupera QR e DataMatrix mancanti dal processo principale, poi ridisegna.
 async function ensureQR(values, rerender, dmValues) {
+  const pending=ensureQR.pending||(ensureQR.pending=new Map());
+  const shared=(key,load)=>{if(pending.has(key))return pending.get(key);const flight=Promise.resolve().then(load).finally(()=>pending.delete(key));pending.set(key,flight);return flight;};
   let added = false;
   for (const v of values) {
     if (!(Number(qrCache[v]?.size) > 0)) {
       try {
-        const m = await window.zebra.qrMatrix(v);
+        const m = await shared('qr:'+v,()=>window.zebra.qrMatrix(v));
         if (m && Number(m.size) > 0 && Array.isArray(m.data) && m.data.length >= m.size * m.size) { qrCache[v] = m; added = true; }
         else delete qrCache[v];
       } catch (_) { delete qrCache[v]; }
@@ -265,7 +275,7 @@ async function ensureQR(values, rerender, dmValues) {
   for (const v of (dmValues || [])) {
     const key = 'dm:' + v;
     if (!qrCache[key]) {
-      try { const url = await window.zebra.dmImage(v); if (url) { qrCache[key] = url; added = true; } else delete qrCache[key]; } catch (_) { delete qrCache[key]; }
+      try { const url = await shared(key,()=>window.zebra.dmImage(v)); if (url) { qrCache[key] = url; added = true; } else delete qrCache[key]; } catch (_) { delete qrCache[key]; }
     }
   }
   if (added && typeof rerender === 'function') rerender();
@@ -634,20 +644,21 @@ async function shareExport(format) {
 }
 
 async function importTemplate() {
-  if(!await window.prepareEditorNavigation())return;
-  const r = await window.zebra.pickFile('json');
+  const r = await window.zebra.pickFile('label');
   if (r.canceled) { if (r.error) setEditorStatus('err', r.error); return; }
   let json;
   try { json = JSON.parse(r.content); } catch (e) { setEditorStatus('err', t('dyn.badJson', { e: e.message })); return; }
-  const fileName = json.name || r.name.replace(/\.json$/i, '') || 'importato';
-  const res = await window.zebra.saveTemplate(fileName, json);
-  if (res && res.ok) {
-    await reloadTemplates();
-    await selectTemplate(res.file);
-    openEditor(json);
-    window.hideProjectHome?.();
+  const file = r.file || r.name;
+  const requested = findTemplateByFile(file);
+  const targetFile = requested?.file || file;
+  if (reopenSameProjectIfActive(targetFile)) {
     setEditorStatus('ok', t('dyn.imported'));
-  } else setEditorStatus('err', res?.error || 'Import error.');
+    return;
+  }
+  if (!await window.prepareEditorNavigation()) return;
+  if (!findTemplateByFile(file)) await reloadTemplates();
+  if ((await selectTemplate(file, false, json)) !== false) setEditorStatus('ok', t('dyn.imported'));
+  else setEditorStatus('err', 'Could not open the selected label.');
 }
 
 function livePrintTemplate() {
@@ -1012,50 +1023,206 @@ async function startupRequest(label,action,fallback){
   finally{clearTimeout(timer);}
 }
 
+function beginStartupRequests(){
+  return {
+    settings: startupRequest('settings',()=>window.zebra.getSettings(),{}),
+    templates: startupRequest('label list',()=>window.zebra.listTemplates(),[]),
+  };
+}
+function publishStartupHomeData(nextSettings, nextTemplates) {
+  if (nextSettings && typeof nextSettings === 'object') settings = nextSettings;
+  if (Array.isArray(nextTemplates)) templates = nextTemplates;
+  if (typeof window.formatProjectSize !== 'function') window.formatProjectSize = tpl => formatSize(tpl.width_mm, tpl.height_mm, measureUnit(), tpl.dpi);
+  window.__QLABEL_HOME_DATA_READY__ = true;
+  if (typeof window.projectHomeData !== 'function') {
+    window.projectHomeData = () => ({
+      templates,
+      lastTemplate: settings?.lastTemplate || null,
+      printer: settings?.printer || '',
+      pinnedTemplates: settings?.pinnedTemplates || [],
+      hiddenRecentTemplates: settings?.hiddenRecentTemplates || [],
+      recentFiles: Array.isArray(settings?.recentTemplateFiles) ? settings.recentTemplateFiles : [],
+    });
+  }
+  if (typeof window.__QLABEL_REVEAL_STARTUP_HOME__ === 'function') window.__QLABEL_REVEAL_STARTUP_HOME__();
+  else window.refreshProjectHome?.();
+}
+function startStartupData() {
+  if (window.__QLABEL_STARTUP_REQUESTS__) return window.__QLABEL_STARTUP_REQUESTS__;
+  window.__QLABEL_HOME_DATA_READY__ = false;
+  const requests = beginStartupRequests();
+  window.__QLABEL_STARTUP_REQUESTS__ = requests;
+  const versionReady = window.zebra?.appVersion?.().then(version => { window.VersionDisplay?.apply(version); }).catch(() => {});
+  Promise.all([requests.settings, requests.templates, versionReady]).then(([nextSettings, nextTemplates]) => {
+    publishStartupHomeData(nextSettings, nextTemplates);
+  }).catch(() => { window.__QLABEL_HOME_DATA_READY__ = true; window.refreshProjectHome?.(); });
+  return requests;
+}
+
+function recentProjectKey(value) {
+  const base = String(value || '').split(/[/\\]/).pop() || '';
+  return base.replace(/\.(json|qlabel)$/i, '').toLowerCase();
+}
+
+function recentEntryMatchesFile(entry, file) {
+  const targetKey = recentProjectKey(file);
+  const item = typeof entry === 'string' ? { file: entry } : entry;
+  if (!item) return false;
+  if (item.file === file) return true;
+  if (item.file && recentProjectKey(item.file) === targetKey) return true;
+  if (item.path && recentProjectKey(item.path) === targetKey) return true;
+  return false;
+}
+
+function isSameProjectFile(left, right) {
+  return !!(left && right && recentProjectKey(left) === recentProjectKey(right));
+}
+
+function findTemplateByFile(file) {
+  return templates.find(item => item.file === file) || templates.find(item => isSameProjectFile(item.file, file));
+}
+
+function purgeRecentProjectReference(file) {
+  if (!file || !settings) return;
+  const basename = String(file).split(/[/\\]/).pop();
+  const removedEntries = (settings.recentTemplateFiles || []).filter(entry => recentEntryMatchesFile(entry, file));
+  settings.recentTemplateFiles = (settings.recentTemplateFiles || []).filter(entry => !recentEntryMatchesFile(entry, file));
+  const hidden = new Set(settings.hiddenRecentTemplates || []);
+  if (basename) hidden.add(basename);
+  hidden.add(recentProjectKey(file));
+  for (const entry of removedEntries) {
+    const item = typeof entry === 'string' ? { file: entry } : entry;
+    if (item?.file) {
+      hidden.add(item.file);
+      hidden.add(recentProjectKey(item.file));
+    }
+    if (item?.path) {
+      const pathBase = String(item.path).split(/[/\\]/).pop();
+      if (pathBase) hidden.add(pathBase);
+      hidden.add(recentProjectKey(item.path));
+    }
+  }
+  settings.hiddenRecentTemplates = [...hidden];
+}
+
 function rememberRecentTemplate(file){
   if(!file||!settings)return;
   const recent=Array.isArray(settings.recentTemplateFiles)?settings.recentTemplateFiles:[];
-  settings.recentTemplateFiles=[{file,accessedAt:new Date().toISOString()},...recent.map(item=>typeof item==='string'?{file:item,accessedAt:''}:item).filter(item=>item?.file&&item.file!==file)].slice(0,50);
-  window.zebra.saveSettings({recentTemplateFiles:settings.recentTemplateFiles}).catch(error=>console.warn('Could not save recent labels:',error));
+  const info=findTemplateByFile(file);
+  settings.recentTemplateFiles=[{file,accessedAt:new Date().toISOString(),...(info?.editable&&info.path?{path:info.path,name:info.name}: {})},...recent.map(item=>typeof item==='string'?{file:item,accessedAt:''}:item).filter(item=>item?.file&&!recentEntryMatchesFile(item,file))].slice(0,50);
+  settings.hiddenRecentTemplates=(settings.hiddenRecentTemplates||[]).filter(item=>item!==file&&!recentEntryMatchesFile({file:item},file));
+  window.zebra.saveSettings({recentTemplateFiles:settings.recentTemplateFiles,hiddenRecentTemplates:settings.hiddenRecentTemplates}).catch(error=>console.warn('Could not save recent labels:',error));
 }
 
-async function selectTemplate(file, startup = false) {
+function reopenSameProjectIfActive(targetFile) {
+  if (!isSameProjectFile(current?.file, targetFile) || !editing) return false;
+  dismissStartupPresentation();
+  window.hideProjectHome?.();
+  rememberRecentTemplate(current.file);
+  syncWindowDocumentTitle();
+  ensureEditorPreviewVisible();
+  requestAnimationFrame(() => ensureEditorPreviewVisible());
+  return true;
+}
+
+async function selectTemplate(file, startup = false, preloaded = null) {
+  const requested=findTemplateByFile(file);
+  const targetFile=requested?.file||file;
+  if(requested?.missing){if(!startup)window.alert(`Sorry, we couldn't find your file. Was it moved, renamed, or deleted?\n(${requested.path})`);return false;}
+  if (!startup && reopenSameProjectIfActive(targetFile)) return true;
   if(!startup&&window.getCloseState?.().dirty&&!await window.prepareEditorNavigation())return false;
-  setPreviewLoading(true);
+  if (!startup) {
+    dismissStartupPresentation();
+    window.hideProjectHome?.();
+    el('editorView').style.display = 'block';
+    el('previewControls').style.display = 'flex';
+    el('previewHint').style.display = 'block';
+  }
+  const showPreviewLoading = startup && !preloaded;
+  if (showPreviewLoading) setPreviewLoading(true);
   try {
-    if (current && current.file !== file) rememberPrintPage();
-    current = templates.find((t) => t.file === file);
+    if (current && !isSameProjectFile(current.file, targetFile)) rememberPrintPage();
+    const previousCurrent=current;
+    current = requested;
+    if (!current && preloaded) {
+      current = {
+        file: targetFile,
+        name: preloaded.name || targetFile.replace(/\.(json|qlabel)$/i, ''),
+        editable: true,
+        description: preloaded.description || '',
+        dpi: preloaded.dpi || 203,
+        width_mm: preloaded.width_mm,
+        height_mm: preloaded.height_mm,
+        fields: [],
+        elements: [],
+      };
+      if (!templates.some(item => isSameProjectFile(item.file, targetFile))) templates.push(current);
+    }
     if (!current) return false;
-    applyProjectPrinter(file);
+    applyProjectPrinter(targetFile);
     importedRows = null; csvRaw = null;
-    const loaded=startup?await startupRequest(`label ${file}`,()=>window.zebra.loadTemplateRaw(file),null):await window.zebra.loadTemplateRaw(file);
+    let loaded = preloaded;
+    if (!loaded) {
+      try {
+        loaded = startup
+          ? await startupRequest(`label ${targetFile}`, () => window.zebra.loadTemplateRaw(targetFile), null)
+          : await window.zebra.loadTemplateRaw(targetFile);
+      } catch (error) {
+        current = previousCurrent;
+        if (!startup && requested?.editable && /not found|ENOENT/i.test(String(error))) window.alert(`Sorry, we couldn't find your file. Was it moved, renamed, or deleted?\n(${requested.path || targetFile})`);
+        else if (!startup) window.alert(String(error));
+        return false;
+      }
+    }
     if(!loaded){if(startup){current=null;openEditor(blankTemplate());}return false;}
-    rememberRecentTemplate(file);
+    rememberRecentTemplate(targetFile);
     rawTemplate = window.PrintGeometry.normalizeTemplate(loaded, getConnection());
-    seedTemplateValues(rawTemplate, file);
+    window.DraftSheet?.fitDraftSheetToArtwork(rawTemplate);
+    seedTemplateValues(rawTemplate, targetFile);
 
     renderTemplateList();
     el('copies').value = defaultCopies || 1;
-    applyPrintPage(file);
-    window.zebra.saveSettings({ lastTemplate: file });
-    // Keep a skeleton over the old preview while the selected label is rendered.
-    // During cold startup we only preload metadata; building the full canvas here
-    // blocked Project Home from appearing and looked like a frozen load screen.
-    if (!startup && el('editorView').style.display !== 'none') {
-      editing = null; openEditor(rawTemplate);
-      const savedHistory=await Promise.resolve(window.zebra.loadEditHistory?.(file)).catch(error=>{console.warn('Could not load edit history:',error);return null;});
-      if(current?.file===file){restoreEditHistory(savedHistory,file);if(!editRevisions.length)recordEditRevision(editing,'Opened label');}
+    applyPrintPage(targetFile);
+    window.zebra.saveSettings({ lastTemplate: targetFile });
+    if (!startup) {
+      editing = null;
+      openEditor(rawTemplate);
+      ensureEditorPreviewVisible();
+      void Promise.resolve(window.zebra.loadEditHistory?.(targetFile)).then(savedHistory => {
+        if (!isSameProjectFile(current?.file, targetFile)) return;
+        restoreEditHistory(savedHistory, targetFile);
+        if (!editRevisions.length) recordEditRevision(editing, 'Opened label');
+      }).catch(error => console.warn('Could not load edit history:', error));
     }
     return true;
   } finally {
-    setPreviewLoading(false);
+    if (showPreviewLoading) setPreviewLoading(false);
   }
+}
+
+function isLabelDocumentLaunchPresentation() {
+  return labelDocumentLaunchActive
+    || labelDocumentOpenBusy
+    || document.documentElement.classList.contains('qlabel-open-document');
+}
+
+function ensureEditorPreviewVisible() {
+  if (isLabelDocumentLaunchPresentation() && appInitializing) appInitializing = false;
+  const frame = el('previewFrame');
+  if (!frame) return;
+  frame.classList.remove('preview-loading');
+  frame.removeAttribute('aria-busy');
+  if (editing && !frame.querySelector('.canvaswrap > svg')) drawEditorCanvas?.();
 }
 
 function setPreviewLoading(loading) {
   const frame=el('previewFrame');
   if(!frame)return;
-  const active=!!loading||appInitializing;
+  if (isLabelDocumentLaunchPresentation()) {
+    ensureEditorPreviewVisible();
+    return;
+  }
+  const active=!!loading;
   if(active)frame.classList.remove('preview-page-fits');
   frame.classList.toggle('preview-loading',active);
   frame.setAttribute('aria-busy',String(active));
@@ -1070,8 +1237,13 @@ function blankTemplate() {
 
 const pageFields = {pageW:'width_mm', pageH:'height_mm', pageTop:'top_mm', pageBottom:'bottom_mm', pageLeft:'left_mm', pageRight:'right_mm', pageGapX:'gap_x_mm', pageGapY:'gap_y_mm'};
 function formatPageGapInput(valueMm,unit,dpi){return Number(mmToUnit(valueMm,unit,dpi)).toFixed(1);}
+function readPageFieldMm(id,key,unit){
+  const input=el(id),previous=editing.page?.[key];
+  if(['top_mm','bottom_mm','left_mm','right_mm'].includes(key)&&Number.isFinite(previous)&&input.value===formatPageGapInput(previous,unit,editing.dpi))return previous;
+  return Math.max(0,unitToMm(input.value,unit,editing.dpi));
+}
 function refreshPageGapControls(p){
-  const rows=Math.max(1,Number(p.rows)||1),cols=Math.max(1,Number(p.columns)||1),manual=!!p.manual_gap;
+  const rows=Math.max(1,Number(p.rows)||1),cols=Math.max(1,Number(p.columns)||1),manual=!p.manual_template||!!p.manual_gap;
   for(const id of ['pageGapHeading','pageGapRow','pageGapXField','pageGapYField'])el(id).hidden=false;
   el('pageGapX').disabled=cols<2||!manual;el('pageGapY').disabled=rows<2||!manual;
   if(el('pageGapManual')){el('pageGapManual').checked=manual;el('pageGapManual').disabled=false;el('pageGapManual').title='Calculate the gap automatically or enter it manually.';}
@@ -1079,7 +1251,7 @@ function refreshPageGapControls(p){
 for(const id of ['pageTop','pageBottom','pageLeft','pageRight'])el(id).addEventListener('blur',event=>{const input=event.currentTarget;if(input.value!==''&&Number.isFinite(Number(input.value)))input.value=Number(input.value).toFixed(1);});
 function refreshPageSetup() {
   const p=editing.page || {};el('pageEnabled').checked=!!p.enabled; const pageUnit=(settings&&settings.unit)||'mm';
-  el('pageTemplateManual').checked=!!p.manual_template;if(el('pageGapManual')){el('pageGapManual').checked=!!p.manual_gap;el('pageGapX').disabled=el('pageGapY').disabled=!el('pageGapManual').checked;}
+  el('pageTemplateManual').checked=!!p.manual_template;if(el('pageGapManual')){el('pageGapManual').checked=!p.manual_template||!!p.manual_gap;el('pageGapX').disabled=el('pageGapY').disabled=!el('pageGapManual').checked;}
   const rows=Math.max(1,Number(p.rows)||1),cols=Math.max(1,Number(p.columns)||1);
   refreshPageGapControls(p);
   el('edW').readOnly=false;el('edH').readOnly=false;el('edW').disabled=!p.manual_template;el('edH').disabled=!p.manual_template;
@@ -1093,7 +1265,7 @@ function readPageSetup() {
   const unit=(settings&&settings.unit)||'mm';
   const p={...editing.page,enabled:el('pageEnabled').checked,unit,manual_template:el('pageTemplateManual').checked,manual_gap:el('pageGapManual')?.checked??false,rows:Math.max(1,Math.min(100,Math.floor(Number(el('pageRows').value)||1))),columns:Math.max(1,Math.min(100,Math.floor(Number(el('pageCols').value)||1)))};
 
-  for(const [id,key] of Object.entries(pageFields)) p[key]=Math.max(0,unitToMm(el(id).value,unit,editing.dpi));
+  for(const [id,key] of Object.entries(pageFields)) p[key]=readPageFieldMm(id,key,unit);
   if(p.enabled&&p.manual_template&&!p.manual_gap){p.gap_x_mm=p.columns>1?Math.max(0,(p.width_mm-p.left_mm-p.right_mm-p.columns*editing.width_mm)/(p.columns-1)):0;p.gap_y_mm=p.rows>1?Math.max(0,(p.height_mm-p.top_mm-p.bottom_mm-p.rows*editing.height_mm)/(p.rows-1)):0;el('pageGapX').value=formatPageGapInput(p.gap_x_mm,unit,editing.dpi);el('pageGapY').value=formatPageGapInput(p.gap_y_mm,unit,editing.dpi);}
   if(p.enabled&&(p.width_mm-p.left_mm-p.right_mm-(p.columns-1)*p.gap_x_mm<=0||p.height_mm-p.top_mm-p.bottom_mm-(p.rows-1)*p.gap_y_mm<=0)){setEditorStatus('err','Margins and gaps leave no printable label area.');return false;}
   editing.page=p;
@@ -1108,7 +1280,7 @@ function readPageSetup() {
 function commitLayoutCountsWithUsableGaps(){
   const unit=(settings&&settings.unit)||'mm',rows=Math.max(1,Math.min(100,Math.floor(Number(el('pageRows').value)||1))),columns=Math.max(1,Math.min(100,Math.floor(Number(el('pageCols').value)||1)));
   const p={...editing.page,enabled:el('pageEnabled').checked,unit,manual_template:el('pageTemplateManual').checked,manual_gap:el('pageGapManual')?.checked??false,rows,columns};
-  for(const [id,key]of Object.entries(pageFields))if(key!=='gap_x_mm'&&key!=='gap_y_mm')p[key]=Math.max(0,unitToMm(el(id).value,unit,editing.dpi));
+  for(const [id,key]of Object.entries(pageFields))if(key!=='gap_x_mm'&&key!=='gap_y_mm')p[key]=readPageFieldMm(id,key,unit);
   p.gap_x_mm=Math.max(0,Number(editing.page?.gap_x_mm)||0);p.gap_y_mm=Math.max(0,Number(editing.page?.gap_y_mm)||0);
   const printableWidth=p.width_mm-p.left_mm-p.right_mm,printableHeight=p.height_mm-p.top_mm-p.bottom_mm;
   if(!(printableWidth>0&&printableHeight>0))return false;
@@ -1163,19 +1335,300 @@ function migrateDatabaseFieldAliases(template) {
 
 async function encodeLibraryDecomposedBarcodes(template) {
   if (!template?.bartender_library_template?.objects_decomposed || !window.zebra?.barcodeEncode) return;
+  let resolved = null;
+  try { resolved = window.SourceResolver?.evaluateDocument?.(template); } catch (_) { resolved = null; }
   for (const element of template.elements || []) {
-    if (element.type !== 'datamatrix') continue;
-    const text = String(element.text || ' ').trim() || ' ';
+    const bcid = element.barcode_spec?.bcid || (element.type === 'datamatrix' ? 'datamatrix' : '');
+    if (!bcid) continue;
+    const text = String(resolved?.objects?.[element.id]?.text ?? element.barcode_spec?.text ?? element.text ?? ' ').trim() || ' ';
     try {
-      const result = await window.zebra.barcodeEncode({ bcid: 'datamatrix', text, show_text: false });
+      const result = await window.zebra.barcodeEncode({ ...(element.barcode_spec || {}), bcid, text, show_text: false });
       if (!result?.ok) continue;
-      element.barcode_spec = { bcid: 'datamatrix', text, show_text: false };
+      if (!element.barcode_spec) element.barcode_spec = { bcid: 'datamatrix', text, show_text: false };
       element.barcode_bars = { bitmap_width: result.bitmap_width, bitmap_height: result.bitmap_height, bitmap_hex: result.bitmap_hex };
     } catch (_) { /* preview still works with placeholder until user edits */ }
   }
 }
 
-function openEditor(raw,{markEncodedDirty=true}={}) {
+function syncWindowDocumentTitle() {
+  const vd = window.VersionDisplay;
+  if (!vd) return;
+  let name = '';
+  if (editing?.name) name = String(editing.name).trim();
+  else if (current?.name) name = String(current.name).trim();
+  else if (current?.file) name = String(current.file).replace(/\.(json|qlabel)$/i, '');
+  const title = vd.documentWindowTitle(name);
+  if (title) {
+    document.title = title;
+    window.zebra.setWindowTitle?.(title);
+  } else if (window.appDisplayVersion) {
+    vd.apply(String(window.appDisplayVersion).replace(/^v/i, ''));
+    window.zebra.setWindowTitle?.(document.title);
+  }
+}
+
+let labelDocumentOpenBusy = false;
+// Preload exposes __QLABEL_OPENING_DOCUMENT__ as read-only; track launch state here.
+let labelDocumentLaunchActive = window.__QLABEL_OPENING_DOCUMENT__ === true;
+let resolveWorkspaceBootstrap;
+const workspaceBootstrapPromise = new Promise(resolve => { resolveWorkspaceBootstrap = resolve; });
+let labelDocumentLaunchSuppressUntil = labelDocumentLaunchActive ? Date.now() + 1500 : 0;
+
+function syncLabelDocumentLaunchSuppress() {
+  return labelDocumentLaunchActive
+    || labelDocumentOpenBusy
+    || Date.now() < labelDocumentLaunchSuppressUntil;
+}
+
+function clearDocumentFileLaunchPresentation() {
+  document.documentElement.classList.remove('qlabel-open-document', 'qlabel-editor-from-file');
+}
+
+function finishLabelDocumentLaunch() {
+  labelDocumentOpenBusy = false;
+  labelDocumentLaunchActive = false;
+  labelDocumentLaunchSuppressUntil = Date.now() + 1500;
+  document.documentElement.classList.remove('qlabel-open-document');
+  if (current?.file) document.documentElement.classList.add('qlabel-editor-from-file');
+  dismissNewLabelWizard();
+  syncLabelDocumentLaunchSuppress();
+}
+
+function isOpeningDocumentFromFile() {
+  return labelDocumentLaunchActive
+    || labelDocumentOpenBusy
+    || document.documentElement.classList.contains('qlabel-open-document');
+}
+
+function shouldSuppressNewLabelWizard() {
+  return syncLabelDocumentLaunchSuppress();
+}
+
+function dismissNewLabelWizard() {
+  const dialog = document.getElementById('newLabelWizard');
+  if (dialog?.open) dialog.close();
+}
+
+window.dismissNewLabelWizard = dismissNewLabelWizard;
+window.shouldSuppressNewLabelWizard = shouldSuppressNewLabelWizard;
+syncLabelDocumentLaunchSuppress();
+
+let sharedPreloadedDocumentPromise = null;
+function ensurePreloadedDocumentLoading() {
+  if (sharedPreloadedDocumentPromise || !labelDocumentLaunchActive) return sharedPreloadedDocumentPromise;
+  if (window.__QLABEL_PRELOADED_DOCUMENT_PROMISE__) {
+    sharedPreloadedDocumentPromise = window.__QLABEL_PRELOADED_DOCUMENT_PROMISE__;
+    return sharedPreloadedDocumentPromise;
+  }
+  sharedPreloadedDocumentPromise = window.zebra.getLaunchLabelPath?.().catch(() => null).then(async (path) => {
+    if (!path) return null;
+    const absPath = String(path).trim();
+    const file = absPath.split(/[/\\]/).pop();
+    if (!file) return null;
+    try {
+      const json = await window.zebra.loadTemplateFromPath?.(absPath)
+        || await window.zebra.loadTemplateRaw(file);
+      return { path: absPath, file, json };
+    } catch (error) {
+      return { path: absPath, file, error };
+    }
+  });
+  return sharedPreloadedDocumentPromise;
+}
+if (labelDocumentLaunchActive) ensurePreloadedDocumentLoading();
+
+function ensureTemplateEntryForDocumentSync(absPath, loadedJson = null) {
+  if (!loadedJson || typeof loadedJson !== 'object') return;
+  const file = String(absPath || '').split(/[/\\]/).pop();
+  if (!file || findTemplateByFile(file)) return;
+  templates.push({
+    file,
+    path: absPath,
+    editable: true,
+    name: loadedJson.name || file.replace(/\.(json|qlabel)$/i, ''),
+    description: loadedJson.description || '',
+    dpi: loadedJson.dpi || 203,
+    width_mm: loadedJson.width_mm,
+    height_mm: loadedJson.height_mm,
+    fields: [],
+    elements: [],
+  });
+}
+
+async function ensureTemplateEntryForDocumentPath(absPath, loadedJson = null) {
+  const file = String(absPath || '').split(/[/\\]/).pop();
+  if (!file || findTemplateByFile(file)) return;
+  if (loadedJson && typeof loadedJson === 'object') {
+    templates.push({
+      file,
+      path: absPath,
+      editable: true,
+      name: loadedJson.name || file.replace(/\.(json|qlabel)$/i, ''),
+      description: loadedJson.description || '',
+      dpi: loadedJson.dpi || 203,
+      width_mm: loadedJson.width_mm,
+      height_mm: loadedJson.height_mm,
+      fields: [],
+      elements: [],
+    });
+    return;
+  }
+  const info = await window.zebra.describeLabelDocumentPath?.(absPath);
+  if (info?.ok && info.file) {
+    templates.push({
+      file: info.file,
+      path: info.path,
+      editable: info.editable,
+      name: info.name,
+      description: info.description || '',
+      dpi: info.dpi,
+      width_mm: info.width_mm,
+      height_mm: info.height_mm,
+      fields: info.fields || [],
+      elements: info.elements || [],
+    });
+    return;
+  }
+}
+
+async function commitLoadedLabelToEditor(absPath, loaded) {
+  if (!loaded || typeof loaded !== 'object') return false;
+  const file = String(absPath || '').split(/[/\\]/).pop();
+  if (!file) return false;
+  ensureTemplateEntryForDocumentSync(absPath, loaded);
+  if (!findTemplateByFile(file)) await ensureTemplateEntryForDocumentPath(absPath, loaded);
+  const targetFile = findTemplateByFile(file)?.file || file;
+  if (current && !isSameProjectFile(current.file, targetFile)) rememberPrintPage();
+  let requested = findTemplateByFile(file);
+  if (!requested) {
+    requested = {
+      file: targetFile,
+      path: absPath,
+      editable: true,
+      name: loaded.name || targetFile.replace(/\.(json|qlabel)$/i, ''),
+      description: loaded.description || '',
+      dpi: loaded.dpi || 203,
+      width_mm: loaded.width_mm,
+      height_mm: loaded.height_mm,
+      fields: [],
+      elements: [],
+    };
+    templates.push(requested);
+  }
+  current = requested;
+  applyProjectPrinter(targetFile);
+  importedRows = null;
+  csvRaw = null;
+  rawTemplate = window.PrintGeometry.normalizeTemplate(loaded, getConnection());
+  window.DraftSheet?.fitDraftSheetToArtwork(rawTemplate);
+  seedTemplateValues(rawTemplate, targetFile);
+  editing = null;
+  openEditor(rawTemplate, { deferSavedBaseline: true, deferUiRefresh: true });
+  ensureEditorPreviewVisible();
+  requestAnimationFrame(() => {
+    ensureEditorPreviewVisible();
+  });
+  void Promise.resolve().then(() => {
+    rememberRecentTemplate(targetFile);
+    renderTemplateList();
+    el('copies').value = defaultCopies || 1;
+    applyPrintPage(targetFile);
+    window.zebra.saveSettings({ lastTemplate: targetFile });
+  });
+  void Promise.resolve(window.zebra.loadEditHistory?.(targetFile)).then(savedHistory => {
+    if (!isSameProjectFile(current?.file, targetFile)) return;
+    restoreEditHistory(savedHistory, targetFile);
+    if (!editRevisions.length) recordEditRevision(editing, 'Opened label');
+  }).catch(error => console.warn('Could not load edit history:', error));
+  return true;
+}
+
+let labelDocumentOpenFlight = null;
+
+async function openLabelDocumentFromPath(labelPath, preloadedJson = null) {
+  if (!labelPath) return;
+  const absPath = String(labelPath).trim();
+  if (labelDocumentOpenFlight?.absPath === absPath) return labelDocumentOpenFlight.promise;
+  const promise = openLabelDocumentFromPathOnce(absPath, preloadedJson);
+  labelDocumentOpenFlight = { absPath, promise };
+  try {
+    return await promise;
+  } finally {
+    if (labelDocumentOpenFlight?.promise === promise) labelDocumentOpenFlight = null;
+  }
+}
+
+async function openLabelDocumentFromPathOnce(absPath, preloadedJson = null) {
+  await workspaceBootstrapPromise;
+  const file = absPath.split(/[/\\]/).pop();
+  if (!file) return;
+  labelDocumentOpenBusy = true;
+  window.QLabelStartup?.mark('document-open-request');
+  syncLabelDocumentLaunchSuppress();
+  prepareDocumentFileLaunchPresentation();
+  dismissNewLabelWizard();
+  const requested = findTemplateByFile(file);
+  const targetFile = requested?.file || file;
+  if (reopenSameProjectIfActive(targetFile)) {
+    finishLabelDocumentLaunch();
+    return;
+  }
+  if (editing && !await window.prepareEditorNavigation()) {
+    finishLabelDocumentLaunch();
+    return;
+  }
+  try {
+    const loaded = preloadedJson
+      || await window.zebra.loadTemplateFromPath?.(absPath)
+      || await window.zebra.loadTemplateRaw(file);
+    window.QLabelStartup?.mark('document-data-ready');
+    await ensureTemplateEntryForDocumentPath(absPath, loaded);
+    const opened = loaded
+      ? await commitLoadedLabelToEditor(absPath, loaded)
+      : (await selectTemplate(file, false, loaded)) !== false;
+    if (opened) {
+      syncWindowDocumentTitle();
+      ensureEditorPreviewVisible();
+      requestAnimationFrame(() => ensureEditorPreviewVisible());
+      await ensureQR(qrValuesOf(editing,sampleData(editing),true),()=>drawEditorCanvas(),dmValuesOf(editing,sampleData(editing),true));
+      window.QLabelStartup?.mark('document-content-ready');
+      await window.QLabelStartup?.afterPaint();
+      window.QLabelStartup?.mark('document-painted');
+      window.zebra?.documentReady?.({timings:window.QLabelStartup?.snapshot()});
+    } else setEditorStatus('err', 'Could not open the selected label.');
+  } catch (error) {
+    setEditorStatus('err', String(error.message || error));
+    window.zebra?.documentReady?.({error:String(error.message||error)});
+    window.alert(`Could not open this Q LABEL document.\n${absPath}\n${error.message||error}`);
+  } finally {
+    finishLabelDocumentLaunch();
+    ensureEditorPreviewVisible();
+  }
+}
+
+window.zebra?.onOpenLabelDocument?.(payload => {
+  labelDocumentLaunchActive = true;
+  labelDocumentLaunchSuppressUntil = Date.now() + 1500;
+  syncLabelDocumentLaunchSuppress();
+  void openLabelDocumentFromPath(payload?.path);
+});
+
+function syncEditorSavedBaselineFromUi() {
+  if (!current?.file || !rawTemplate || !editing) return;
+  readingForSave = true;
+  readEditorIntoDraft();
+  readingForSave = false;
+  const live = normalizedEditorSnapshot(editing);
+  const saved = normalizedEditorSnapshot(rawTemplate);
+  if (live && saved && live === saved) {
+    editorDirty = false;
+    factoryEdited = false;
+    autoSavePolicy.cancel();
+  }
+}
+
+function openEditor(raw,{markEncodedDirty=true,deferSavedBaseline=false,deferUiRefresh=false}={}) {
+  dismissNewLabelWizard();
   autoSavePolicy.cancel();editorDirty=false;
   editing = JSON.parse(JSON.stringify(raw));
   const migratedDatabaseFields=migrateDatabaseFieldAliases(editing);
@@ -1199,12 +1652,28 @@ function openEditor(raw,{markEncodedDirty=true}={}) {
   delete editing.__layoutMigratedV012;
   seedTemplateValues(editing, current && current.file);
   editorSel = null; editorSelection.clear(); undoStack = []; redoStack = []; editRevisions=[]; editHistoryFile=current?.file||null;
-  el('edName').value = (current && current.file ? current.file.replace('.json', '') : editing.name) || 'nuovo-modello';
+  el('edName').value = (current && current.file ? current.file.replace(/\.(json|qlabel)$/i, '') : editing.name) || 'nuovo-modello';
   if (el('edTitle')) el('edTitle').textContent = current ? t('dyn.editTitle', { n: (current.name || el('edName').value) }) : t('dyn.newTitle');
-  refreshEditorUI();
-  if (migratedLayout||migratedDatabaseFields) touchEditor();
-  updateUndoButtons();
-  setMode('editor');
+  syncWindowDocumentTitle();
+  const finishEditorUiRefresh=()=>{
+    refreshEditorUI();
+    if (migratedLayout||migratedDatabaseFields) touchEditor();
+    updateUndoButtons();
+    ensureEditorPreviewVisible();
+  };
+  if (deferUiRefresh) {
+    setMode('editor');
+    ensureEditorPreviewVisible();
+    queueMicrotask(finishEditorUiRefresh);
+  } else {
+    finishEditorUiRefresh();
+    setMode('editor');
+    ensureEditorPreviewVisible();
+  }
+  if (current?.file && rawTemplate) {
+    if (deferSavedBaseline) queueMicrotask(() => syncEditorSavedBaselineFromUi());
+    else syncEditorSavedBaselineFromUi();
+  }
   if (editing.bartender_library_template?.objects_decomposed) {
     const openedDocument=editing;
     void encodeLibraryDecomposedBarcodes(openedDocument).then(() => {
@@ -1525,7 +1994,7 @@ function editorSelectionIndices(){
 }
 
 function clearEditorOverlayChrome(group){
-  [...group.children].forEach(node=>{if(!node.matches('.hit,.hover-outline'))node.remove();});
+  [...group.children].forEach(node=>{if(!node.matches('.hit,.hover-outline,.source-origin-badge'))node.remove();});
 }
 
 function refitBoxForSelectionChrome(box,element,svg){
@@ -1855,8 +2324,30 @@ function touchEditor() {
   queueMicrotask(()=>document.dispatchEvent(new Event('preview-updated')));
   autoSavePolicy.markDirty();
 }
+function normalizedEditorSnapshot(template) {
+  if (!template) return null;
+  try {
+    return JSON.stringify(window.PrintGeometry.normalizeTemplate(template, getConnection()));
+  } catch {
+    return null;
+  }
+}
 function hasUnsavedEditorChanges() {
-  return document.getElementById('projectHome')?.hidden !== false && el('editorView')?.style.display !== 'none' && !!editing && !!(editorDirty || factoryEdited);
+  if (document.getElementById('projectHome')?.hidden === false) return false;
+  if (el('editorView')?.style.display === 'none') return false;
+  if (!editing) return false;
+  if (factoryEdited) return true;
+  if (!editorDirty) return false;
+  if (current?.file && rawTemplate) {
+    const live = normalizedEditorSnapshot(editing);
+    const saved = normalizedEditorSnapshot(rawTemplate);
+    if (live && saved && live === saved) {
+      editorDirty = false;
+      autoSavePolicy.cancel();
+      return false;
+    }
+  }
+  return true;
 }
 window.getAutoSaveEnabled=()=>autoSaveEnabled;
 window.setAutoSaveEnabled=async enabled=>{autoSaveEnabled=await autoSavePolicy.setEnabled(enabled,{dirty:editorDirty});settings.autoSaveEnabled=autoSaveEnabled;return autoSaveEnabled;};
@@ -1864,7 +2355,7 @@ window.getCloseState=()=>({dirty:hasUnsavedEditorChanges(),name:editing?.name||c
 window.saveBeforeClose=async()=>{if(!hasUnsavedEditorChanges())return true;await saveEditor(false);return !hasUnsavedEditorChanges();};
 window.markNewLabelDraft=()=>{autoSavePolicy.cancel();editorDirty=true;factoryEdited=false;};
 window.clearUnsavedStateForSaveAs=()=>{autoSavePolicy.cancel();editorDirty=false;factoryEdited=false;};
-window.finalizeSaveAsCopy=saved=>{if(!saved?.file||!editing)return;autoSavePolicy.cancel();editorDirty=false;factoryEdited=false;rawTemplate=structuredClone(editing);editHistoryFile=saved.file;recordEditRevision(editing,'Saved');persistEditHistory();if(settings){settings.lastTemplate=saved.file;void window.zebra.saveSettings({lastTemplate:saved.file});}};
+window.finalizeSaveAsCopy=saved=>{if(!saved?.file||!editing)return;autoSavePolicy.cancel();editorDirty=false;factoryEdited=false;rawTemplate=structuredClone(editing);editHistoryFile=saved.file;recordEditRevision(editing,'Saved');persistEditHistory();if(settings){settings.lastTemplate=saved.file;void window.zebra.saveSettings({lastTemplate:saved.file});}syncWindowDocumentTitle();};
 window.discardChangesBeforeClose=()=>{
   autoSavePolicy.cancel();clearTimeout(editHistoryPersistTimer);
   document.getElementById('canvasTextEditor')?.blur();document.getElementById('canvasBarcodeEditor')?.blur();
@@ -1902,16 +2393,9 @@ function showUnsavedClosePrompt({closeWindow=true}={}){
 }
 function approveAppWindowClose(){if(window.zebra.supportsWindowClosePrompt&&window.zebra.approveWindowClose)window.zebra.approveWindowClose();else window.close();}
 window.prepareHotReload=()=>{
-  if(!editorDirty&&!factoryEdited)return true;
-  if(!autoSaveEnabled||!current?.file)return false;
-  if(!editing||!current?.file)return true;
-  if(current.editable===false&&!factoryEdited)return true;
-  try{
-    readingForSave=true;readEditorIntoDraft();readingForSave=false;
-    const saved=window.zebra.saveTemplateSync(current.file,editing);
-    if(saved?.ok){autoSavePolicy.cancel();editorDirty=false;rawTemplate=JSON.parse(JSON.stringify(editing));editHistoryFile=current.file;recordEditRevision(editing,'Saved');persistEditHistory(true);return true;}
-    console.warn('Hot reload postponed because the current label could not be saved:',saved?.error||'save failed');return false;
-  }catch(error){readingForSave=false;console.warn('Hot reload postponed because the current label could not be saved:',error);return false;}
+  // User requested immediate updates, even when there are unsaved edits.
+  // Do not silently save those edits; the renderer reload discards them.
+  return true;
 };
 async function persistEditor(force = autoSaveEnabled) {
   autoSavePolicy.cancel();
@@ -1925,7 +2409,7 @@ async function persistEditor(force = autoSaveEnabled) {
   if (!name) return false;
   editing.name = name.replace(/\.json$/, '');
   editorDirty = false;
-  const res = await window.zebra.saveTemplate(name, editing);
+  const res = await window.zebra.saveTemplate(current?.editable&&current?.file?current.file:name, editing);
   if (res && res.ok) {
     await reloadTemplates();
     current = templates.find((tpl) => tpl.file === res.file) || current;
@@ -1981,7 +2465,19 @@ function flushAllStateOnExit() {
     // Shutdown should not be blocked if one damaged field cannot be serialized.
   }
 }
-if(window.zebra.supportsWindowClosePrompt)window.zebra.onWindowCloseRequested?.(()=>{if(hasUnsavedEditorChanges()){window.zebra.revealWindowForClosePrompt?.();showUnsavedClosePrompt();return;}allowWindowClose=true;approveAppWindowClose();});
+if(window.zebra.supportsWindowClosePrompt)window.zebra.onWindowCloseRequested?.(()=>{
+  if(appInitializing||labelDocumentOpenBusy||labelDocumentLaunchActive){
+    finishLabelDocumentLaunch();
+    closePromptOpen=false;
+    window.zebra?.setModalWindowActive?.(false);
+    allowWindowClose=true;
+    approveAppWindowClose();
+    return;
+  }
+  if(hasUnsavedEditorChanges()){window.zebra.revealWindowForClosePrompt?.();showUnsavedClosePrompt();return;}
+  allowWindowClose=true;
+  approveAppWindowClose();
+});
 window.addEventListener('beforeunload',event=>{if(!window.zebra.supportsWindowClosePrompt&&!allowWindowClose&&hasUnsavedEditorChanges()){event.preventDefault();event.returnValue=false;showUnsavedClosePrompt();return;}flushAllStateOnExit();});
 
 function sampleData(tpl) {
@@ -2067,11 +2563,17 @@ const insertElementDefaults={
 };
 let textClickTimer=null,textClickGeneration=0;
 function cancelTextClick(){clearTimeout(textClickTimer);textClickGeneration++;}
+function editorHitRasterTemplate(template){
+  const dpi=Number(template?.dpi)||203;
+  const count=template?.elements?.length||0;
+  if(!(dpi>96)||count<8)return template;
+  return {...template,dpi:96};
+}
 async function editTextAtInk(index,x,y,token){
  const element=editing?.elements[index],svg=liveOverlay();if(element?.type!=='text'||!svg)return;
  const point=clientToMm({clientX:x,clientY:y},svg),view=svg.viewBox.baseVal;
  try{
- const canvas=await window.LabelPreview.rasterizeDesignSheetCanvas({...editing,background:null,print_border:false},sampleData(editing),[index],qrCache,{paperPage:false,designSheet:true});
+ const canvas=await window.LabelPreview.rasterizeDesignSheetCanvas(editorHitRasterTemplate({...editing,background:null,print_border:false}),sampleData(editing),[index],qrCache,{paperPage:false,designSheet:true});
  if(token!==textClickGeneration||editing?.elements[index]!==element||document.querySelector('dialog[open]'))return;
  const px=Math.floor((point.x-view.x)/view.width*canvas.width),py=Math.floor((point.y-view.y)/view.height*canvas.height);
  if(px<0||py<0||px>=canvas.width||py>=canvas.height)return;
@@ -2334,6 +2836,7 @@ function insertEditorElement(type,point=null,textValue=null,options={}){
     added.y_mm=Math.max(designPaperBounds().minY,snapVal(point.y-(Number(margin.top)||0)));
   }else placeNewElementAtBottom(added);
   editing.elements=editing.elements||[];
+  if(added.type==='text'&&activeInsertPayload?.kind==='tool'&&activeInsertPayload.textStyle)Object.assign(added,activeInsertPayload.textStyle);
   window.ObjectNames?.assign(added,editing.elements);
   editing.elements.push(added);noteRecentObjectUsage(added);
   editorSel=editing.elements.length-1;editorSelection=new Set([editorSel]);
@@ -2679,7 +3182,18 @@ function renderPaperCornerControl(wrap, svg) {
 }
 
 let previewRulerObserver = null;
-let rulerPointer=null,rulerPointerFrame=null;
+let rulerPointer=null,rulerPointerFrame=null,previewPaperRectCache=null,previewPaperRectKey='';
+function previewPaperScreenRect(frame,svg){
+  if(previewZoomLayout&&frame){
+    const origin=frame.getBoundingClientRect(),scale=previewZoom/previewZoomLayout.zoom;
+    return {left:origin.left+frame.clientLeft+previewZoomLayout.marginLeft+previewPan.x,top:origin.top+frame.clientTop+previewZoomLayout.marginTop+previewPan.y,width:previewZoomLayout.width*scale,height:previewZoomLayout.height*scale};
+  }
+  const wrap=frame?.querySelector('.canvaswrap'),key=(wrap?.style.transform||'')+'|'+(wrap?.style.width||'');
+  if(previewPaperRectCache&&previewPaperRectKey===key)return previewPaperRectCache;
+  const rect=svg.getBoundingClientRect();
+  previewPaperRectCache={left:rect.left,top:rect.top,width:rect.width,height:rect.height};previewPaperRectKey=key;
+  return previewPaperRectCache;
+}
 function updateRulerPointerMarkers(){
   const frame=el('previewFrame'),ruler=frame?.querySelector('#previewRuler'),svg=frame?.querySelector('.canvaswrap > svg');if(!frame||!ruler||!svg)return;
   let marker=document.getElementById('rulerPointerMarkers');
@@ -2690,7 +3204,7 @@ function updateRulerPointerMarkers(){
   if(marker.hidden)return;
   const mx=marker.querySelector('[data-axis=x]'),my=marker.querySelector('[data-axis=y]'),xValue=marker.querySelector('[data-value=x]'),yValue=marker.querySelector('[data-value=y]');
   const showCoordinates=!document.body.classList.contains('ruler-coordinates-hidden');xValue.hidden=yValue.hidden=!showCoordinates;
-  const paper=svg.getBoundingClientRect(),view=svg.viewBox.baseVal,unit=measureUnit(),decimals=2;
+  const paper=previewPaperScreenRect(frame,svg),view=svg.viewBox.baseVal,unit=measureUnit(),decimals=2;
   const xCoordinate=Number(mmToUnit((rulerPointer.x-paper.left)/(paper.width/view.width),unit,measureDpi())),yCoordinate=Number(mmToUnit((rulerPointer.y-paper.top)/(paper.height/view.height),unit,measureDpi()));
   const format=value=>`${window.RulerLabels.formatCoordinate(value,decimals)} ${unitSuffix(unit)}`;
   const markerX=window.RulerLabels.coordinatePosition(rulerPointer.x,paper.left,xCoordinate,decimals),markerY=window.RulerLabels.coordinatePosition(rulerPointer.y,paper.top,yCoordinate,decimals);
@@ -2705,8 +3219,9 @@ document.addEventListener('pointermove',event=>{
   if(rulerPointerFrame===null)rulerPointerFrame=requestAnimationFrame(()=>{rulerPointerFrame=null;updateRulerPointerMarkers();});
 },{passive:true});
 
-let previewZoom = 1;
-let previewZoomTarget=1,previewZoomAnimation=null,previewZoomAnchor=null,previewZoomTime=null,previewZoomMapping=null;
+let previewZoom = .77,previewLayoutZoom=.77;
+let previewZoomTarget=.77,previewZoomAnimation=null,previewZoomAnchor=null,previewZoomTime=null,previewZoomMapping=null,previewZoomLayout=null;
+function setPreviewNavigating(active){document.body?.classList.toggle('preview-navigating',!!active);}
 let previewPan = { x: 0, y: 0 };
 const previewMiddlePan=window.PreviewNavigation.createMiddlePanState();
 let previewWheelBound = false;
@@ -2715,27 +3230,62 @@ function syncPreviewZoomControl(){
   if(slider)slider.value=String(Math.round(previewZoom*100));
   if(value)value.textContent=Math.round(previewZoom*100)+'%';
 }
+function isFileZoomLocked(){return document.documentElement.classList.contains('qlabel-open-document')||document.documentElement.classList.contains('qlabel-editor-from-file');}
+let previewNavigationCommit=null;
+function schedulePreviewNavigationCommit(){
+  if(previewNavigationCommit!==null)clearTimeout(previewNavigationCommit);
+    previewNavigationCommit=setTimeout(()=>{
+    previewNavigationCommit=null;
+    if(previewZoomAnimation!==null||previewPanAnimation!==null){schedulePreviewNavigationCommit();return;}
+    const anchor=previewZoomAnchor;
+    const bakingZoom=previewZoomLayout!=null;
+    previewZoomLayout=null;
+    setPreviewNavigating(false);
+    if(bakingZoom)applyPreviewZoom(anchor?.x,anchor?.y);
+    else{
+      const frame=el('previewFrame'),wrap=frame?.querySelector('.canvaswrap'),svg=wrap?.querySelector('svg');
+      if(frame&&wrap&&svg){sizePreviewCanvas(frame,wrap,svg);writePreviewTransform(wrap);}
+    }
+    previewZoomMapping=null;
+    updatePreviewRuler();
+  },160);
+}
 function setPreviewZoom(value,anchorX,anchorY){
+  if(isFileZoomLocked()){syncPreviewZoomControl();return;}
   stopPreviewPan();
   previewZoomTarget=Math.max(.1,Math.min(8,Number(value)||1));
-  const frame=el('previewFrame'),svg=frame?.querySelector('.canvaswrap > svg');
+  const frame=el('previewFrame');
   const point={x:anchorX==null?(frame?.clientWidth||0)/2:anchorX,y:anchorY==null?(frame?.clientHeight||0)/2:anchorY};
+  if(previewZoomAnimation!==null&&previewZoomLayout){
+    previewZoomMapping=window.PreviewNavigation.retargetZoom(previewZoomLayout,previewPan,previewZoom,point);
+    previewZoomAnchor=point;
+    if(previewNavigationCommit!==null){clearTimeout(previewNavigationCommit);previewNavigationCommit=null;}
+    return;
+  }
+  const svg=frame?.querySelector('.canvaswrap > svg');
   if(frame&&svg){const frameRect=frame.getBoundingClientRect(),paperRect=svg.getBoundingClientRect();previewZoomMapping=window.PreviewNavigation.captureZoomAnchor(paperRect,frameRect,point);}
   previewZoomAnchor=point;
   if(previewZoomAnimation!==null)return;
+  const zoomWrap=frame?.querySelector('.canvaswrap');
+  if(zoomWrap){
+    const width=parseFloat(zoomWrap.style.width),height=parseFloat(zoomWrap.style.height);
+    previewZoomLayout={zoom:previewLayoutZoom,width:Number.isFinite(width)&&width>0?width:zoomWrap.getBoundingClientRect().width,height:Number.isFinite(height)&&height>0?height:zoomWrap.getBoundingClientRect().height,marginLeft:parseFloat(zoomWrap.style.marginLeft)||0,marginTop:parseFloat(zoomWrap.style.marginTop)||0};
+  }
+  setPreviewNavigating(true);
+  if(previewNavigationCommit!==null){clearTimeout(previewNavigationCommit);previewNavigationCommit=null;}
   previewZoomTime=null;
   const animate=time=>{
     const elapsed=previewZoomTime===null?16:Math.min(64,time-previewZoomTime);previewZoomTime=time;
     const remaining=Math.log(previewZoomTarget/previewZoom);
     const done=Math.abs(remaining)<.0002||window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     previewZoom=done?previewZoomTarget:previewZoom*Math.exp(remaining*(1-Math.exp(-elapsed/45)));
-    applyPreviewZoom(previewZoomAnchor.x,previewZoomAnchor.y);syncPreviewZoomControl();updatePreviewRuler();
+    applyPreviewZoom(previewZoomAnchor.x,previewZoomAnchor.y);syncPreviewZoomControl();
     previewZoomAnimation=done?null:requestAnimationFrame(animate);
-    if(done)drawEditorCanvas();
+    if(done)schedulePreviewNavigationCommit();
   };
   previewZoomAnimation=requestAnimationFrame(animate);
 }
-function stopPreviewZoom(){const wasAnimating=previewZoomAnimation!==null;if(wasAnimating)cancelAnimationFrame(previewZoomAnimation);previewZoomAnimation=null;previewZoomTarget=previewZoom;if(wasAnimating)requestAnimationFrame(()=>drawEditorCanvas());}
+function stopPreviewZoom(){const wasAnimating=previewZoomAnimation!==null;if(wasAnimating)cancelAnimationFrame(previewZoomAnimation);previewZoomAnimation=null;previewZoom=previewZoomTarget;if(wasAnimating)schedulePreviewNavigationCommit();else if(previewPanAnimation===null)setPreviewNavigating(false);}
 function previewFitZoom(frame, svg){
   if(!frame||!svg)return 1;
   const availableW=Math.max(1,frame.clientWidth-48),availableH=Math.max(1,frame.clientHeight-48);
@@ -2747,6 +3297,7 @@ function previewFitZoom(frame, svg){
   return Math.max(.1,Math.min(.85,fitWidth/baseWidth));
 }
 function fitPreviewPage(){
+  if(isFileZoomLocked())return;
   stopPreviewPan();
   stopPreviewZoom();
   const frame=el('previewFrame'),svg=frame?.querySelector('.canvaswrap > svg');
@@ -2777,8 +3328,9 @@ function sizePreviewCanvas(frame, wrap, svg) {
   wrap.style.width=width+'px';wrap.style.height=height+'px';wrap.style.flex='none';wrap.style.maxWidth='none';
   wrap.style.marginLeft=marginLeft+'px';wrap.style.marginTop=marginTop+'px';
   wrap.style.transformOrigin='0 0';
-  wrap.style.transform=`translate(${previewPan.x}px, ${previewPan.y}px)`;
+  wrap.style.transform=`translate3d(${previewPan.x}px, ${previewPan.y}px, 0)`;
   svg.style.width=width+'px';svg.style.height=height+'px';svg.style.maxWidth='none';svg.style.maxHeight='none';
+  previewLayoutZoom=previewZoom;
   return {width,height,marginLeft,marginTop};
 }
 function clampPreviewPan(frame, size) {
@@ -2788,8 +3340,14 @@ function clampPreviewPan(frame, size) {
 }
 let previewPanAnimation=null,previewPanTarget=null;
 function stopPreviewPan(){
-  if(previewPanAnimation!==null)cancelAnimationFrame(previewPanAnimation);
+  const was=previewPanAnimation!==null;
+  if(was)cancelAnimationFrame(previewPanAnimation);
   previewPanAnimation=null;previewPanTarget=null;
+  if(was&&previewZoomAnimation===null)setPreviewNavigating(false);
+}
+function assignCanvasPixels(canvas,cssWidth,cssHeight,dpr){
+  const width=Math.max(1,Math.round(cssWidth*dpr)),height=Math.max(1,Math.round(cssHeight*dpr));
+  if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
 }
 function previewPixelsPerMm(frame,axis){
   const svg=frame.querySelector('.canvaswrap > svg'),rect=svg?.getBoundingClientRect(),vb=svg?.viewBox.baseVal;
@@ -2806,10 +3364,10 @@ function smoothPreviewPan(frame,x,y){
     previewPan.x+=(previewPanTarget.x-previewPan.x)*fraction;previewPan.y+=(previewPanTarget.y-previewPan.y)*fraction;
     const done=Math.hypot(previewPanTarget.x-previewPan.x,previewPanTarget.y-previewPan.y)<.02;
     if(done)previewPan={...previewPanTarget};
-    if(wrap)wrap.style.transform=`translate3d(${previewPan.x}px, ${previewPan.y}px, 0)`;
-    updatePreviewRuler();
-    if(done){previewPanAnimation=null;previewPanTarget=null;}else previewPanAnimation=requestAnimationFrame(animate);
+    writePreviewTransform(wrap);
+    if(done){previewPanAnimation=null;previewPanTarget=null;schedulePreviewNavigationCommit();}else previewPanAnimation=requestAnimationFrame(animate);
   };
+  setPreviewNavigating(true);
   previewPanAnimation=requestAnimationFrame(animate);
 }
 function ensurePreviewScrollbars(frame) {
@@ -2858,14 +3416,29 @@ function ensurePreviewScrollbars(frame) {
   }
   const corner=document.createElement('div');corner.className='preview-scrollbar-corner';frame.append(corner);
 }
+function writePreviewTransform(wrap){
+  if(!wrap)return;
+  const scale=previewZoomLayout&&previewZoomLayout.zoom?previewZoom/previewZoomLayout.zoom:1;
+  wrap.style.transformOrigin='0 0';
+  wrap.style.transform=Math.abs(scale-1)<.0001?`translate3d(${previewPan.x}px, ${previewPan.y}px, 0)`:`translate3d(${previewPan.x}px, ${previewPan.y}px, 0) scale(${scale})`;
+}
 function applyPreviewZoom(anchorX,anchorY) {
   const frame=el('previewFrame'),wrap=frame?.querySelector('.canvaswrap'),svg=wrap?.querySelector('svg');if(!frame||!wrap||!svg||!editing)return;
   const pointX=anchorX==null?frame.clientWidth/2:anchorX,pointY=anchorY==null?frame.clientHeight/2:anchorY;
+  if(previewZoomLayout&&previewZoomMapping&&window.PreviewNavigation.visualZoomFrame){
+    const visual=window.PreviewNavigation.visualZoomFrame(previewZoomLayout,previewZoom,previewZoomMapping);
+    previewPan={x:visual.x,y:visual.y};
+    clampPreviewPan(frame,{width:previewZoomLayout.width,height:previewZoomLayout.height});
+    wrap.style.transformOrigin='0 0';
+    wrap.style.transform=`translate3d(${previewPan.x}px, ${previewPan.y}px, 0) scale(${visual.scale})`;
+    return;
+  }
   const mapping=previewZoomMapping||window.PreviewNavigation.captureZoomAnchor(svg.getBoundingClientRect(),frame.getBoundingClientRect(),{x:pointX,y:pointY});
   const next=sizePreviewCanvas(frame,wrap,svg);
   previewPan=window.PreviewNavigation.mapZoomAnchor(mapping,next,{marginLeft:next.marginLeft,marginTop:next.marginTop},{x:frame.scrollLeft,y:frame.scrollTop});
   clampPreviewPan(frame,next);
-  wrap.style.transform=`translate(${previewPan.x}px, ${previewPan.y}px)`;
+  wrap.style.transformOrigin='0 0';
+  wrap.style.transform=`translate3d(${previewPan.x}px, ${previewPan.y}px, 0)`;
 }
 function bindPreviewNavigation(){
   const frame=el('previewFrame');if(!frame||frame.dataset.navigationBound)return;frame.dataset.navigationBound='true';
@@ -2885,8 +3458,9 @@ function bindPreviewNavigation(){
     event.preventDefault();try{frame.setPointerCapture(event.pointerId);}catch{}
     const start={x:event.clientX,y:event.clientY,panX:previewPan.x,panY:previewPan.y};
     frame.style.cursor='grabbing';
-    const move=e=>{previewPan.x=start.panX+e.clientX-start.x;previewPan.y=start.panY+e.clientY-start.y;const wrap=frame.querySelector('.canvaswrap');if(wrap)wrap.style.transform=`translate(${previewPan.x}px, ${previewPan.y}px)`;updatePreviewRuler();};
-    const end=event=>{previewMiddlePan.end(event);frame.removeEventListener('pointermove',move);frame.removeEventListener('pointerup',end);frame.removeEventListener('pointercancel',end);window.removeEventListener('blur',end);frame.style.cursor='';};
+    setPreviewNavigating(true);
+    const move=e=>{previewPan.x=start.panX+e.clientX-start.x;previewPan.y=start.panY+e.clientY-start.y;writePreviewTransform(frame.querySelector('.canvaswrap'));};
+    const end=event=>{previewMiddlePan.end(event);frame.removeEventListener('pointermove',move);frame.removeEventListener('pointerup',end);frame.removeEventListener('pointercancel',end);window.removeEventListener('blur',end);frame.style.cursor='';schedulePreviewNavigationCommit();};
     frame.addEventListener('pointermove',move);frame.addEventListener('pointerup',end);frame.addEventListener('pointercancel',end);
     window.addEventListener('blur',end,{once:true});
   });
@@ -2922,7 +3496,7 @@ function bindPreviewNavigation(){
 }
 
 let previewRulerFrame=null;
-function updatePreviewRuler(){if(previewRulerFrame!==null)return;previewRulerFrame=requestAnimationFrame(()=>{previewRulerFrame=null;drawPreviewRuler();});}
+function updatePreviewRuler(){if(document.body?.classList.contains('preview-navigating')||previewRulerFrame!==null)return;previewRulerFrame=requestAnimationFrame(()=>{previewRulerFrame=null;if(document.body?.classList.contains('preview-navigating'))return;drawPreviewRuler();});}
 function syncVisibleNavbarHeight(){const nav=document.querySelector('.edbar');if(!nav)return;const height=Math.max(0,Math.ceil(nav.getBoundingClientRect().height));document.documentElement.style.setProperty('--visible-navbar-height',height+'px');}
 const navbarHeightObserver=new ResizeObserver(syncVisibleNavbarHeight),navbarElement=document.querySelector('.edbar');if(navbarElement)navbarHeightObserver.observe(navbarElement);syncVisibleNavbarHeight();window.addEventListener('resize',syncVisibleNavbarHeight);
 function drawPreviewRuler() {
@@ -2960,9 +3534,9 @@ function drawPreviewRuler() {
   // These coordinates are already relative to the visible viewport; adding
   // scroll offsets again would separate the ruler zero from the paper edge.
   const ox=sr.left-fr.left-frame.clientLeft,oy=window.RulerLabels.verticalOrigin(sr.top,fr.top,frame.clientTop),verticalSpan=window.RulerLabels.visibleSpan(0,h,h,rulerTop);
-  ruler.style.left='0';ruler.style.top='0';ruler.style.width=w+'px';ruler.style.height=h+'px';ruler.style.clipPath=`inset(${rulerTop}px 0 ${Math.max(0,h-rulerTop-pad)}px ${rulerInset}px)`;ruler.style.backdropFilter='blur(14px)';ruler.style.webkitBackdropFilter='blur(14px)';
+  ruler.style.left='0';ruler.style.top='0';ruler.style.width=w+'px';ruler.style.height=h+'px';ruler.style.clipPath=`inset(${rulerTop}px 0 ${Math.max(0,h-rulerTop-pad)}px ${rulerInset}px)`;
   ruler.style.transform=`translate(${frame.scrollLeft}px,${frame.scrollTop}px)`;
-  ruler.width=Math.round(w*dpr);ruler.height=Math.round(h*dpr);
+  assignCanvasPixels(ruler,w,h,dpr);
   const c=ruler.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
   // The ruler strip is opaque only where it measures the paper. Outside that
   // span the canvas remains transparent and the workspace shows through.
@@ -2983,7 +3557,7 @@ function drawPreviewRuler() {
       if(i%2!==0&&!isIntegerTick)continue;
       const pos=origin+i*step*pxPerMm,full=i%10===0,len=full?9:i%5===0?6:3;
       const onPaper=pos>=origin-0.5&&pos<=origin+paperLength+0.5;
-      c.strokeStyle=onPaper?'#111827':'#344256';c.lineWidth=onPaper?(full?1.1:0.8):0.65;
+      c.strokeStyle=onPaper?'#111827':'#f8fafc';c.lineWidth=onPaper?(full?1.1:0.8):1.15;
       c.beginPath();if(vertical){const mid=leftPad/2;c.moveTo(mid-len/2,pos);c.lineTo(mid+len/2,pos);}else{const mid=rulerTop+pad/2;c.moveTo(pos,mid-len/2);c.lineTo(pos,mid+len/2);}c.stroke();
       if(window.RulerLabels.isLabelTick(value,labelInterval))labels.push({pos,label:String(Math.round(value)),onPaper,paperStart:origin,paperEnd:origin+paperLength});
     }
@@ -3002,7 +3576,7 @@ function drawPreviewRuler() {
   const yRulerHeight=window.RulerLabels.visibleHeight(h,oy+sr.height,window.innerHeight,yTop);
   const yVisibleSpan=window.RulerLabels.visibleSpan(0,yRulerHeight,yRulerHeight,yTopPadding);
   yRuler.style.left=(frameRect.left+rulerInset+frame.clientLeft)+'px';yRuler.style.top=yTop+'px';yRuler.style.display=ruler.style.display;
-  yRuler.style.backdropFilter='blur(14px)';yRuler.style.webkitBackdropFilter='blur(14px)';yRuler.style.clipPath=`inset(${yVisibleSpan.start}px 0 ${Math.max(0,yRulerHeight-yVisibleSpan.end)}px 0)`;yRuler.style.width=pad+'px';yRuler.style.height=yRulerHeight+'px';yRuler.width=Math.ceil(pad*dpr);yRuler.height=Math.ceil(yRulerHeight*dpr);
+  yRuler.style.clipPath=`inset(${yVisibleSpan.start}px 0 ${Math.max(0,yRulerHeight-yVisibleSpan.end)}px 0)`;yRuler.style.width=pad+'px';yRuler.style.height=yRulerHeight+'px';assignCanvasPixels(yRuler,pad,yRulerHeight,dpr);
   const yc=yRuler.getContext('2d');yc.setTransform(dpr,0,0,dpr,0,0);yc.clearRect(0,0,pad,yRulerHeight);
   yc.fillStyle=window.RulerLabels.BACKGROUND;yc.fillRect(0,yTopPadding,pad,pad);
   window.RulerLabels.paintPaperStrip(yc,'vertical',oy,sr.height,yRulerHeight,pad,0,yTopPadding);
@@ -3015,7 +3589,7 @@ function drawPreviewRuler() {
     const value=i*yStep/yFactor,isIntegerTick=Math.abs(value-Math.round(value))<1e-6;
     if(i%2!==0&&!isIntegerTick)continue;
     const pos=oy+i*yStep*yScale,full=i%10===0,len=full?9:i%5===0?6:3,onPaper=pos>=oy-.5&&pos<=oy+sr.height+.5;
-    yc.strokeStyle=onPaper?'#111827':'#344256';yc.lineWidth=onPaper?(full?1.1:.8):.65;
+    yc.strokeStyle=onPaper?'#111827':'#f8fafc';yc.lineWidth=onPaper?(full?1.1:.8):1.15;
     const mid=pad/2;yc.beginPath();yc.moveTo(mid-len/2,pos);yc.lineTo(mid+len/2,pos);yc.stroke();
     if(window.RulerLabels.isLabelTick(value,yLabelInterval))yLabels.push({pos,label:String(Math.round(value)),onPaper,paperStart:oy,paperEnd:oy+sr.height});
   }
@@ -3181,11 +3755,10 @@ function drawEditorCanvas() {
   // object appear to disappear from the canvas.
   const editorPreview = {
     ...editing,
-    elements: (editing.elements || []).map(element => (
-      element.type === 'text' && !liveElementText(element).trim()
-        ? { ...element, text: 'Text' }
-        : element
-    )),
+    elements: (editing.elements || []).map(element => {
+      const text=element.type==='text'&&!liveElementText(element).trim()?{...element,text:'Text'}:element;
+      return text.text_box_border?{...text,text_box_border:false}:text;
+    }),
   };
   // Table layout can grow to fit wrapped cell text during SVG rendering.
   // Resolve that layout first so hover and selection bounds use the exact same
@@ -3545,10 +4118,8 @@ function applyElementBox(elem, box, origBox) {
   const dh = Math.abs(box.h - origBox.h) > 0.15;
   const barcodes = ['barcode128', 'code39', 'code93', 'ean13'];
   if (elem.type === 'text') {
-    // Resize font uniformly: object width must never stretch the glyphs.
-    const factor=dh?box.h/Math.max(.1,origBox.h):dw?box.w/Math.max(.1,origBox.w):1;
-    if(elem.font_family){elem.font_size_pt=Math.max(1,(Number(elem.font_size_pt)||9)*factor);}
-    else if(dw||dh)elem.height_mm=Math.max(.3,(origBox.h/.9)*factor);
+    if(elem.text_wrap||elem.text_effect||elem.text_markup||elem.text_runs){if(dw)elem.text_box_width_mm=Math.max(1,box.w);if(dh)elem.text_box_height_mm=Math.max(1,box.h);elem.text_scale_x=1;elem.text_scale_y=1;}
+    else {if(dw)elem.text_scale_x=Math.max(.05,Math.min(20,(Number(elem.text_scale_x)||1)*box.w/Math.max(.1,origBox.w)));if(dh)elem.text_scale_y=Math.max(.05,Math.min(20,(Number(elem.text_scale_y)||1)*box.h/Math.max(.1,origBox.h)));}
   } else if (barcodes.includes(elem.type)) {
     if (dh) {
       const extra = elem.show_text === false ? 0 : 3.6;
@@ -3662,9 +4233,9 @@ function attachCanvasHandlers() {
     if(!hit){hoverHit=null;hoverEvent=null;resetTextCursor();return;}
     const index=Number(hit.dataset.hit);
     if(barcodeHumanReadableAt(svg,index,event.clientX,event.clientY)){hoverHit=hit;hoverEvent=event;hit.style.cursor='text';return;}
-    if(editing?.elements?.[index]?.type!=='text'){hoverHit=hit;hoverEvent=event;hit.style.cursor='';return;}
+    if(editing?.elements?.[index]?.type!=='text'||(editing.elements.length||0)>12){hoverHit=hit;hoverEvent=event;hit.style.cursor='';return;}
     hoverHit=hit;hoverEvent={clientX:event.clientX,clientY:event.clientY};const sampleEvent=hoverEvent;
-    if(hoverRasterIndex!==index){hoverRaster=null;hoverRasterIndex=index;const token=++hoverSequence;void window.LabelPreview.rasterizeDesignSheetCanvas({...editing,background:null,print_border:false},sampleData(editing),[index],qrCache,{paperPage:false,designSheet:true}).then(canvas=>{if(token!==hoverSequence||hoverHit!==hit)return;hoverRaster=canvas;updateInkCursor(hit,hoverEvent,canvas,index);}).catch(()=>{if(hoverHit===hit)hit.style.cursor='move';});}
+    if(hoverRasterIndex!==index){hoverRaster=null;hoverRasterIndex=index;const token=++hoverSequence;void window.LabelPreview.rasterizeDesignSheetCanvas(editorHitRasterTemplate({...editing,background:null,print_border:false}),sampleData(editing),[index],qrCache,{paperPage:false,designSheet:true}).then(canvas=>{if(token!==hoverSequence||hoverHit!==hit)return;hoverRaster=canvas;updateInkCursor(hit,hoverEvent,canvas,index);}).catch(()=>{if(hoverHit===hit)hit.style.cursor='move';});}
     else if(hoverRaster)updateInkCursor(hit,sampleEvent,hoverRaster,index);
   },{passive:true});
   svg.addEventListener('pointerleave',()=>{hoverHit=null;hoverEvent=null;hoverSequence++;hoverRaster=null;hoverRasterIndex=-1;resetTextCursor();},{passive:true});
@@ -4408,6 +4979,7 @@ function setEditorStatus(kind, msg) {
 }
 
 async function saveEditor(asNew) {
+  if(asNew||!current?.file||current.editable===false)return window.saveLabelAs();
   autoSavePolicy.cancel();
   readEditorIntoDraft();
   let name = el('edName').value.trim();
@@ -4415,7 +4987,7 @@ async function saveEditor(asNew) {
   editing.name = name.replace(/\.json$/, '');
   if (asNew && current && (name + '.json') === current.file) name = name + '-copy';
   const firstSave=!current?.file;
-  const res = firstSave ? await window.zebra.createTemplate({...editing,name}) : await window.zebra.saveTemplate(name, editing);
+  const res = firstSave ? await window.zebra.createTemplate({...editing,name}) : await window.zebra.saveTemplate(current?.editable&&current?.file?current.file:name, editing);
   if (res && res.ok) {
     if(firstSave&&res.name){editing.name=res.name;el('edName').value=res.name;}
     autoSavePolicy.cancel();editorDirty=false;
@@ -4429,7 +5001,8 @@ async function saveEditor(asNew) {
       recordEditRevision(editing,'Saved');persistEditHistory();
       if(settings){settings.lastTemplate=res.file;await window.zebra.saveSettings({lastTemplate:res.file});}
     }
-    if(firstSave){await window.rememberProjectPrinter?.(el('printerSelect')?.value,res.file);rememberRecentTemplate(res.file);}
+    if(firstSave)await window.rememberProjectPrinter?.(el('printerSelect')?.value,res.file);
+    rememberRecentTemplate(res.file);
     setEditorStatus('ok', 'Saved successfully.');
   } else setEditorStatus('err', t('dyn.printErr', { e: res?.error || '?' }));
 }
@@ -4456,6 +5029,34 @@ async function deleteEditor() {
 
 /* ============================ MODO / INIT ============================ */
 
+function applyStartupWorkspaceChrome(deferNonCritical = false) {
+  const run = () => {
+    if (settings.workspaceToolTab === 'Home' || settings.workspaceToolTab === 'Insert') {
+      window.workspaceToolTab = settings.workspaceToolTab;
+      [...document.querySelectorAll('.ribbon-tab')].find(button => button.textContent.trim() === settings.workspaceToolTab)?.click();
+    }
+    renderRecentToolButtons();
+    initializeInsertSidebarResizer();
+    settings.uiLang = 'en';
+    window.I18N.setLang('en');
+    document.documentElement.lang = 'en';
+    window.I18N.applyStatic();
+    updateMeasureLabels();
+    const sel = el('printerSelect');
+    sel.replaceChildren();
+    if (settings.printer) window.WindowsPrinterList?.fillPrinterSelect?.(sel, [], settings.printer);
+    if (settings.connType) el('connType').value = settings.connType;
+    if (settings.ip) el('ipInput').value = settings.ip;
+    if (settings.usb) el('usbInput').value = settings.usb;
+    applySettings(settings);
+    if (!deferNonCritical) {
+      window.zebra.saveSettings({ uiLang: 'en' }).catch(error => console.warn('Could not save startup language setting:', error));
+    }
+  };
+  if (deferNonCritical) queueMicrotask(() => requestAnimationFrame(run));
+  else run();
+}
+
 function setMode() {
   el('editorView').style.display = 'block';
   el('previewControls').style.display = 'flex';
@@ -4464,14 +5065,14 @@ function setMode() {
   else updateEditorPreview();
 }
 
-function onConnTypeChange() {
+function onConnTypeChange(markChanged = true) {
   const type = el('connType').value;
   el('wrapPrinter').style.display = type === 'printer' ? 'block' : 'none';
   el('wrapIp').style.display = type === 'ip' ? 'block' : 'none';
   el('wrapUsb').style.display = type === 'usb' ? 'block' : 'none';
   window.zebra.saveSettings({ connType: type });
   updateConnSummary();
-  if (editing) { readEditorIntoDraft(); refreshEditorUI(); touchEditor(); }
+  if (editing && markChanged !== false) { readEditorIntoDraft(); refreshEditorUI(); touchEditor(); }
 }
 
 // Riepilogo compatto della connessione mostrato nella barra laterale.
@@ -4483,68 +5084,161 @@ function updateConnSummary() {
   else box.textContent = '🔌 USB ' + (el('usbInput').value || '(porta?)');
 }
 
-async function reloadTemplates(startup = false) {
-  templates = startup?await startupRequest('label list',()=>window.zebra.listTemplates(),[]):await window.zebra.listTemplates();
-  window.renderStartupHomeSkeleton?.(templates);
+async function reloadTemplates(startup = false, preloaded = null) {
+  templates = startup?await (preloaded || startupRequest('label list',()=>window.zebra.listTemplates(),[])):await window.zebra.listTemplates();
+  const hiddenRecent=new Set(settings.hiddenRecentTemplates||[]);
+  if (!isOpeningDocumentFromFile()) {
+    window.renderStartupHomeSkeleton?.(templates.filter(template=>!hiddenRecent.has(template.file)));
+  }
   renderTemplateList();
-  window.refreshProjectHome?.();
+  if (!isOpeningDocumentFromFile()) window.refreshProjectHome?.();
 }
 
-async function init() {
-  settings = await startupRequest('settings',()=>window.zebra.getSettings(),{}) || {};
-  autoSaveEnabled=autoSavePolicy.configure(settings.autoSaveEnabled);if(autoSaveEnabled&&editorDirty)autoSavePolicy.scheduleNow();
-  if(settings.workspaceToolTab==='Home'||settings.workspaceToolTab==='Insert'){
-    window.workspaceToolTab=settings.workspaceToolTab;
-    [...document.querySelectorAll('.ribbon-tab')].find(button=>button.textContent.trim()===settings.workspaceToolTab)?.click();
+function prepareDocumentFileLaunchPresentation() {
+  document.documentElement.classList.add('qlabel-open-document');
+  stopPreviewZoom();
+  previewZoom=previewZoomTarget=.77;
+  previewPan={x:0,y:0};
+  syncPreviewZoomControl();
+  dismissNewLabelWizard();
+  finishStartupPresentation();
+  window.hideProjectHome?.();
+  const frame = el('previewFrame');
+  if (frame) {
+    frame.classList.remove('preview-loading');
+    frame.removeAttribute('aria-busy');
   }
-  renderRecentToolButtons();
-  initializeInsertSidebarResizer();
+  el('editorView').style.display = 'block';
+  el('previewControls').style.display = 'flex';
+  el('previewHint').style.display = 'block';
+  const home = document.getElementById('projectHome');
+  if (home) home.hidden = true;
+}
 
-  // Keep the interface language fixed to English, including migrated settings.
-  const uiLang = 'en';
-  settings.uiLang = uiLang;
-  window.zebra.saveSettings({ uiLang }).catch(error=>console.warn('Could not save startup language setting:',error));
-  window.I18N.setLang('en');
-  document.documentElement.lang = 'en';
-  window.I18N.applyStatic();
-  updateMeasureLabels();
-  // Do not make opening a label wait for Windows printer enumeration. The
-  // spooler can be slow or unavailable while the editor itself is ready.
-  const sel = el('printerSelect');
-  sel.replaceChildren();
-  if (settings.printer) window.WindowsPrinterList?.fillPrinterSelect?.(sel, [], settings.printer);
+let documentLaunchCorePromise = null;
+async function runDocumentLaunchCore() {
+  if (documentLaunchCorePromise) return documentLaunchCorePromise;
+  if (!labelDocumentLaunchActive) return null;
+  documentLaunchCorePromise = (async () => {
+    let bootstrapReleased = false;
+    const releaseWorkspaceBootstrap = () => {
+      if (bootstrapReleased) return;
+      bootstrapReleased = true;
+      resolveWorkspaceBootstrap?.();
+      resolveWorkspaceBootstrap = null;
+    };
+    const startupRequests = window.__QLABEL_STARTUP_REQUESTS__ || startStartupData();
+    settings = await startupRequests.settings || {};
+    autoSaveEnabled = autoSavePolicy.configure(settings.autoSaveEnabled);
+    finishStartupPresentation();
+    releaseWorkspaceBootstrap();
+    void reloadTemplates(true, startupRequests.templates);
+    const preloadedDocument = await (ensurePreloadedDocumentLoading() || Promise.resolve(null));
+    if (preloadedDocument?.json) {
+      await openLabelDocumentFromPath(preloadedDocument.path, preloadedDocument.json);
+    } else if (preloadedDocument?.path) {
+      await openLabelDocumentFromPath(preloadedDocument.path);
+    } else {
+      clearDocumentFileLaunchPresentation();
+      current = null;
+      rawTemplate = null;
+      editing = null;
+    }
+    applyStartupWorkspaceChrome(true);
+    window.zebra.saveSettings({ uiLang: 'en' }).catch(error => console.warn('Could not save startup language setting:', error));
+  })();
+  return documentLaunchCorePromise;
+}
+window.__qlabelRunDocumentLaunchCore = runDocumentLaunchCore;
+// The document loader starts this after the critical geometry and ribbon providers.
 
-  if (settings.connType) el('connType').value = settings.connType;
-  if (settings.ip) el('ipInput').value = settings.ip;
-  if (settings.usb) el('usbInput').value = settings.usb;
-  applySettings(settings);
+async function init() {
+  let bootstrapReleased = false;
+  const releaseWorkspaceBootstrap = () => {
+    if (bootstrapReleased) return;
+    bootstrapReleased = true;
+    resolveWorkspaceBootstrap?.();
+    resolveWorkspaceBootstrap = null;
+  };
+  const openingDocument = !!documentLaunchCorePromise || labelDocumentLaunchActive;
+  try {
+  if (openingDocument && documentLaunchCorePromise) {
+    await documentLaunchCorePromise;
+  } else {
+  const startupRequests=window.__QLABEL_STARTUP_REQUESTS__ || startStartupData();
+  settings = await startupRequests.settings || {};
+  autoSaveEnabled=autoSavePolicy.configure(settings.autoSaveEnabled);if(autoSaveEnabled&&editorDirty)autoSavePolicy.scheduleNow();
 
-  // Template
-  await reloadTemplates(true);
-  const startFile = (settings.lastTemplate && templates.some((t) => t.file === settings.lastTemplate))
-    ? settings.lastTemplate
-    : (templates.find((t) => /codice-fiscale/i.test(t.file))?.file || templates[0]?.file);
-  if (startFile) await selectTemplate(startFile,true); else openEditor(blankTemplate());
-  window.projectHomeData = () => ({ templates, lastTemplate: settings.lastTemplate, printer: el('printerSelect').value, pinnedTemplates: settings.pinnedTemplates || [], hiddenRecentTemplates: settings.hiddenRecentTemplates || [], recentFiles:(settings.recentTemplateFiles||[]).map(entry=>{const file=typeof entry==='string'?entry:entry?.file,template=templates.find(item=>item.file===file);return template?{...template,accessedAt:typeof entry==='string'?'':entry.accessedAt}:null;}).filter(Boolean) });
+  const templateListReady = reloadTemplates(true, startupRequests.templates);
+  if (openingDocument) {
+    releaseWorkspaceBootstrap();
+    finishStartupPresentation();
+    applyStartupWorkspaceChrome(true);
+    void templateListReady;
+    const preloadedDocument = await (ensurePreloadedDocumentLoading() || Promise.resolve(null));
+    const openDocument = preloadedDocument?.json
+      ? openLabelDocumentFromPath(preloadedDocument.path, preloadedDocument.json)
+      : preloadedDocument?.path
+        ? openLabelDocumentFromPath(preloadedDocument.path)
+        : Promise.resolve();
+    await openDocument;
+    if (!preloadedDocument?.path) {
+      clearDocumentFileLaunchPresentation();
+      current = null;
+      rawTemplate = null;
+      editing = null;
+      window.showProjectHome?.();
+    }
+    window.zebra.saveSettings({ uiLang: 'en' }).catch(error => console.warn('Could not save startup language setting:', error));
+  } else {
+    applyStartupWorkspaceChrome(false);
+    void templateListReady;
+    releaseWorkspaceBootstrap();
+    finishStartupPresentation();
+    current = null;
+    rawTemplate = null;
+    editing = null;
+    syncWindowDocumentTitle();
+  }
+  }
+  window.projectHomeData = () => {
+    const seenRecent = new Set();
+    const recentFiles = [];
+    for (const entry of settings.recentTemplateFiles || []) {
+      const file = typeof entry === 'string' ? entry : entry?.file;
+      const template = findTemplateByFile(file);
+      if (!template) continue;
+      const key = recentProjectKey(template.file);
+      if (seenRecent.has(key)) continue;
+      seenRecent.add(key);
+      recentFiles.push({ ...template, accessedAt: typeof entry === 'string' ? '' : entry.accessedAt });
+    }
+    return { templates, lastTemplate: settings.lastTemplate, printer: el('printerSelect').value, pinnedTemplates: settings.pinnedTemplates || [], hiddenRecentTemplates: settings.hiddenRecentTemplates || [], recentFiles };
+  };
   window.deleteProjectTemplate = async (template) => {
     if (!template?.file) return { ok: false, error: 'Project file is missing.' };
     const result = await window.zebra.deleteTemplate(template.file);
     if (!result?.ok) return result;
+    purgeRecentProjectReference(template.file);
     if (settings.lastTemplate === template.file) {
       settings.lastTemplate = null;
-      await window.zebra.saveSettings({ lastTemplate: null });
     }
     if (settings.pages?.[template.file]) {
       delete settings.pages[template.file];
-      await window.zebra.saveSettings({ pages: settings.pages });
     }
+    await window.zebra.saveSettings({
+      lastTemplate: settings.lastTemplate,
+      pages: settings.pages || {},
+      hiddenRecentTemplates: settings.hiddenRecentTemplates,
+      recentTemplateFiles: settings.recentTemplateFiles,
+    });
     await reloadTemplates();
     return { ok: true };
   };
   window.renameProjectTemplate = async (template, newName) => {
     const result = await window.zebra.renameTemplate(template.file, newName);
     if (!result?.ok) return result;
-    if (current?.file === result.oldFile) current.file = result.file;
+    if (current?.file === result.oldFile) { current.file = result.file; current.name = result.name; }
     if (editing && editing.name === template.name) editing.name = result.name;
     if (rawTemplate && rawTemplate.name === template.name) rawTemplate.name = result.name;
     if (settings.lastTemplate === result.oldFile) settings.lastTemplate = result.file;
@@ -4553,16 +5247,24 @@ async function init() {
     settings.hiddenRecentTemplates = (settings.hiddenRecentTemplates || []).map(file => file === result.oldFile ? result.file : file);
     settings.recentTemplateFiles=(settings.recentTemplateFiles||[]).map(entry=>typeof entry==='string'?(entry===result.oldFile?result.file:entry):entry?.file===result.oldFile?{...entry,file:result.file}:entry);
     await window.zebra.saveSettings({ lastTemplate: settings.lastTemplate, pages: settings.pages || {}, pinnedTemplates: settings.pinnedTemplates, hiddenRecentTemplates: settings.hiddenRecentTemplates, recentTemplateFiles:settings.recentTemplateFiles });
-    await reloadTemplates(); window.refreshProjectHome?.(); return result;
+    await reloadTemplates(); window.refreshProjectHome?.(); syncWindowDocumentTitle(); return result;
   };
   window.duplicateProjectTemplate = async (template, name) => { const result = await window.zebra.duplicateTemplate(template.file, name); if(result?.ok){await reloadTemplates();window.refreshProjectHome?.();} return result; };
   window.revealProjectTemplate = file => window.zebra.revealTemplate(file);
   window.copyProjectPath = file => window.zebra.copyTemplatePath(file);
   window.toggleProjectPin = async file => { const pinned=new Set(settings.pinnedTemplates||[]);if(pinned.has(file))pinned.delete(file);else pinned.add(file);settings.pinnedTemplates=[...pinned];await window.zebra.saveSettings({pinnedTemplates:settings.pinnedTemplates});window.refreshProjectHome?.();return {ok:true}; };
-  window.removeProjectFromRecent = async file => {const hidden=new Set(settings.hiddenRecentTemplates||[]);hidden.add(file);settings.hiddenRecentTemplates=[...hidden];await window.zebra.saveSettings({hiddenRecentTemplates:settings.hiddenRecentTemplates});window.refreshProjectHome?.();return {ok:true};};
+  window.removeProjectFromRecent = async file => {purgeRecentProjectReference(file);await window.zebra.saveSettings({hiddenRecentTemplates:settings.hiddenRecentTemplates,recentTemplateFiles:settings.recentTemplateFiles});window.refreshProjectHome?.();return {ok:true};};
   window.selectProjectTemplate = selectTemplate;
+  if (!openingDocument && !labelDocumentLaunchActive) { window.dismissNewLabelWizard?.(); window.__QLABEL_STARTUP_SETTLED__ = true; window.showProjectHome?.(); }
   window.formatProjectSize = (tpl) => formatSize(tpl.width_mm, tpl.height_mm, measureUnit(), tpl.dpi);
-  window.showProjectHome?.();
+  if (typeof window.showProjectHome === 'function') {
+    const showProjectHomeNative = window.showProjectHome;
+    window.showProjectHome = async (...args) => {
+      const ok = await showProjectHomeNative(...args);
+      if (ok !== false) clearDocumentFileLaunchPresentation();
+      return ok;
+    };
+  }
 
   // Eventi
   el('connType').addEventListener('change', onConnTypeChange);
@@ -4570,6 +5272,7 @@ async function init() {
   el('ipInput').addEventListener('change', () => { window.zebra.saveSettings({ ip: el('ipInput').value.trim() }); updateConnSummary(); });
   el('usbInput').addEventListener('change', () => { window.zebra.saveSettings({ usb: el('usbInput').value.trim() }); updateConnSummary(); });
   void window.zebra.listPrinters().then(printers=>{
+    const sel=el('printerSelect');
     availablePrinters=Array.isArray(printers)?printers:[];
     const selected=window.ProjectPrinterSelection.resolveProjectPrinter(settings,current?.file,availablePrinters);
     const fill=window.WindowsPrinterList?.fillPrinterSelect;
@@ -4629,7 +5332,7 @@ async function init() {
     await window.zebra.resetSettings();
     location.reload();
   });
-  const applyDisplayVersion=v=>{if(!v)return;window.VersionDisplay?.apply(v,window,document);};
+  const applyDisplayVersion=v=>{if(!v)return;window.VersionDisplay?.apply(v,window,document);syncWindowDocumentTitle();};
   window.zebra.appVersion().then(v=>{
     // Show the IPC version immediately; refresh it from package metadata when available.
     applyDisplayVersion(v);
@@ -4679,6 +5382,7 @@ async function init() {
   // Ctrl/Cmd+Z and Ctrl/Cmd+X editing behavior.
   const shortcutKey=event=>{const code=String(event.code||'');return /^Key[A-Z]$/.test(code)?code.slice(3).toLowerCase():String(event.key||'').toLowerCase();};
   const requestNewDocument=()=>{
+    if(window.shouldSuppressNewLabelWizard?.())return;
     const target=document.activeElement;
     if(window.ModalWindowStack?.top?.()||window.ModalWindowStack?.blocksEditorInput({target}))return;
     if(target?.closest?.('.object-source-editor, .ose-source-tree, .ose-modal'))return;
@@ -4755,7 +5459,7 @@ async function init() {
   el('gridStep').addEventListener('change', () => { editorGrid.step = Number(el('gridStep').value)||.5; window.zebra.saveSettings({ gridStep: editorGrid.step }); drawEditorCanvas(); });
 
   // Proprietà editor → anteprima live
-  el('edName').addEventListener('input', () => { if (el('edTitle')) el('edTitle').textContent = t('dyn.editTitle', { n: (el('edName').value || '—') }); });
+  el('edName').addEventListener('input', () => { if (el('edTitle')) el('edTitle').textContent = t('dyn.editTitle', { n: (el('edName').value || '—') }); syncWindowDocumentTitle(); });
   ['edName', 'edDesc', 'edW', 'edH', 'edDpi', 'edTear', 'stockName', 'stockType', 'stockLeft', 'stockRight'].forEach((id) =>
     el(id).addEventListener('input', debounce(() => { readEditorIntoDraft(); touchEditor(); updateEditorPreview(); })));
   ['pageEnabled', 'pageW', 'pageH', 'pageRows', 'pageCols', 'pageTop', 'pageBottom', 'pageLeft', 'pageRight', 'pageGapX', 'pageGapY', 'pageTemplateManual']
@@ -4808,8 +5512,9 @@ async function init() {
       }
       readEditorIntoDraft(); pushSnapshot();
       const width = Math.min(30, editing.width_mm), height = Math.min(editing.height_mm, width * canvas.height / canvas.width);
+      const svgSize=isSvgFile?window.SvgImportSize?.(image.naturalWidth,image.naturalHeight,editing.width_mm,editing.height_mm):null;
       const imageElement = { type: 'image', label: file.name, transparent_background:true,text_background:'none', ...(isSvgFile?{source_format:'svg',svg_data:svgText}:{}), x_mm: 0, y_mm: 0,
-        width_mm: height * canvas.width / canvas.height, height_mm: height,
+        width_mm: svgSize?.width_mm??height * canvas.width / canvas.height, height_mm: svgSize?.height_mm??height,
         bitmap_width: canvas.width, bitmap_height: canvas.height,
         bitmap_hex: Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('').toUpperCase() };
       window.PictureColor?.capture(imageElement,colorCanvas);
@@ -4868,11 +5573,11 @@ async function init() {
     if(source.matches('.tis-symbol-card'))payload={kind:'tis-symbol',value:Number(source.dataset.tisSymbolIndex)};
     else if(source.matches('.shape-preset-choice'))payload={kind:'shape-preset',value:source.dataset.shapePreset};
     else if(source.matches('.source-item'))payload=source.dataset.sourceField?{kind:'field',value:source.dataset.sourceField}:{kind:'object-value',value:source.dataset.sourceText||''};
-    else {payload={kind:'tool',value:source.dataset.insertTool||(source.id==='addImageBtn'?'image':source.dataset.add)};}
+    else {payload=window.ToolPlacement.payload(source);}
     activeInsertPayload=payload;event.dataTransfer.effectAllowed='copy';event.dataTransfer.setData('application/x-bratender-insert',JSON.stringify(payload));
     if(payload.kind==='tool'&&payload.value==='image')event.dataTransfer.setData('text/plain','image');
   });
-  document.addEventListener('dragend',()=>{activeInsertPayload=null;frame.classList.remove('insert-drop-active');});
+  document.addEventListener('dragend',event=>{if(event.target.closest?.('.tool-menu'))window.LineMenus?.close();activeInsertPayload=null;frame.classList.remove('insert-drop-active');});
   frame.addEventListener('dragover',event=>{if(!activeInsertPayload)return;event.preventDefault();event.dataTransfer.dropEffect='copy';frame.classList.add('insert-drop-active');});
   frame.addEventListener('dragleave',event=>{if(!frame.contains(event.relatedTarget))frame.classList.remove('insert-drop-active');});
   frame.addEventListener('drop',event=>{
@@ -4905,40 +5610,62 @@ async function init() {
       insertEditorElement('text',point,sourceText);return;
     }
     if(payload.kind==='object-value'){insertEditorElement('text',point,sourceText);return;}
-    if(payload.kind==='tool'){const item=insertEditorElement(payload.value,point);if(item?.type==='inverse'&&Number.isInteger(objectUnderDrop))alignInverseToTargetBottom(item,objectUnderDrop);}
+    if(payload.kind==='tool'){activeInsertPayload=payload;const item=insertEditorElement(payload.value,point);activeInsertPayload=null;if(item?.type==='text'&&payload.textStyle){Object.assign(item,payload.textStyle);renderEditorElements();drawEditorCanvas();touchEditor();}else if(item?.type==='text'&&payload.textWrapped){item.text_wrap=true;item.text_box_width_mm=Math.max(10,Number(item.text_box_width_mm)||30);renderEditorElements();drawEditorCanvas();touchEditor();}if(item?.type==='inverse'&&Number.isInteger(objectUnderDrop))alignInverseToTargetBottom(item,objectUnderDrop);}
   });
 
-  onConnTypeChange();
+  onConnTypeChange(false);
   updateConnSummary();
+  } finally {
+    releaseWorkspaceBootstrap();
+  }
 }
 
-setPreviewLoading(true);
-function finishStartupPresentation(){
-  appInitializing=false;
-  setPreviewLoading(false);
-  document.getElementById('startupHomeSkeleton')?.remove();
+function dismissStartupPresentation() {
+  if (isOpeningDocumentFromFile() || isLabelDocumentLaunchPresentation()) document.getElementById('startupHomeSkeleton')?.remove();
+  if (appInitializing) appInitializing = false;
+  if (isLabelDocumentLaunchPresentation()) ensureEditorPreviewVisible();
+  else setPreviewLoading(false);
 }
+function finishStartupPresentation(){
+  dismissStartupPresentation();
+}
+if (isOpeningDocumentFromFile()) {
+  document.documentElement.classList.add('qlabel-open-document');
+  el('previewFrame')?.classList.remove('preview-loading');
+  dismissStartupPresentation();
+} else {
+  document.documentElement.classList.add('qlabel-startup-home');
+  el('previewFrame')?.classList.remove('preview-loading');
+  el('previewFrame')?.removeAttribute('aria-busy');
+}
+let applicationInitPromise = null;
 function initializeApplication(){
+  if (applicationInitPromise) return applicationInitPromise;
   const watchdog=setTimeout(()=>{
     if(!appInitializing)return;
     finishStartupPresentation();
+    resolveWorkspaceBootstrap?.();
+    resolveWorkspaceBootstrap = null;
+    window.showProjectHome?.();
     const error=new Error('Startup took too long. The workspace opened in safe mode — reload if anything looks wrong.');
     console.error(error);
     window.StartupErrorUI?.show(error,document);
     window.dispatchEvent(new Event('application-ready'));
-  },22000);
-  init().then(()=>{
+  },8000);
+  applicationInitPromise = init().then(()=>{
     finishStartupPresentation();
+    dismissNewLabelWizard();
     window.dispatchEvent(new Event('application-ready'));
   }).catch(error=>{
     finishStartupPresentation();
     console.error('Application startup failed:',error);
     window.StartupErrorUI?.show(error,document);
   }).finally(()=>clearTimeout(watchdog));
+  return applicationInitPromise;
 }
-// All workspace scripts must finish building and moving controls before init
-// reads them or opens Project Home. IPC responses can arrive before parsing ends.
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initializeApplication,{once:true});else initializeApplication();
+// Init runs from index.html after every workspace script (including new-label-wizard.js).
+window.initializeQlabelApplication = initializeApplication;
+startStartupData();
 
 
 window.confirmAction=({title='Confirm',message='',confirmLabel='OK'}={})=>new Promise(resolve=>{

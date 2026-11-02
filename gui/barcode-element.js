@@ -8,6 +8,7 @@ function isBarcodeElement(element) {
 
 /** Physical bar ink height for catalog (`image` + `barcode_spec`) and linear fallbacks. */
 function catalogBarHeightMm(element, widthMm) {
+  if (element?.barcode_spec?.draft_box === true && Number(element.height_mm) > 0) return Number(element.height_mm);
   const w = Number(widthMm) || Number(element?.width_mm) || 10;
   if (element?.barcode_bars?.bitmap_width && element?.barcode_bars?.bitmap_height) {
     return w * element.barcode_bars.bitmap_height / element.barcode_bars.bitmap_width;

@@ -7,3 +7,12 @@ test('focused controls have no extra outline or shadow and retain selection stat
   for(const control of d.querySelectorAll('input,button,select,textarea')){control.focus();const css=dom.window.getComputedStyle(control);assert.equal(css.outlineStyle,'none',control.outerHTML);assert.equal(css.boxShadow,'none');assert.equal(d.activeElement,control,'keyboard focus remains functional');}
   assert.equal(d.querySelector('[type=radio]').checked,true);assert.equal(d.querySelector('[type=checkbox]').checked,true);dom.window.close();
 });
+test('a selected ribbon tab keeps its underline while it has focus',()=>{
+  const css=fs.readFileSync(path.join(__dirname,'../gui/focus-appearance.css'),'utf8');
+  const dom=new JSDOM('<style>.edbar .ribbon-tab[aria-selected=true]{box-shadow:inset 0 -3px var(--accent)}</style><body><div class="edbar"><button class="ribbon-tab" aria-selected="true">Insert</button></div></body>',{pretendToBeVisual:true});
+  const style=dom.window.document.createElement('style');style.textContent=css;dom.window.document.head.append(style);
+  const tab=dom.window.document.querySelector('.ribbon-tab');tab.focus();
+  const shadow=dom.window.getComputedStyle(tab).boxShadow;
+  assert.notEqual(shadow,'none');assert.match(shadow,/inset/);
+  dom.window.close();
+});

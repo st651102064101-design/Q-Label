@@ -10,6 +10,11 @@
     const value=normalizeDisplayVersion(version);
     return value?`${APP_NAME} (${value})`:APP_NAME;
   }
+  function documentWindowTitle(documentName){
+    const name=String(documentName||'').trim().replace(/\.(json|qlabel)$/i,'');
+    if(!name)return '';
+    return `${name} - ${APP_NAME}`;
+  }
   function apply(version,win=root,doc=win.document){
     const value=normalizeDisplayVersion(version);
     if(!value)return false;
@@ -21,7 +26,7 @@
     doc.title=windowTitle(version);
     return true;
   }
-  const api={apply,normalizeDisplayVersion,windowTitle,APP_NAME};
+  const api={apply,normalizeDisplayVersion,windowTitle,documentWindowTitle,APP_NAME};
   if(typeof module!=='undefined')module.exports=api;
   root.VersionDisplay=api;
 })(typeof window!=='undefined'?window:globalThis);

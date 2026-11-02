@@ -25,13 +25,14 @@ function harness(t, options = {}) {
   assert.ok(path.resolve(root).startsWith(path.resolve(os.tmpdir()) + path.sep));
   const appData = path.join(root, 'app-data');
   const userData = path.join(appData, 'Bratender');
-  const appPaths = new Map([['appData', appData]]);
+  fs.mkdirSync(userData, { recursive: true });
+  const appPaths = new Map([['appData', appData], ['documents', root]]);
   const handlers = new Map();
   const calls = { dialog: [], ipc: [], stages: [], alerts: [], status: [], normalSave: 0 };
   const rendererEvents=new EventEmitter();
   const filePath = path.join(root, options.filename || 'My Copy.json');
   const electron = {
-    app: { setName() {}, setPath: (name,value)=>appPaths.set(name,value), commandLine: { appendSwitch() {} }, getPath: name => appPaths.get(name), whenReady: () => ({ then() {} }), on() {} },
+    app: { setName() {}, setPath: (name,value)=>appPaths.set(name,value), commandLine: { appendSwitch() {} }, getPath: name => appPaths.get(name), requestSingleInstanceLock: () => true, whenReady: () => ({ then() {} }), on() {} },
     ipcMain: { handle: (channel, fn) => handlers.set(channel, fn), on() {} },
     dialog: { showSaveDialog: async args => {
       calls.dialog.push(plain(args));
@@ -49,12 +50,12 @@ function harness(t, options = {}) {
   } });
   const mainContext = vm.createContext({
     require: name => name === 'electron' ? electron : name === 'fs' ? fileSystem : productionRequire(name),
-    __dirname: guiDir, console, process, Buffer, setTimeout, clearTimeout, URL,
+    __dirname: guiDir, console, process, performance, Buffer, setTimeout, clearTimeout, URL,
   });
   // Register the production IPC handlers without starting windows or printers.
   vm.runInContext(read('main.js'), mainContext, { filename: 'gui/main.js' });
   vm.runInContext('ensureUserDirs()', mainContext);
-  const userTemplates = path.join(userData, 'templates');
+  const userTemplates = root;
   const originalPath = path.join(userTemplates, 'Original.json');
   const originalBytes = JSON.stringify(fixture(), null, 2);
   fs.writeFileSync(originalPath, originalBytes, 'utf8');
@@ -64,6 +65,7 @@ function harness(t, options = {}) {
   const w = dom.window;
   w.structuredClone = structuredClone;
   w.editing = options.noEditor ? null : fixture();
+  w.current = { file: 'Original.json', editable: true };
   w.alert = message => calls.alerts.push(String(message));
   vm.runInNewContext(read('preload.js'), { require: name => {
     assert.equal(name, 'electron');
@@ -136,7 +138,7 @@ function harness(t, options = {}) {
 function installRealEditorFunctions(w, calls, renderer) {
   w.el = id => w.document.getElementById(id);
   w.settings = { unit: 'mm' }; w.editorSel = null; w.readingForSave = true;
-  w.measureUnit = () => 'mm'; w.unitToMm = value => Number(value);
+  w.measureUnit = () => 'mm'; w.unitToMm = w.mmToUnit = value => Number(value);
   w.getConnection = () => ({ type: 'ip' });
   w.PrintGeometry = productionRequire('./print-geometry');
   w.EditHistory = productionRequire('./edit-history');
@@ -150,14 +152,17 @@ function installRealEditorFunctions(w, calls, renderer) {
   const readStart = renderer.indexOf('function readEditorIntoDraft()');
   w.eval(renderer.slice(readStart, renderer.indexOf('let readingForSave', readStart)));
   const reloadStart = renderer.indexOf('async function reloadTemplates(');
-  w.eval(renderer.slice(reloadStart, renderer.indexOf('async function init()', reloadStart)));
-  const selectStart = renderer.indexOf('async function selectTemplate(');
-  w.eval(renderer.slice(selectStart, renderer.indexOf('function setPreviewLoading(', selectStart)));
+  w.eval(renderer.slice(reloadStart, renderer.indexOf('function prepareDocumentFileLaunchPresentation(', reloadStart)));
+  const identityStart = renderer.indexOf('function recentProjectKey(');
+  w.eval(renderer.slice(identityStart, renderer.indexOf('function purgeRecentProjectReference(', identityStart)));
+  const selectStart = renderer.indexOf('function reopenSameProjectIfActive(');
+  w.eval(renderer.slice(selectStart, renderer.indexOf('function ensureEditorPreviewVisible(', selectStart)));
   w.eval('var editRevisions=[],undoStack=[],redoStack=[],editHistoryFile=null,MAX_EDIT_REVISIONS=5;function updateUndoButtons(){};window.recordEditRevision=()=>{}');
   const restoreStart = renderer.indexOf('function restoreEditHistory(');
   w.eval(renderer.slice(restoreStart, renderer.indexOf('function persistEditHistory(', restoreStart)));
   w.current = null; w.templates = []; w.defaultCopies = 1;
-  w.setPreviewLoading = w.seedTemplateValues = w.renderTemplateList = w.applyPrintPage = () => {};
+  w.setPreviewLoading = w.seedTemplateValues = w.renderTemplateList = w.applyPrintPage = w.dismissStartupPresentation = w.finishLabelDocumentLaunch = w.ensureEditorPreviewVisible = () => {};
+  w.isOpeningDocumentFromFile = () => false;
   w.openEditor = raw => { w.editing = structuredClone(raw); };
   w.el('editorView').style.display = '';
   for (const [id, value] of Object.entries({ edDesc: ' latest description ', edDpi: 300, edW: 75, edH: 53, edTear: 12, stockName: 'Test stock', stockType: 'black-mark', stockLeft: 2, stockRight: 3, backgroundOpacity: 75, pageW: 75, pageH: 53, pageRows: 2, pageCols: 3, pageTop: 1, pageBottom: 1, pageLeft: 1, pageRight: 1, pageGapX: 0, pageGapY: 0 })) w.el(id).value = String(value);
@@ -208,7 +213,7 @@ test('actual renderer readEditorIntoDraft, reloadTemplates and selectTemplate sa
   const h = harness(t, { realEditorFunctions: true });
   const { error } = await h.press(); assert.equal(error, undefined);
   assert.deepEqual(h.calls.alerts, []);
-  assert.deepEqual(h.calls.ipc, ['save-file', 'save-template', 'list-templates', 'load-template-raw', 'save-settings', 'load-edit-history']);
+  assert.deepEqual(h.calls.ipc, ['save-file', 'list-templates', 'load-template-raw', 'save-settings', 'load-edit-history']);
   const saved = h.readJson(path.join(h.userTemplates, h.w.selectedFile));
   assert.equal(saved.description, 'latest description'); assert.equal(saved.dpi, 300);
   assert.equal(saved.width_mm, 75); assert.equal(saved.height_mm, 53);
@@ -220,8 +225,8 @@ test('actual renderer readEditorIntoDraft, reloadTemplates and selectTemplate sa
   assert.deepEqual(saved.field_meta.product.options, ['สินค้า ก', 'สินค้า ข']);
   assert.equal(saved.field_meta.product.label, 'ชื่อสินค้า');
   assert.deepEqual(plain(h.w.editing), saved);
-  assert.equal(h.w.current.file, 'My_Copy.json');
-  assert.equal(h.w.templates.some(template => template.file === 'My_Copy.json'), true);
+  assert.equal(h.w.current.file, 'My Copy.json');
+  assert.equal(h.w.templates.some(template => template.file === 'My Copy.json'), true);
   h.assertOriginal();
 });
 
@@ -231,14 +236,14 @@ test('start to end: shortcut → ribbon → preload → dialog IPC → UTF-8 fil
   assert.equal(error, undefined);
   assert.equal(event.defaultPrevented, true);
   assert.equal(h.calls.dialog.length, 1);
-  assert.equal(h.calls.dialog[0].defaultPath, 'Original-copy.qlabel');
+  assert.equal(h.calls.dialog[0].defaultPath, path.join(h.root,'Original-copy.qlabel'));
   assert.equal(h.calls.dialog[0].filters?.[0]?.extensions?.[0], 'qlabel');
-  assert.deepEqual(h.calls.ipc, ['save-file', 'save-template', 'list-templates', 'load-template-raw']);
+  assert.deepEqual(h.calls.ipc, ['save-file', 'list-templates', 'load-template-raw']);
   assert.deepEqual(h.calls.stages, ['read', 'reload', 'select', 'status']);
   assert.equal(result.path, h.filePath);
-  assert.equal(h.w.selectedFile, 'My_Copy.json');
+  assert.equal(h.w.selectedFile, 'My Copy.json');
   const exported = h.readJson(h.filePath);
-  const library = h.readJson(path.join(h.userTemplates, 'My_Copy.json'));
+  const library = h.readJson(path.join(h.userTemplates, 'My Copy.json'));
   assert.equal(library.name, 'My Copy');
   assert.equal(library.elements[0].text, h.w.document.getElementById('name').value);
   for (const key of ['elements', 'page', 'background', 'field_meta', 'width_mm', 'height_mm', 'dpi']) assert.deepEqual(exported[key], library[key]);
@@ -254,7 +259,7 @@ for (const target of ['input', 'textarea', 'select', '[contenteditable]', 'butto
     element.addEventListener('keydown', event => event.stopPropagation());
     await h.press({ target: element });
     assert.equal(h.calls.dialog.length, 1);
-    assert.equal(h.calls.ipc.filter(channel => channel === 'save-template').length, 1);
+    assert.equal(h.calls.ipc.filter(channel => channel === 'save-file').length, 1);
     assert.equal(h.w.editing.name, 'My Copy');
   });
 }
@@ -263,7 +268,7 @@ for (const [label, keys] of [
   ['Thai keyboard uses physical KeyS', { key: 'ฆ' }], ['missing code uses key fallback', { key: 'S', code: '' }],
 ]) test(`${label} opens Save As`, async t => {
   const h = harness(t); await h.press(keys);
-  assert.equal(h.calls.dialog.length, 1); assert.equal(h.w.selectedFile, 'My_Copy.json');
+  assert.equal(h.calls.dialog.length, 1); assert.equal(h.w.selectedFile, 'My Copy.json');
 });
 for (const [label, keys] of [
   ['Ctrl+S uses normal Save', { shiftKey: false }], ['Shift+S without Ctrl/Cmd', { ctrlKey: false }],
@@ -305,14 +310,14 @@ for (const filename of ['Thai ฉลาก.json', 'Copy.JSON', 'copy.with.dots.j
   assert.equal(h.readJson(h.filePath).elements[0].text, h.w.editing.elements[0].text);
 });
 test('unnamed document proposes label-copy.qlabel', async t => {
-  const h = harness(t); h.w.editing.name = ''; await h.press(); assert.equal(h.calls.dialog[0].defaultPath, 'label-copy.qlabel');
+  const h = harness(t); h.w.editing.name = ''; await h.press(); assert.equal(h.calls.dialog[0].defaultPath, path.join(h.root,'label-copy.qlabel'));
 });
 test('awaits chooser and saves an immutable snapshot of nested editor data', async t => {
   let resolveDialog; const waiting = new Promise(resolve => { resolveDialog = resolve; });
   const h = harness(t, { dialog: () => waiting }); h.dispatch();
   assert.deepEqual(h.calls.ipc, ['save-file']); assert.deepEqual(h.calls.stages, ['read']);
   assert.equal(fs.existsSync(h.filePath), false);
-  const snapshot = plain(h.w.editing);
+  const snapshot = plain(h.w.editing);snapshot.name='My Copy';
   h.w.editing.elements[0].text = 'changed while chooser is open'; h.w.editing.field_meta.product.options.push('another option');
   resolveDialog({ canceled: false, filePath: h.filePath });
   const { error } = await h.complete(); assert.equal(error, undefined);
@@ -324,9 +329,9 @@ for (const [stage, options, expected, ipc, stages] of [
   ['read editor', { readError: 'Cannot read editor' }, 'Cannot read editor', [], ['read']],
   ['dialog', { dialogError: 'Dialog unavailable' }, 'Dialog unavailable', ['save-file'], ['read']],
   ['export write', { writeError: file => path.basename(file) === 'My Copy.json' }, 'EACCES: write denied', ['save-file'], ['read']],
-  ['library write', { writeError: file => path.basename(file) === 'My_Copy.json' }, 'EACCES: write denied', ['save-file', 'save-template'], ['read']],
-  ['reload', { reloadError: 'Cannot reload library' }, 'Cannot reload library', ['save-file', 'save-template'], ['read', 'reload']],
-  ['select', { selectError: 'Cannot load copy' }, 'Cannot load copy', ['save-file', 'save-template', 'list-templates'], ['read', 'reload', 'select']],
+  ['document write', { writeError: file => path.basename(file) === 'My Copy.json' }, 'EACCES: write denied', ['save-file'], ['read']],
+  ['reload', { reloadError: 'Cannot reload library' }, 'Cannot reload library', ['save-file'], ['read', 'reload']],
+  ['select', { selectError: 'Cannot load copy' }, 'Cannot load copy', ['save-file', 'list-templates'], ['read', 'reload', 'select']],
 ]) test(`${stage} failure: shows error, stops following stages, preserves original, never reports success`, async t => {
   const h = harness(t, options); const original = h.w.editing; await h.press();
   assert.deepEqual(h.calls.alerts, [expected]); assert.deepEqual(h.calls.status, []);
@@ -338,16 +343,16 @@ test('invalid save response without path stops before library creation', async t
   assert.deepEqual(h.calls.alerts, ['The save dialog did not return a file path']);
   assert.deepEqual(h.calls.ipc, []); assert.deepEqual(h.calls.status, []); h.assertOriginal();
 });
-test('library failure without message uses readable fallback', async t => {
-  const h = harness(t); h.w.zebra.saveTemplate = async () => ({ ok: false }); await h.press();
-  assert.deepEqual(h.calls.alerts, ['Could not save label']); assert.deepEqual(h.calls.status, []); h.assertOriginal();
+test('missing saved project identity reports an error and preserves the original', async t => {
+  const h = harness(t); h.w.zebra.saveFile = async () => ({ canceled: false, path: h.filePath }); await h.press();
+  assert.deepEqual(h.calls.alerts, ['The saved document is outside the project folder.']); assert.deepEqual(h.calls.status, []); h.assertOriginal();
 });
 test('a failed dialog can be retried successfully', async t => {
   let attempt = 0; const h = harness(t, { dialog: async () => {
     if (++attempt === 1) throw new Error('Temporary dialog failure'); return { canceled: false, filePath: h.filePath };
   } });
   await h.press(); assert.deepEqual(h.calls.alerts, ['Temporary dialog failure']); await h.press();
-  assert.equal(h.w.selectedFile, 'My_Copy.json'); assert.equal(h.calls.dialog.length, 2);
+  assert.equal(h.w.selectedFile, 'My Copy.json'); assert.equal(h.calls.dialog.length, 2);
   assert.equal(h.calls.status.length, 1); h.assertOriginal();
 });
 
@@ -360,7 +365,7 @@ test('pressing Save As again while the chooser is open shares one save operation
   resolveDialog({ canceled: false, filePath: h.filePath });
   await h.complete();
   assert.equal(dialogCount, 1);
-  assert.equal(h.calls.ipc.filter(channel => channel === 'save-template').length, 1);
+  assert.equal(h.calls.ipc.filter(channel => channel === 'save-file').length, 1);
   assert.equal(h.calls.status.length, 1);
 });
 
@@ -382,5 +387,5 @@ test('canceling releases the save operation so the next attempt succeeds', async
   await h.press();
   assert.equal(h.calls.dialog.length, 2);
   assert.equal(h.calls.status.length, 1);
-  assert.equal(h.w.selectedFile, 'My_Copy.json');
+  assert.equal(h.w.selectedFile, 'My Copy.json');
 });

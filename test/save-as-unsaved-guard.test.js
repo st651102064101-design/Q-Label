@@ -9,7 +9,7 @@ test('Save As clears unsaved state before selecting the saved copy', async () =>
   await flow.saveAs({
     getEditing: () => draft,
     readEditorIntoDraft: () => stages.push('read'),
-    saveFile: async () => ({ canceled: false, path: 'C:\\\\out\\\\My Copy.qlabel' }),
+    saveFile: async () => ({ canceled: false, path: 'C:\\\\out\\\\My Copy.qlabel', file: 'My Copy.qlabel' }),
     saveTemplate: async () => ({ ok: true, file: 'My_Copy.json' }),
     reloadTemplates: async () => stages.push('reload'),
     clearUnsavedBeforeSelect: () => stages.push('clear-unsaved'),
@@ -18,5 +18,5 @@ test('Save As clears unsaved state before selecting the saved copy', async () =>
     setEditorStatus: () => {},
     alert: () => {},
   });
-  assert.deepEqual(stages, ['read', 'reload', 'clear-unsaved', 'select:My_Copy.json', 'finalize:My_Copy.json']);
+  assert.deepEqual(stages, ['read', 'reload', 'clear-unsaved', 'select:My Copy.qlabel', 'finalize:My Copy.qlabel']);
 });

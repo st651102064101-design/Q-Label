@@ -12,13 +12,13 @@
     return pendingSave;
   }
 
-  async function runSaveAs({ getEditing, readEditorIntoDraft, saveFile, saveTemplate, reloadTemplates, selectTemplate, setEditorStatus, alert, clearUnsavedBeforeSelect, finalizeSavedCopy }) {
+  async function runSaveAs({ getEditing, isFirstSave, readEditorIntoDraft, saveFile, saveTemplate, reloadTemplates, selectTemplate, setEditorStatus, alert, clearUnsavedBeforeSelect, finalizeSavedCopy }) {
     if (!getEditing()) return;
     readEditorIntoDraft();
     const draft = structuredClone(getEditing());
     const result = await saveFile({
       documentKind: 'label',
-      defaultName: (draft.name || 'label') + '-copy.qlabel',
+      defaultName: (draft.name || 'label') + (isFirstSave?.() ? '' : '-copy') + '.qlabel',
       content: JSON.stringify(draft, null, 2),
     });
     if (result.canceled) {
@@ -29,8 +29,8 @@
     if (!filePath) throw new Error('The save dialog did not return a file path');
     const name = filePath.split(/[\\/]/).pop().replace(/\.(json|qlabel)$/i, '');
     draft.name = name;
-    const saved = await saveTemplate(name, draft);
-    if (!saved?.ok) throw new Error(saved?.error || 'Could not save label');
+    if (!result.file) throw new Error('The saved document is outside the project folder.');
+    const saved = {ok:true,file:result.file,name};
     await reloadTemplates();
     if (clearUnsavedBeforeSelect) clearUnsavedBeforeSelect();
     await selectTemplate(saved.file);

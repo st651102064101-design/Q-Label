@@ -12,11 +12,12 @@ test('manual Save/Discard/Cancel decisions gate document navigation instead of a
   for(const [choice,allowed]of [['save',true],['discard',true],['cancel',false]]){const h=harness({choice});assert.equal(await h.window.prepareEditorNavigation(),allowed);assert.equal(h.asks,1);assert.equal(h.persists,0);assert.equal(h.writes,0);}
 });
 test('a dirty minimized window is revealed before the close prompt; clean close stays hidden',()=>{
-  const line=source.split('\n').find(line=>line.includes('onWindowCloseRequested?.('));
+  const start=source.indexOf('if(window.zebra.supportsWindowClosePrompt)window.zebra.onWindowCloseRequested?.(');
+  const closeHandler=source.slice(start,source.indexOf("\nwindow.addEventListener('beforeunload'",start));
   for(const dirty of [true,false]){
     const calls=[];let callback;
-    const context={window:{zebra:{supportsWindowClosePrompt:true,onWindowCloseRequested:fn=>{callback=fn;},revealWindowForClosePrompt:()=>calls.push('reveal')},ModalWindowStack:{closeTop:()=>false}},hasUnsavedEditorChanges:()=>dirty,showUnsavedClosePrompt:()=>calls.push('prompt'),approveAppWindowClose:()=>calls.push('close'),allowWindowClose:false};
-    vm.runInNewContext(line,context);callback();
+    const context={window:{zebra:{supportsWindowClosePrompt:true,onWindowCloseRequested:fn=>{callback=fn;},revealWindowForClosePrompt:()=>calls.push('reveal')},ModalWindowStack:{closeTop:()=>false}},appInitializing:false,labelDocumentOpenBusy:false,labelDocumentLaunchActive:false,hasUnsavedEditorChanges:()=>dirty,showUnsavedClosePrompt:()=>calls.push('prompt'),approveAppWindowClose:()=>calls.push('close'),allowWindowClose:false};
+    vm.runInNewContext(closeHandler,context);callback();
     assert.deepEqual(calls,dirty?['reveal','prompt']:['close']);
   }
 });
@@ -44,14 +45,13 @@ test('discarding an unsaved draft clears its identity and returns Home without c
   let home=0;const h=harness({current:{file:null},rawTemplate:null});h.window.showProjectHome=()=>home++;
   h.window.discardChangesBeforeClose();assert.equal(h.editing,null);assert.equal(h.current,null);assert.equal(h.editorSelection.size,0);assert.equal(h.editHistoryFile,null);assert.equal(home,1);assert.equal(h.writes,0);
 });
-test('hot reload postpones manual edits and first-save drafts; it never silently saves clean documents',()=>{
-  for(const overrides of [{},{editorDirty:false},{current:{file:null},autoSaveEnabled:true}]){const h=harness(overrides);assert.equal(h.window.prepareHotReload(),!h.editorDirty);assert.equal(h.writes,0);}
-  const h=harness({autoSaveEnabled:true});assert.equal(h.window.prepareHotReload(),true);assert.equal(h.writes,1);
+test('hot reload proceeds immediately without silently saving dirty edits or drafts',()=>{
+  for(const overrides of [{},{editorDirty:false},{current:{file:null},autoSaveEnabled:true},{autoSaveEnabled:true}]){const h=harness(overrides);assert.equal(h.window.prepareHotReload(),true);assert.equal(h.writes,0);}
 });
 
 function nativeHydrationHarness(){
   const h=harness(),pending=[];
-  Object.assign(h,{migrateDatabaseFieldAliases:()=>false,seedTemplateValues(){},el:()=>({value:'',textContent:''}),t:()=>'',refreshEditorUI(){h.renders++;},updateUndoButtons(){},setMode(){},drawEditorCanvas(){},touchEditor(){h.touches++;h.editorDirty=true;},encodeLibraryDecomposedBarcodes:()=>new Promise(resolve=>pending.push(resolve)),renders:0,touches:0});
+  Object.assign(h,{dismissNewLabelWizard(){},syncWindowDocumentTitle(){},ensureEditorPreviewVisible(){},syncEditorSavedBaselineFromUi(){},migrateDatabaseFieldAliases:()=>false,seedTemplateValues(){},el:()=>({value:'',textContent:''}),t:()=>'',refreshEditorUI(){h.renders++;},updateUndoButtons(){},setMode(){},drawEditorCanvas(){},touchEditor(){h.touches++;h.editorDirty=true;},encodeLibraryDecomposedBarcodes:()=>new Promise(resolve=>pending.push(resolve)),renders:0,touches:0});
   vm.runInContext(source.slice(source.indexOf('function openEditor('),source.indexOf('// --- Undo / Redo')),h);
   return{h,pending,native:{name:'native',elements:[],bartender_library_template:{objects_decomposed:true}}};
 }

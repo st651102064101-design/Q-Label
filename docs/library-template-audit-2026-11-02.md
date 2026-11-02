@@ -1,0 +1,523 @@
+# Library template object audit — 2026-11-02
+
+Checked all 477 `.btw` files in the measured library. A file passes when every object named in its `objects.xml` is present in the draft. This is not a pixel comparison with BarTender and not a verified native package. REA MCP was not connected.
+
+Cloud Template Manager shows 480 cards across 10 pages. These 477 files are the local measured set, listed A–Z in pages of 50. That order is not the cloud page order.
+
+- Pass: 477
+- Still missing at least one exported object: 0
+
+Every exported name is now kept. Objects the converter still cannot draw natively are placeholders: a colored box for a shape, grid, table, or picture without an asset; text for rich text, RFID, and magnetic stripe; Code 128 for an unsupported barcode. The orange Flammable background is still not in objects.xml.
+
+Zweckform L4732 QR Code now keeps the QR code. Flammable Sign 8 x 4 Version 1 now fills the FLAMMABLE bar with #9b2423. The orange label background is not in objects.xml, so the paper stays white.
+
+## Page 1 (1–50)
+
+- ผ่าน — A4A Label
+- ผ่าน — Accessory Box
+- ผ่าน — AIAG B-10 Supplier Master
+- ผ่าน — AIAG Shipping Label
+- ผ่าน — AIAG_B-3
+- ผ่าน — AIAG_B-5
+- ผ่าน — AIAG-B10 Customer Master
+- ผ่าน — AIAG-B10 Customer Mixed
+- ผ่าน — AIAG-B10 Supplier Master
+- ผ่าน — AIAG-B10 Supplier Mixed
+- ผ่าน — AIAG-B15 SCACTIL 5
+- ผ่าน — AIAG-B15 SCACTIL 7
+- ผ่าน — AIAG-B3
+- ผ่าน — AIAG-B5
+- ผ่าน — Allergens_example
+- ผ่าน — Allergens_example2
+- ผ่าน — Amazon Barcode Packing Slip Data Matrix
+- ผ่าน — Amazon Barcode Packing Slip PDF417
+- ผ่าน — Amazon Barcode Packing Slip QR Code
+- ผ่าน — Amazon Carton Label
+- ผ่าน — Amazon Pallet Label
+- ผ่าน — Arrezio Template
+- ผ่าน — ASN_Shipping_Label
+- ผ่าน — Asset Label 1.5  x .75 Code 128
+- ผ่าน — Asset Label 1.5 x .5 Code 128
+- ผ่าน — Asset Label 1.5 x .5 Code 39
+- ผ่าน — Asset Label 1.5 x .5 QR Code
+- ผ่าน — Asset Label 1.5 x .75 Code 39 QR Code
+- ผ่าน — Asset Label 1.5 x .75 Code 39
+- ผ่าน — Asset Label 2 x 1  QR Code
+- ผ่าน — Asset Label 2 x 1 Code 128
+- ผ่าน — Asset Label 2 x 1 Code 39 QR Code
+- ผ่าน — Asset Label 2 x 4 QR Code
+- ผ่าน — Asset Label Avery L4737 QR Code
+- ผ่าน — Asset Label Avery L7159 QR Code
+- ผ่าน — Asset Label Zweckform 3475 Code 128
+- ผ่าน — Asset Label Zweckform 3475 QR Code
+- ผ่าน — Asset Label Zweckform 3666
+- ผ่าน — Asset Label Zweckform 6121 QR Code
+- ผ่าน — Asset Label Zweckform 6121
+- ผ่าน — Asset Label Zweckform 6170
+- ผ่าน — Asset Label Zweckform J4720 Code 39
+- ผ่าน — Asset Label Zweckform J4720 QR Code
+- ผ่าน — Asset Label Zweckform L4732 Code 128
+- ผ่าน — Asset Label Zweckform L4732 Code 39
+- ผ่าน — Asset Label Zweckform L4732 QR Code
+- ผ่าน — Australia country of origin food label_Allergen_Nutrition
+- ผ่าน — Australia’s country of origin food label
+- ผ่าน — Auto Parts Label 3 x 2
+- ผ่าน — Bag Label
+
+## Page 2 (51–100)
+
+- ผ่าน — BarTender Track & Trace Sample Label
+- ผ่าน — Battery Crate Label
+- ผ่าน — Bay Identification
+- ผ่าน — BBQ Grill Box
+- ผ่าน — BIN Stock - 1 x 3
+- ผ่าน — Biohazard 6 x 4 - Version 1
+- ผ่าน — Biohazard 6 x 4 - Version 2
+- ผ่าน — Blank Product Slip
+- ผ่าน — BMW
+- ผ่าน — Book Spine Label
+- ผ่าน — Book_Library_membership card
+- ผ่าน — Bosch Neutral 17 x 17
+- ผ่าน — Bosch Neutral 70 x 17
+- ผ่าน — Bottom Header
+- ผ่าน — Box Label
+- ผ่าน — Box Stack Label 2.5 X 4
+- ผ่าน — Branded Food Label with Date
+- ผ่าน — Branded Food Label
+- ผ่าน — Building Products 1x2
+- ผ่าน — Building Products 2x2
+- ผ่าน — Building Products 3x3
+- ผ่าน — Building Products 4x8
+- ผ่าน — Business VCard
+- ผ่าน — Business_Card
+- ผ่าน — Canada
+- ผ่าน — Cannabis 4x6 Generic 1
+- ผ่าน — Cannabis 4x6 Generic 2
+- ผ่าน — Cannabis 6x5 Generic 1
+- ผ่าน — Cannabis 6x5 Generic 2
+- ผ่าน — Cannabis Track and Trace
+- ผ่าน — Cannabis_1x5
+- ผ่าน — Canning Jar Label
+- ผ่าน — Carton Label DT
+- ผ่าน — Carton Label Inside a Master Carton - GTIN
+- ผ่าน — Carton Label Inside a Master Carton - SSCC
+- ผ่าน — Carton_Label
+- ผ่าน — CartonSinglePart
+- ผ่าน — Case Label
+- ผ่าน — Caution Sign 4 x 2  - Version 1
+- ผ่าน — Caution Sign 4 x 2 - Version 2
+- ผ่าน — Caution Sign 6 x 4 - Version 1
+- ผ่าน — Caution Sign 6 x 4 - Version 2
+- ผ่าน — Caution Sign 8 x 4 - Version 1
+- ผ่าน — Caution Sign 8 x 4 - Version 2
+- ผ่าน — CEA Label Code-128
+- ผ่าน — CEA Label
+- ผ่าน — Colour Food Label Landscape
+- ผ่าน — Colour Food Label Portrait with Address
+- ผ่าน — Condition Check
+- ผ่าน — Consumer Meat Packing
+
+## Page 3 (101–150)
+
+- ผ่าน — Country of Origin PEAL Nutrition Label
+- ผ่าน — Danger Flammable Sign 6 x 4 - Version 1
+- ผ่าน — Danger Flammable Sign 6 x 4 - Version 2
+- ผ่าน — Data Matrix Rack Label
+- ผ่าน — Databar
+- ผ่าน — DC Shipper
+- ผ่าน — Default Label
+- ผ่าน — Destination Tag
+- ผ่าน — Dishwasher
+- ผ่าน — Domestic Pallet Label
+- ผ่าน — Drums Notice 6 x 4 - Version 1
+- ผ่าน — Drums Notice 6 x 4 - Version 2
+- ผ่าน — DT Branded Label
+- ผ่าน — Dual_Column
+- ผ่าน — Dual-Barcode Kit Label
+- ผ่าน — Ear Protection Required Sign 6 x 4 - Version 1
+- ผ่าน — Ear Protection Required Sign 6 x 4 - Version 2
+- ผ่าน — Edible Track and Trace
+- ผ่าน — Electric_Condenser_Dryer
+- ผ่าน — Electric_Vented_Dryer
+- ผ่าน — Electrical Safety Check
+- ผ่าน — EU FIC Allergen Sample
+- ผ่าน — Evidence Label
+- ผ่าน — EYE WASH 6 x 4 - Version 1
+- ผ่าน — EYE WASH 6 x 4 - Version 2
+- ผ่าน — Fabric Distribution Label
+- ผ่าน — Fabric Label Mexico
+- ผ่าน — FBO-001RV01
+- ผ่าน — Fire Extinguisher Sign - Alternate 6 x 4 - Version 1
+- ผ่าน — Fire Extinguisher Sign - Alternate 6 x 4 - Version 2
+- ผ่าน — Fire Extinguisher Sign - Alternate 8 x 4 - Version 1
+- ผ่าน — Fire Extinguisher Sign - Alternate 8 x 4 - Version 2
+- ผ่าน — Fire Extinguisher Sign 6 x 4 - Version 1
+- ผ่าน — Fire Extinguisher Sign 6 x 4 - Version 2
+- ผ่าน — Fire Extinguisher Sign 8 x 4 - Version 1
+- ผ่าน — Fire Extinguisher Sign 8 x 4 - Version 2
+- ผ่าน — First Aid 4 x 4 - Version 1
+- ผ่าน — First Aid 4 x 4 - Version 2
+- ผ่าน — First Aid 6 x 4 - Version 1
+- ผ่าน — First Aid 6 x 4 - Version 2
+- ผ่าน — Flammable 4 x 6 - Version 1
+- ผ่าน — Flammable 4 x 6 - Version 2
+- ผ่าน — Flammable Sign 4 x 2 - Version 1
+- ผ่าน — Flammable Sign 4 x 2 - Version 2
+- ผ่าน — Flammable Sign 8 x 4 - Version 1
+- ผ่าน — Flammable Sign 8 x 4 - Version 2
+- ผ่าน — food label_Allergen_Nutrition
+- ผ่าน — Food Nutrition Label 2.5 X 3.5
+- ผ่าน — Food Price Card
+- ผ่าน — Food Product Label
+
+## Page 4 (151–200)
+
+- ผ่าน — Food_Products_Labels
+- ผ่าน — Ford GTL Master
+- ผ่าน — Ford GTL Mixed Master
+- ผ่าน — Ford GTL Mixed
+- ผ่าน — Ford_LoadList
+- ผ่าน — Form1348
+- ผ่าน — Form1387
+- ผ่าน — Fridge_10_Classes
+- ผ่าน — Fridge_7_Classes
+- ผ่าน — Full Page Retail Promo
+- ผ่าน — Full Web Roll Label 4 X 0.5
+- ผ่าน — Gas_Dryer
+- ผ่าน — General Case Marking
+- ผ่าน — Generic_Cargo
+- ผ่าน — GF 4 x 12 Reserve Picks
+- ผ่าน — GHS_500_Liters_or_More
+- ผ่าน — GHS_Less_Than_500_Liters
+- ผ่าน — GHS_Universal
+- ผ่าน — GLN
+- ผ่าน — Glove Tag
+- ผ่าน — Gloves Required Sign 6 x 4 - Version 1
+- ผ่าน — Gloves Required Sign 6 x 4 - Version 2
+- ผ่าน — GM_1724A
+- ผ่าน — GM_1724B
+- ผ่าน — GM_1724C
+- ผ่าน — GM1724-A KLT
+- ผ่าน — Goods Delivery Group
+- ผ่าน — Goods Delivery Ticket
+- ผ่าน — GS1 Logistics Label
+- ผ่าน — GSRN
+- ผ่าน — GTL_A5
+- ผ่าน — Hard Hat Required Sign 6 x 4 - Version 1
+- ผ่าน — Hard Hat Required Sign 6 x 4 - Version 2
+- ผ่าน — Hazardous Sample Label
+- ผ่าน — Hazardous Waste Sign 6 x 4 - Version 1
+- ผ่าน — Hazardous Waste Sign 6 x 4 - Version 2
+- ผ่าน — HEB Food and Beverage Direct Import Case Label
+- ผ่าน — HEB Meat Case Label
+- ผ่าน — HEB Medical Device Case Label
+- ผ่าน — HEB Pharmacy Case Label
+- ผ่าน — HEB Produce Case Label
+- ผ่าน — HEB Seafood Case Label
+- ผ่าน — HEB Standard Pallet Label
+- ผ่าน — HIBCC -Primary_and_secondary_data
+- ผ่าน — High Density
+- ผ่าน — High Pressure Pipeline Sign 6 x 4 - Version 1
+- ผ่าน — High Pressure Pipeline Sign 6 x 4 - Version 2
+- ผ่าน — Hold_For_Pickup
+- ผ่าน — Horizontal Strip
+- ผ่าน — Hot Surface Sign 6 x 4 - Version 1
+
+## Page 5 (201–250)
+
+- ผ่าน — Hot Surface Sign 6 x 4 - Version 2
+- ผ่าน — I-Trace_GIAI
+- ผ่าน — ID_Badge_QRCode
+- ผ่าน — ID_Badge_RFID
+- ผ่าน — ID_Badge
+- ผ่าน — IMA Template
+- ผ่าน — Incoming Goods
+- ผ่าน — Incoming RM
+- ผ่าน — Individual Carton Label
+- ผ่าน — Inside Label
+- ผ่าน — Intelligent_Mail_Package_Barcode
+- ผ่าน — Inventory Identification Label
+- ผ่าน — Inventory Location Label
+- ผ่าน — Inventory Stock
+- ผ่าน — InventoryLabel
+- ผ่าน — Item Identifier
+- ผ่าน — Item Label 2x3
+- ผ่าน — Item Label 3x4
+- ผ่าน — Item Label 4x6
+- ผ่าน — Item Location
+- ผ่าน — Jewelry Barbell Tag
+- ผ่าน — Jewelry Rat Tail Tag
+- ผ่าน — Jewelry Tag
+- ผ่าน — JobLabel
+- ผ่าน — Keep Hands Clear Sign 6 x 4 - Version 1
+- ผ่าน — Keep Hands Clear Sign 6 x 4 - Version 2
+- ผ่าน — Kroger ASN Label Standard
+- ผ่าน — Large Item Tag
+- ผ่าน — Large Jewelry Tag
+- ผ่าน — Large Retail Price Tag
+- ผ่าน — Large Sale Placard
+- ผ่าน — Levata_GoodsDeliveryGroup
+- ผ่าน — Levata_GoodsDeliveryTicket
+- ผ่าน — Levata_InventoryLocations
+- ผ่าน — Levata_Locations
+- ผ่าน — Levata_ParLocations
+- ผ่าน — Levata_Receipts
+- ผ่าน — Library_Tracking
+- ผ่าน — LIMS Clinical Trial Label
+- ผ่าน — Location Label 2x3
+- ผ่าน — Location Label 3x4
+- ผ่าน — Location Label 4x6
+- ผ่าน — Low Density
+- ผ่าน — LPN Container ID
+- ผ่าน — LPN
+- ผ่าน — Lucid Box Label
+- ผ่าน — Lucid Master Label
+- ผ่าน — Lucid Mixed Load
+- ผ่าน — Maintenance GR Label
+- ผ่าน — Manufacturing Shipping Label
+
+## Page 6 (251–300)
+
+- ผ่าน — Master Tray Label
+- ผ่าน — Master_Label
+- ผ่าน — Master_Label(Standard A5)
+- ผ่าน — Master_Pack_Landscape
+- ผ่าน — Master_Pack_Portrait
+- ผ่าน — MAT Datamatrix KLT Label
+- ผ่าน — MAT Datamatrix Label 100 x 40
+- ผ่าน — MAT Datamatrix Label 70 x 48
+- ผ่าน — MAT Datamatrix Master Label
+- ผ่าน — MAT PDF417 Label 50 x 30
+- ผ่าน — Material Label
+- ผ่าน — Meat Scale Tag
+- ผ่าน — Medical Device - GS1 Data Matrix - Landscape
+- ผ่าน — Medical Device - GS1 Data Matrix - Portrait
+- ผ่าน — Medical Device UDI - GS1 QR Code
+- ผ่าน — Medical Device UDI - GS1
+- ผ่าน — Medical Device UDI - GS1Datamatrix
+- ผ่าน — Medical_Device_UDI-HIBC
+- ผ่าน — Medium Density
+- ผ่าน — MIL1189B
+- ผ่าน — Minimum_Data_EDI
+- ผ่าน — Mixed Pack Label
+- ผ่าน — Mixed_Load_Landscape
+- ผ่าน — Mixed_Load_Portrait
+- ผ่าน — Mixed_Load
+- ผ่าน — Mixed_Pallet_Label
+- ผ่าน — MRO
+- ผ่าน — New Parts Internal Warehouse - 1 x 3
+- ผ่าน — No Smoking 4 x 4 - Version 1
+- ผ่าน — No Smoking 4 x 4 - Version 2
+- ผ่าน — Non-Standard_Heterogeneous_Logistic_Units
+- ผ่าน — Non-Standard_Homogeneous_Logistic_Units-Variable_Measure_Trade_Items
+- ผ่าน — Non-Standard_Homogeneous-Fixed_Measure_Trade_Items
+- ผ่าน — Nordstrom Hangtag Barcoded RFID
+- ผ่าน — Odette_Master_Label
+- ผ่าน — Odette_OTL3-English
+- ผ่าน — Odette_OTL3-French
+- ผ่าน — Odette_OTL3
+- ผ่าน — Odette
+- ผ่าน — Order Tracking Label 4 X 6
+- ผ่าน — Organic Food Label
+- ผ่าน — Package_Service_Code-Large
+- ผ่าน — Package_Service_Code-Small
+- ผ่าน — Packing Label
+- ผ่าน — Packing_List
+- ผ่าน — Pallet Label 9x4
+- ผ่าน — Pallet Label
+- ผ่าน — Pallet_Landscape
+- ผ่าน — Pallet_Portrait
+- ผ่าน — Pallet_Pull
+
+## Page 7 (301–350)
+
+- ผ่าน — PalletLabel_2
+- ผ่าน — PalletLabel
+- ผ่าน — Parcel_6x3
+- ผ่าน — Part Description Label
+- ผ่าน — Parts and Master Label
+- ผ่าน — Patient Package Label
+- ผ่าน — PCIDLabel
+- ผ่าน — PDQ_Display_Pallet_Label
+- ผ่าน — PEAL Nutrition Label
+- ผ่าน — Pet Food Bulk Shipment
+- ผ่าน — Pharma Pallet
+- ผ่าน — PIPO Carton Label
+- ผ่าน — PIPO Placard
+- ผ่าน — Planter Stake
+- ผ่าน — Plastics Production Label
+- ผ่าน — PME Returns UN3373
+- ผ่าน — PMOD
+- ผ่าน — POSTFIMA
+- ผ่าน — POSTFIMC
+- ผ่าน — PPE 6 x 4 - Version 1
+- ผ่าน — PPE 6 x 4 - Version 2
+- ผ่าน — PreDistro Carton Label
+- ผ่าน — Price Card
+- ผ่าน — Primary_Metals_Tag
+- ผ่าน — Produce Tracking
+- ผ่าน — Produce_Databar
+- ผ่าน — Product Tool Kit Label 3 x 2
+- ผ่าน — Project Label 3 x 3
+- ผ่าน — Project Label 4 x 2
+- ผ่าน — Project_i-TRACE_GIAI
+- ผ่าน — Property Sticker
+- ผ่าน — PTI_Voice_Pick_Code
+- ผ่าน — QC Inspection Label
+- ผ่าน — Rack Capacity
+- ผ่าน — Rack Label 2
+- ผ่าน — Rack Label 3
+- ผ่าน — Rack Label 4
+- ผ่าน — Rack Label 5
+- ผ่าน — Rack Label 6
+- ผ่าน — Rack Label
+- ผ่าน — Raytheon
+- ผ่าน — ReceiptLabel
+- ผ่าน — Registered_Post_Imprint_Envelope_DL
+- ผ่าน — Retail Food Product Label 2.75 X 2.75
+- ผ่าน — Retail Label 2.5 x 1.5
+- ผ่าน — Retail Price Shelf Label 1x2
+- ผ่าน — Retail Shelf Tag
+- ผ่าน — Retail UPC-A Label
+- ผ่าน — RetailFoodLabel
+- ผ่าน — ReturnAddress1x2
+
+## Page 8 (351–400)
+
+- ผ่าน — ReturnAddress2x1
+- ผ่าน — ReturnAddress4x2
+- ผ่าน — RFID Asset Label With QR
+- ผ่าน — RFID Asset Label
+- ผ่าน — RMALabel
+- ผ่าน — Roll Label 1 X 4
+- ผ่าน — Roselinew Template
+- ผ่าน — Round Stack Label 2.5 X 2.5
+- ผ่าน — Sacktag
+- ผ่าน — Safe Handling Warning
+- ผ่าน — Safety First 6 x 4 - Version 1
+- ผ่าน — Safety First 6 x 4 - Version 2
+- ผ่าน — Safety Glasses 6 x 4 - Version 1
+- ผ่าน — Safety Glasses 6 x 4 - Version 2
+- ผ่าน — Safety Shoes 8 x 4 - Version 1
+- ผ่าน — Safety Shoes 8 x 4 - Version 2
+- ผ่าน — Safety Supplies Label Avery 5160
+- ผ่าน — Safety Supplies Label Avery 5161
+- ผ่าน — Sales Order Fulfillment - 1 x 3
+- ผ่าน — SalesLabel
+- ผ่าน — Scan4Transport
+- ผ่าน — SCATE
+- ผ่าน — Serialized Material Label
+- ผ่าน — Serialized Product 3x4
+- ผ่าน — Series Label Large
+- ผ่าน — Series Label Small
+- ผ่าน — Shelf Label 2x1
+- ผ่าน — Shelf Label 4x1
+- ผ่าน — Shelf Label 4x2 No Arrow
+- ผ่าน — Shelf Label 4x2
+- ผ่าน — Shelf Label 4x6
+- ผ่าน — Shipment Summary Label
+- ผ่าน — Shipping Label 4 X 6
+- ผ่าน — Sidekick Sign
+- ผ่าน — Simplified_Display
+- ผ่าน — Single_Column
+- ผ่าน — Single_Label(Standard A5)
+- ผ่าน — Single_Pack_Landscape
+- ผ่าน — Single_Pack_of_Like_Parts
+- ผ่าน — Single_Pack_Portrait_Kanban
+- ผ่าน — Single_Pack_Portrait
+- ผ่าน — Single-Barcode Kit Label
+- ผ่าน — Skid Label
+- ผ่าน — SKU Label
+- ผ่าน — Small Item Tag
+- ผ่าน — Small Package Individual Carton Label
+- ผ่าน — Small Package Master Carton Label
+- ผ่าน — Small Retail Price Tag
+- ผ่าน — Small Serial Number Label
+- ผ่าน — Small_Height_Packages
+
+## Page 9 (401–450)
+
+- ผ่าน — Small_Height
+- ผ่าน — SSC14
+- ผ่าน — SSCC_Only
+- ผ่าน — Standard Food Label Template
+- ผ่าน — Standard_Heterogeneous_Logistic_Units
+- ผ่าน — Standard_Homogeneous_Logistic_Units-Fixed_Measure_Trade_Items
+- ผ่าน — Standard_Homogeneous_Logistic_Units-One_Piece_on_the_Logistic_Unit
+- ผ่าน — Standard_Homogeneous_Logistic_Units-Variable_Measure_Trade_Items_2
+- ผ่าน — Standard_Homogeneous_Logistic_Units-Variable_Measure_Trade_Items
+- ผ่าน — Sterilized Product
+- ผ่าน — Student_ID_Card
+- ผ่าน — Sunglass Tag
+- ผ่าน — Supplier_Information
+- ผ่าน — Supremo Template
+- ผ่าน — System ID Tag
+- ผ่าน — Television_A_2011
+- ผ่าน — Television_A+_2014
+- ผ่าน — Television_A++_2017
+- ผ่าน — Television_A+++_2020
+- ผ่าน — Tissue Tracking
+- ผ่าน — TLC39 Laser_53_rf
+- ผ่าน — TLC39 Laser_58c_rf
+- ผ่าน — TLC39 MicroPDF Laser_53_rf1
+- ผ่าน — Top Header
+- ผ่าน — Totem Pole
+- ผ่าน — Traceability
+- ผ่าน — Transparency_Label_1_1.125_x_1.125
+- ผ่าน — Transparency_Label_2_1.75_x_0.75
+- ผ่าน — Transparency_Label_3_1.375_x_1.375
+- ผ่าน — Transparency_Label_4_3.917_x_1.375
+- ผ่าน — Transparency_Label_6_2.00_x_1.00
+- ผ่าน — Transport_&_Customer
+- ผ่าน — Traveler_Label
+- ผ่าน — Traytag
+- ผ่าน — Truck Mail Label
+- ผ่าน — UID
+- ผ่าน — Ultra High Density
+- ผ่าน — Unit_Move
+- ผ่าน — UPS LTL
+- ผ่าน — UPS_Domestic
+- ผ่าน — UPS_International
+- ผ่าน — US Rack Label 3 digits
+- ผ่าน — USPS_Mail_Package
+- ผ่าน — VCard
+- ผ่าน — VDA 4902 V4 KLT
+- ผ่าน — VDA 4902 V4
+- ผ่าน — VDA 4992 MAT
+- ผ่าน — VDA 4992 Small
+- ผ่าน — VDA 4992
+- ผ่าน — VDA 4994 (English) KLT2
+
+## Page 10 (451–477)
+
+- ผ่าน — VDA 4994 A5
+- ผ่าน — VDA 4994 A6
+- ผ่าน — VDA 4994 Half-Letter - German
+- ผ่าน — VDA 4994 Half-Letter
+- ผ่าน — VDA 4994 KLT1 - German
+- ผ่าน — VDA 4994 KLT1 - RFID Version
+- ผ่าน — VDA 4994 KLT1
+- ผ่าน — VDA 4994 KLT2 - German
+- ผ่าน — VDA 4994 KLT2 - RFID Version
+- ผ่าน — VDA 4994 KLT2
+- ผ่าน — VDA 4994 SLC3
+- ผ่าน — VDA 4994
+- ผ่าน — Vendor PO Barcode 4 X 6
+- ผ่าน — VL_Label(Standard A5)
+- ผ่าน — Voice Label 2
+- ผ่าน — Voice Label
+- ผ่าน — Walmart Generic Embedded Sticker With UPC
+- ผ่าน — Walmart_Hangtag_RFID
+- ผ่าน — Warning Sign 6 x 4 - Version 1
+- ผ่าน — Warning Sign 6 x 4 - Version 2
+- ผ่าน — Washing_Machine
+- ผ่าน — Watch Your Head Sign 6 x 4 - Version 1
+- ผ่าน — Watch Your Head Sign 6 x 4 - Version 2
+- ผ่าน — Watch Your Step Sign 6 x 4 - Version 1
+- ผ่าน — Watch Your Step Sign 6 x 4 - Version 2
+- ผ่าน — Wine Purchases External
+- ผ่าน — Wine_Storage
+
+## What is still missing
+
+ทุกไฟล์เก็บชื่อวัตถุที่ export มาครบแล้ว วัตถุที่ตัวแปลงเดิมทิ้งถูกเก็บเป็นร่าง (กล่อง ข้อความ หรือ Code 128) ตามขนาดใน XML ไม่ใช่รูปทรงหรือบาร์โค้ดของ BarTender และไม่ใช่แพ็กเกจที่ยืนยันแล้ว

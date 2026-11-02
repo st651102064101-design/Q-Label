@@ -9,9 +9,9 @@
     {name:'picture',button:()=>byId('insertPictureTool'),menu:()=>document.querySelector('.line-menu.tool-menu'),
       isOpen(){return this.button()?.getAttribute('aria-expanded')==='true';},open(){root.ToolMenus?.toggle('image');},close(){root.LineMenus?.close();}},
     {name:'barcode',button:()=>byId('insertBarcodeTool'),menu:()=>document.querySelector('.barcode-menu'),
-      isOpen(){const m=this.menu();return !!m&&!m.hidden;},open(){root.openBarcodeMenu?.();},close(){const m=this.menu();if(m)m.hidden=true;}},
+      isOpen(){const m=this.menu();return !!m&&!m.hidden;},open(){root.openBarcodeMenu?.();},close(){root.closeBarcodeMenu?.();}},
     {name:'table',button:()=>document.querySelector('#ribbon-insert .table-insert-command'),menu:()=>document.querySelector('.table-menu'),
-      isOpen(){const m=this.menu();return !!m&&!m.hidden;},open(){this.button()?.click();},close(){const m=this.menu();if(m)m.hidden=true;}},
+      isOpen(){const m=this.menu();return !!m&&!m.hidden;},open(){this.button()?.click();},close(){const m=this.menu();if(m){if(root.FloatingMenuTopLayer)root.FloatingMenuTopLayer.hide(m);else m.hidden=true;}}},
     {name:'symbols',clickOnly:true,button:()=>document.querySelector('.tis-ribbon-group [aria-label="Insert Symbols"]'),menu:()=>document.querySelector('.symbols-menu'),
       isOpen(){const m=this.menu();return !!m&&!m.hidden;},open(){root.TisSymbolMenu?.open?.();},close(){root.TisSymbolMenu?.close?.();}}
   ];

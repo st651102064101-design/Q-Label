@@ -236,3 +236,20 @@ test('new project resets the Properties tree to selected object after all-object
   assert.deepEqual([...d.querySelectorAll('[data-object-root]')].map(b=>b.dataset.objectRoot),['1']);
  }finally{dom.window.close();}
 });
+
+test('double-click markup text opens Markup Language properties',async()=>{
+ const {w,dom,d}=await harness();try{
+  d.querySelector('header button[aria-label="Close"]').click();await settle();
+  Object.assign(w.editing.elements[0],{text_markup:'html',text:'Sample <b>Text</b>',text_wrap:true,text_box_width_mm:50.8,text_box_height_mm:4.9});
+  w.openObjectProperties(0);
+  assert.equal(d.querySelector('header strong').textContent,'Markup Language Text Properties');
+  assert.equal(d.querySelector('[data-property-page="Markup Language"]').getAttribute('aria-selected'),'true');
+  assert.equal(d.querySelector('[name="markup.language"]').value,'html');
+  assert.equal(d.querySelector('[name="markup.heightMode"]').selectedOptions[0].textContent,'Automatically adjust object height to hold contents');
+  d.querySelector('[name="markup.language"]').value='rtf';
+  d.querySelector('[name="markup.language"]').dispatchEvent(new w.Event('change'));
+  await settle();
+  assert.equal(w.editing.elements[0].text_markup,'rtf');
+  assert.match(w.editing.elements[0].text,/\\rtf1/);
+ }finally{dom.window.close();}
+});
