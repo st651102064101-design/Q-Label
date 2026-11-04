@@ -22,7 +22,7 @@ test('source toolbar hover changes only the pointed enabled button background an
  assert.equal(style.width,'26px');assert.equal(style.height,'26px');assert.equal(icon.width,'16px');assert.equal(icon.height,'16px');
  for(const side of ['Top','Right','Bottom','Left'])assert.equal(style['padding'+side],'5px');assert.equal(style.flexShrink,'0');
  button.dispatchEvent(new dom.window.Event('pointerenter'));
- assert.equal(dom.window.getComputedStyle(button).backgroundColor,'rgb(220, 252, 231)');assert.equal(dom.window.getComputedStyle(button).color,'rgb(22, 101, 52)');assert.equal(other.classList.contains('is-hovered'),false);
+ assert.equal(dom.window.getComputedStyle(button).backgroundColor,'rgb(232, 248, 236)');assert.equal(dom.window.getComputedStyle(button).color,'rgb(22, 101, 52)');assert.equal(other.classList.contains('is-hovered'),false);
  button.dispatchEvent(new dom.window.Event('pointerleave'));assert.equal(button.classList.contains('is-hovered'),false);
  button.disabled=true;button.dispatchEvent(new dom.window.Event('pointerenter'));assert.equal(button.classList.contains('is-hovered'),false);
  editor.dispose();dom.window.close();

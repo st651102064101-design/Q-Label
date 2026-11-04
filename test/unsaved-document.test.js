@@ -2,7 +2,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const source=fs.readFileSync(require.resolve('../gui/renderer'),'utf8');
 function harness(overrides={}){
-  const state={window:{zebra:{saveTemplateSync(){state.writes++;return{ok:true};}}},document:{getElementById:()=>null},editing:{name:'label',elements:[{text:'CHANGED'}]},rawTemplate:{name:'label',elements:[{text:'SAVED'}]},current:{file:'label.json',editable:true},editorDirty:true,factoryEdited:false,autoSaveEnabled:false,editorSelection:new Set([0]),editorSel:0,editHistoryPersistTimer:null,editHistoryFile:'label.json',editRevisions:[],undoStack:[],redoStack:[],readingForSave:false,autoSavePolicy:{cancel(){}},clearTimeout,console,writes:0,asks:0,persists:0,choice:'cancel',openEditor(value){state.editing=structuredClone(value);},hasUnsavedEditorChanges:()=>!!state.editing&&(state.editorDirty||state.factoryEdited),showUnsavedClosePrompt:async()=>{state.asks++;return state.choice;},persistEditor:async()=>{state.persists++;state.editorDirty=false;},readEditorIntoDraft(){},recordEditRevision(){},persistEditHistory(){},...overrides};
+  const state={window:{zebra:{saveTemplateSync(){state.writes++;return{ok:true};}}},document:{getElementById:()=>null},editing:{name:'label',elements:[{text:'CHANGED'}]},rawTemplate:{name:'label',elements:[{text:'SAVED'}]},current:{file:'label.json',editable:true},editorDirty:true,factoryEdited:false,autoSaveEnabled:false,editorSelection:new Set([0]),editorSel:0,editHistoryPersistTimer:null,editHistoryFile:'label.json',editRevisions:[],undoStack:[],redoStack:[],readingForSave:false,autoSavePolicy:{cancel(){}},clearTimeout,console,writes:0,asks:0,persists:0,choice:'cancel',openEditor(value){state.editing=structuredClone(value);},hasUnsavedEditorChanges:()=>!!state.editing&&(state.editorDirty||state.factoryEdited),showUnsavedClosePrompt:async()=>{state.asks++;return state.choice;},persistEditor:async()=>{state.persists++;state.editorDirty=false;},readEditorIntoDraft(){},syncLiveClockTicker(){},recordEditRevision(){},persistEditHistory(){},...overrides};
   vm.createContext(state);
   vm.runInContext(source.slice(source.indexOf('window.markNewLabelDraft='),source.indexOf('function showUnsavedClosePrompt(')),state);
   vm.runInContext(source.slice(source.indexOf('window.prepareHotReload='),source.indexOf('async function persistEditor(')),state);
@@ -51,7 +51,7 @@ test('hot reload proceeds immediately without silently saving dirty edits or dra
 
 function nativeHydrationHarness(){
   const h=harness(),pending=[];
-  Object.assign(h,{dismissNewLabelWizard(){},syncWindowDocumentTitle(){},ensureEditorPreviewVisible(){},syncEditorSavedBaselineFromUi(){},migrateDatabaseFieldAliases:()=>false,seedTemplateValues(){},el:()=>({value:'',textContent:''}),t:()=>'',refreshEditorUI(){h.renders++;},updateUndoButtons(){},setMode(){},drawEditorCanvas(){},touchEditor(){h.touches++;h.editorDirty=true;},encodeLibraryDecomposedBarcodes:()=>new Promise(resolve=>pending.push(resolve)),renders:0,touches:0});
+  Object.assign(h,{dismissNewLabelWizard(){},syncEdTitleText(){},syncWindowDocumentTitle(){},ensureEditorPreviewVisible(){},syncEditorSavedBaselineFromUi(){},migrateDatabaseFieldAliases:()=>false,seedTemplateValues(){},el:()=>({value:'',textContent:''}),t:()=>'',refreshEditorUI(){h.renders++;},updateUndoButtons(){},setMode(){},drawEditorCanvas(){},touchEditor(){h.touches++;h.editorDirty=true;},encodeLibraryDecomposedBarcodes:()=>new Promise(resolve=>pending.push(resolve)),renders:0,touches:0});
   vm.runInContext(source.slice(source.indexOf('function openEditor('),source.indexOf('// --- Undo / Redo')),h);
   return{h,pending,native:{name:'native',elements:[],bartender_library_template:{objects_decomposed:true}}};
 }
@@ -66,4 +66,14 @@ test('background barcode hydration from a previous document cannot mark its repl
   const {h,pending,native}=nativeHydrationHarness();h.openEditor(native);h.openEditor({name:'replacement',elements:[]});const renders=h.renders;
   pending.shift()();await Promise.resolve();await Promise.resolve();
   assert.equal(h.editing.name,'replacement');assert.equal(h.editorDirty,false);assert.equal(h.touches,0);assert.equal(h.renders,renders);
+});
+
+function persistenceHarness(overrides={}){
+ const h=harness({autoSaveEnabled:true,...overrides});h.el=()=>({value:'label'});h.window.zebra.saveTemplate=async()=>{h.writes++;return {ok:false,error:'Disk full'};};
+ const start=source.indexOf('async function persistEditor('),end=source.indexOf('function flushAllStateOnExit(',start);vm.runInContext(source.slice(start,end),h);return h;
+}
+test('transactional persistence distinguishes a failed disk write from intentional manual/unsaved skips',async()=>{
+ const failed=persistenceHarness();await assert.rejects(failed.persistEditor(undefined,{throwOnFailure:true}),/save|disk/i);assert.equal(failed.writes,1);assert.equal(failed.editorDirty,true);
+ const regular=persistenceHarness();assert.equal(await regular.persistEditor(),false);assert.equal(regular.editorDirty,true);
+ for(const overrides of [{autoSaveEnabled:false},{current:{file:null,editable:true}},{editorDirty:false}]){const skipped=persistenceHarness(overrides);assert.equal(await skipped.persistEditor(undefined,{throwOnFailure:true}),false);assert.equal(skipped.writes,0);}
 });

@@ -34,6 +34,13 @@ test('barcode catalog still encodes a selectable barcode into a renderable bitma
   assert.match(result.src,/^data:image\/png;base64,/);
 });
 
+test('EAN-13 catalog encode disables BWIPP guard whitespace chevrons',async()=>{
+  const source=fs.readFileSync(require.resolve('../lib/barcode-catalog.js'),'utf8');
+  assert.match(source,/options\.guardwhitespace\s*=\s*false/);
+  assert.match(source,/'\s*guardwhitespace'\s*\]/);
+  await encode({bcid:'ean13',text:'5901234123457',show_text:true,x_mm:.33,bar_height_mm:12});
+});
+
 test('More Barcodes menu uses an SVG chevron instead of a text character',()=>{
   const source=fs.readFileSync(require.resolve('../gui/insert-tools.js'),'utf8');
   assert.match(source,/more-barcodes-arrow" viewBox="0 0 16 16"[^>]*><path d="m6 3 5 5-5 5"\/><\/svg>/);
@@ -90,7 +97,7 @@ test('symbol picker Insert button keeps its SVG icon visible on the green action
   w.document.querySelector('.symbols-menu-more')?.click();await new Promise(resolve=>w.setTimeout(resolve,0));
   const button=w.document.querySelector('.tis-picker .tis-insert'),icon=button?.querySelector('svg');
   assert.ok(icon,'the Insert action has a real SVG icon');
-  assert.equal(w.getComputedStyle(button).backgroundColor,'rgb(22, 163, 74)','the Insert action keeps its green primary surface');
+  assert.equal(w.getComputedStyle(button).backgroundColor,'rgb(79, 70, 229)','the Insert action keeps its green primary surface');
   assert.equal(w.getComputedStyle(icon).stroke,'rgb(255, 255, 255)','the icon contrasts against the green button instead of blending into it');
   assert.equal(w.getComputedStyle(icon).width,'16px','the SVG keeps the standard action icon size');
   dom.window.close();

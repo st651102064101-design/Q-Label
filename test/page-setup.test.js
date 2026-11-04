@@ -18,7 +18,7 @@ async function harness(){
   inject(read('print-geometry.js'));inject(read('object-data.js'));inject(read('bitmap.js'));inject(read('preview.js'));inject(read('data-source-engine.js'));
   const renderer=read('renderer.js');inject(renderer.slice(renderer.indexOf('function formatSize('),renderer.indexOf('function updateMeasureLabels()')));inject(renderer.slice(renderer.indexOf('function updateMeasureLabels()'),renderer.indexOf('function fillPh(')));inject(renderer.slice(renderer.indexOf('const pageFields ='),renderer.indexOf('function refreshEditorUI()')));inject(renderer.slice(renderer.indexOf('function readEditorIntoDraft()'),renderer.indexOf('let readingForSave')));
   w.refreshEditorUI=()=>{const e=w.editing;w.el('edName').value=e.name;w.el('edW').value=w.mmToUnit(e.width_mm,w.settings.unit);w.el('edH').value=w.mmToUnit(e.height_mm,w.settings.unit);w.el('edDpi').value=e.dpi;w.el('edTear').value=e.tear_off||0;w.el('stockName').value=e.stock?.name||'';w.el('stockType').value=e.stock?.type||'die-cut';w.el('stockLeft').value=e.stock?.liner_left_mm||0;w.el('stockRight').value=e.stock?.liner_right_mm||0;w.el('printBackground').checked=!!e.print_background;w.el('backgroundOpacity').value=(e.background?.opacity??.5)*100;w.refreshPageSetup();};
-  inject(read('page-setup-capabilities.js'));inject(read('template-scaling.js'));inject(read('stock-antenna-catalog.js'));inject(read('stock-guides.js'));inject(read('page-setup.js'));inject(read('stock-guides-ui.js'));const workspace=read('workspace-modals.js');inject(workspace.slice(workspace.indexOf('const shapeSection='),workspace.indexOf('workspaceModal("Printers and Templates"')));inject(workspace.slice(workspace.indexOf("shapeSection.insertAdjacentHTML('beforeend','<label for=\"shapeRadius\">"),workspace.indexOf('const groupingStyle=')));
+  inject(read('ribbon-color-icons.js'));inject(read('page-setup-capabilities.js'));inject(read('template-scaling.js'));inject(read('stock-antenna-catalog.js'));inject(read('stock-guides.js'));inject(read('page-setup.js'));inject(read('stock-guides-ui.js'));const workspace=read('workspace-modals.js');inject(workspace.slice(workspace.indexOf('const shapeSection='),workspace.indexOf('workspaceModal("Printers and Templates"')));inject(workspace.slice(workspace.indexOf("shapeSection.insertAdjacentHTML('beforeend','<label for=\"shapeRadius\">"),workspace.indexOf('const groupingStyle=')));
   inject(renderer.slice(renderer.indexOf("  ['edName', 'edDesc'"),renderer.indexOf("  el('copies').addEventListener('input', rememberPrintPageSoon);")));
   inject(renderer.slice(renderer.indexOf("  el('backgroundBtn').onclick"),renderer.indexOf("  document.querySelectorAll('[data-add]')")));
   w.projectHomeData=()=>({templates:[{file:'original.json',name:'Original'},{file:'other.json',name:'Other'}]});w.selectProjectTemplate=async file=>{w.current={file};w.editing={...base(),name:'Other',elements:[{type:'text',x_mm:2,y_mm:2,height_mm:3,text:'Changed template'}]};w.refreshEditorUI();};w.saveEditor=async()=>{w.editing.name='Copy';w.current.file='copy.json';};
@@ -72,6 +72,8 @@ test('Page Setup main content scrolls without reserving or drawing a scrollbar g
   const h=await harness(),css=[...h.w.document.querySelectorAll('style')].map(style=>style.textContent).join('');
   assert.match(css,/#pageSetupDialog>\.modal-preview-layout>main\{[^}]*overflow:auto[^}]*scrollbar-width:none/,'Page Setup keeps its content scrollable and hides the reserved native scrollbar width');
   assert.match(css,/#pageSetupDialog>\.modal-preview-layout>main::-webkit-scrollbar\{[^}]*display:none/,'Chromium scrollbar painting is suppressed for the Page Setup content pane');
+  assert.match(css,/#pageSetupDialog \.modal-paper-preview\{[^}]*overflow:hidden/,'Page Setup preview pane does not reserve a scrollbar track');
+  assert.match(css,/#pageSetupDialog>\.modal-preview-layout>main\{[^}]*padding:0 0 8px 9px/,'Page Setup content pane drops right padding beside the preview');
   h.close();
 });
 test('Page Setup is enlarged by 30 percent while keeping the preview and settings side by side',async()=>{
@@ -484,12 +486,34 @@ test('Templates and footer: select, copy, Help, OK, Cancel and Escape perform th
   const h=await harness();const layoutCss=[...h.w.document.querySelectorAll('style')].map(s=>s.textContent).join('');const dialogStyle=h.w.getComputedStyle(h.w.el('pageSetupDialog'));assert.equal(dialogStyle.display,'grid');assert.equal(dialogStyle.gridTemplateRows,'auto auto minmax(0,1fr) auto');assert.equal(dialogStyle.overflow,'hidden');assert.match(layoutCss,/#pageSetupDialog>footer\{align-self:end/);await h.tab('Templates');await h.set('setupTemplateSelect','other.json');assert.equal(h.w.el('setupTemplateSelect').value,'other.json');assert.equal(h.w.editing.elements[0].text,'Changed template');assert.equal(h.preview().querySelector('[data-label-element]'),null,'selecting a template does not place its artwork into the paper preview');assert.equal(h.preview().textContent.includes('Changed template'),false);h.w.el('setupTemplateCopy').click();await tick();assert.equal(h.w.editing.name,'Copy');h.w.el('setupHelp').click();assert.match(h.w.alerted,/Page Setup/);h.w.el('setupDone').click();await tick();assert.equal(h.w.persisted.name,'Copy');assert.equal(h.w.el('pageSetupDialog').open,false);
   h.w.el('pageSetupOpen').click();await tick();await h.set('setupNegative',true);h.w.el('setupCancel').click();await tick();assert.equal(h.w.editing.negative,undefined);h.w.el('pageSetupOpen').click();await tick();await h.set('setupMirror',true);h.w.el('pageSetupDialog').dispatchEvent(new h.w.Event('cancel',{cancelable:true}));await tick();assert.equal(h.w.editing.mirror,undefined);h.close();
 });
+test('stock sub-tabs and guide panels hide when another Page Setup tab is active',async()=>{
+  const h=await harness();
+  await h.tab('Background');
+  const stock=h.w.el('setupStock'),subTabs=h.w.el('stockSubTabs');
+  assert.equal(stock.hidden,true);
+  assert.equal(stock.style.display,'none');
+  assert.ok(subTabs.closest('#setupStock')===stock);
+  await h.tab('Templates');
+  assert.equal(stock.hidden,true);
+  assert.equal(h.w.el('stockRfidPanel').closest('#setupStock')?.hidden,true);
+  await h.tab('Stock');
+  assert.equal(stock.hidden,false);
+  assert.equal(stock.style.display,'');
+  assert.ok(subTabs.isConnected);
+  h.close();
+});
 test('Page Setup exposes functional stock image tabs and explicit unsupported encoding notes',async()=>{
   const h=await harness();
-  assert.deepEqual([...h.w.document.querySelectorAll('#pageSetupDialog nav[role="tablist"] > [role="tab"]')].map(tab=>tab.textContent.trim()),['Stock','Page','Layout','Shape','Media Handling','Printing Order','Templates','Background']);
+  assert.deepEqual([...h.w.document.querySelectorAll('#pageSetupDialog nav[role="tablist"] > [role="tab"]')].map(tab=>tab.querySelector('.setup-tab-label')?.textContent.trim()||tab.textContent.trim()),['Stock','Page','Layout','Shape','Media Handling','Printing Order','Templates','Background']);
   const stockTabs=[...h.w.document.querySelectorAll('#setupStock [data-stock-tab]')];
-  assert.deepEqual(stockTabs.map(tab=>tab.textContent.trim()),['Predefined Stocks','RFID Antenna','Magnetic Stripe']);
+  const stockTabLabel=tab=>tab.querySelector('.setup-stock-tab-label')?.textContent.trim()||tab.textContent.trim();
+  assert.deepEqual(stockTabs.map(stockTabLabel),['Predefined Stocks','RFID Antenna','Magnetic Stripe']);
+  for(const tab of stockTabs)assert.ok(tab.querySelector('svg.setup-stock-tab-colored'),`${stockTabLabel(tab)} shows a full-color icon`);
   const stockCategory=h.w.el('stockCategory');assert.ok(stockCategory,'Stock category selection remains available');assert.ok(stockTabs[0].compareDocumentPosition(stockCategory)&h.w.Node.DOCUMENT_POSITION_FOLLOWING,'Stock sub-tabs are positioned before stock category/list controls');
+  assert.equal(h.w.getComputedStyle(stockCategory).maxWidth,'none','stock category fills the pane beside preview');
+  assert.equal(h.w.getComputedStyle(h.w.el('stockList')).maxWidth,'none','stock list fills the pane beside preview');
+  assert.equal(h.w.getComputedStyle(stockCategory).width,'100%','stock category spans the full column width');
+  assert.equal(h.w.getComputedStyle(h.w.el('stockList')).width,'100%','stock list spans the full column width');
   for(const [index,expect] of [[1,{panelId:'stockRfidPanel',hidePredefined:true,controlId:'rfidShow'}],[2,{panelId:'stockMagneticPanel',hidePredefined:true,controlId:'magDisplay'}]]){
     const tab=stockTabs[index];assert.equal(tab.disabled,false);tab.click();await tick();
     assert.equal(h.w.el('setupStock').dataset.activeStockPanel,tab.dataset.stockTab);

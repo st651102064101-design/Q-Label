@@ -32,7 +32,7 @@ function harness(t, options = {}) {
   const rendererEvents=new EventEmitter();
   const filePath = path.join(root, options.filename || 'My Copy.json');
   const electron = {
-    app: { setName() {}, setPath: (name,value)=>appPaths.set(name,value), commandLine: { appendSwitch() {} }, getPath: name => appPaths.get(name), requestSingleInstanceLock: () => true, whenReady: () => ({ then() {} }), on() {} },
+    app: { setName() {}, setAppUserModelId() {}, setPath: (name,value)=>appPaths.set(name,value), commandLine: { appendSwitch() {} }, getPath: name => appPaths.get(name), requestSingleInstanceLock: () => true, whenReady: () => ({ then() {} }), on() {} },
     ipcMain: { handle: (channel, fn) => handlers.set(channel, fn), on() {} },
     dialog: { showSaveDialog: async args => {
       calls.dialog.push(plain(args));

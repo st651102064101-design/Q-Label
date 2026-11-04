@@ -32,8 +32,15 @@ packager({
   overwrite: true,
   appVersion: version,
   ignore,
-}).then((paths) => {
-  for (const packagedPath of paths) console.log(`Packaged app: ${packagedPath}`);
+}).then(async (paths) => {
+  const { patchWindowsExecutableBranding } = require('../lib/windows-exe-branding');
+  for (const packagedPath of paths) {
+    console.log(`Packaged app: ${packagedPath}`);
+    const exe = path.join(packagedPath, `${productName}.exe`);
+    const patched = await patchWindowsExecutableBranding(exe, { sourceRoot: root, productName });
+    if (!patched.ok && !patched.skipped) console.warn('Could not patch executable icon/metadata:', patched.error);
+    else if (patched.ok) console.log(`Executable branding: ${patched.icon}`);
+  }
 }).catch((error) => {
   console.error(error);
   process.exitCode = 1;

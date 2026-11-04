@@ -1,18 +1,24 @@
 'use strict';
 
-const { app, BrowserWindow, Menu, ipcMain, shell, dialog, clipboard } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, shell, dialog, clipboard, nativeImage, session } = require('electron');
 const net = require('net');
 const {
   APP_NAME,
+  APP_ID,
+  applicationUserModelId,
   applicationIconPath,
+  desktopShortcutIconPath,
+  isDocumentTypeIconPath,
+  documentIconPath,
   applicationWindowTitle,
-  configureApplicationIdentity,
+  installMainProcessBranding,
+  registerWindowsFileAssociations,
   pinBrowserWindowTitle,
   isBrandedWindowTitle,
   isDocumentWindowTitle,
 } = require('./app-branding');
 
-app.setName(APP_NAME);
+installMainProcessBranding(app, { packaged: app.isPackaged, displayVersion: require('../package.json').displayVersion });
 
 // Keep the legacy app data name so existing Bratender templates and settings
 // remain available after the product rename.
@@ -20,7 +26,7 @@ app.setPath('userData', require('path').join(app.getPath('appData'), 'Bratender'
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-require('./database-ipc').registerDatabaseIpc({ipcMain,dialog});
+require('./database-ipc').registerDatabaseIpc({ipcMain,dialog,ready:app.whenReady()});
 
 const zlib = require('zlib');
 const { displayVersion } = require('../package.json');
@@ -45,6 +51,12 @@ const { isPrintShortcut } = require('../lib/print-shortcut');
 const { isNewDocumentShortcut } = require('../lib/new-document-shortcut');
 const { startServer } = require('../lib/server');
 const labelDocument = require('../lib/label-document');
+const {
+  settingsPatchForWindow,
+  shouldRestoreFullScreen,
+  shouldRestoreMaximized,
+  applyWindowStateToMergedSettings,
+} = require('../lib/window-state');
 
 let mainWindow = null;
 const startupClock=performance.now();
@@ -140,7 +152,7 @@ function loadSettings() {
 function saveSettings(obj) {
   try {
     const current = loadSettings();
-    const merged = require('../lib/measured-media').correctSettings(Object.assign({}, current, obj));
+    const merged = require('../lib/measured-media').correctSettings(applyWindowStateToMergedSettings(current, Object.assign({}, current, obj)));
     // Preserve learned profiles when an older renderer saves other preferences.
     merged.printerProfiles={...current.printerProfiles,...obj.printerProfiles};
     for(const [key,profile] of Object.entries(current.printerProfiles||{})){
@@ -342,9 +354,10 @@ function cleanTemplateName(value) {
 
 function duplicateTemplate(file, requestedName) {
   const { full: source } = resolveTemplatePath(file);
-  const name = cleanTemplateName(requestedName);
+  const base = cleanTemplateName(requestedName);
+  const store = require('../lib/project-storage');
+  const name = store.nextAvailableTemplateName(base, { reserved: store.collectReservedTemplateNames(USER_TEMPLATES_DIR, BUNDLED_TEMPLATES_DIR) });
   const targetName = `${name}.json`, target = path.join(USER_TEMPLATES_DIR, targetName);
-  if (fs.existsSync(target)) throw new Error('A project with this name already exists.');
   const template = JSON.parse(fs.readFileSync(source, 'utf8'));
   template.name = name;
   fs.writeFileSync(target, JSON.stringify(template, null, 2), 'utf8');
@@ -354,13 +367,17 @@ function duplicateTemplate(file, requestedName) {
 function renameTemplate(file, requestedName) {
   const { info, full: source } = resolveTemplatePath(file);
   if (!info.editable) throw new Error('Built-in sample projects cannot be renamed.');
-  const name = cleanTemplateName(requestedName), targetName = `${name}${path.extname(source)}`, target = path.join(USER_TEMPLATES_DIR, targetName);
-  if (targetName !== path.basename(source) && fs.existsSync(target)) throw new Error('A project with this name already exists.');
+  const sourceBasename = path.basename(source);
+  const ext = path.extname(source);
+  const base = cleanTemplateName(requestedName);
+  const store = require('../lib/project-storage');
+  const name = store.nextAvailableTemplateName(base, { reserved: store.collectReservedTemplateNames(USER_TEMPLATES_DIR, BUNDLED_TEMPLATES_DIR, { excludeBasename: sourceBasename }) });
+  const targetName = `${name}${ext}`, target = path.join(USER_TEMPLATES_DIR, targetName);
   const template = JSON.parse(fs.readFileSync(source, 'utf8'));
   template.name = name;
   fs.writeFileSync(target, JSON.stringify(template, null, 2), 'utf8');
   if (target !== source) fs.unlinkSync(source);
-  return { ok: true, oldFile: path.basename(source), file: targetName, name };
+  return { ok: true, oldFile: sourceBasename, file: targetName, name, path: target };
 }
 
 function listWindowsPrinters() {
@@ -439,6 +456,60 @@ function deliverPendingOpenLabel() {
   pendingOpenLabelPath = null;
 }
 
+function applyApplicationIcon(win) {
+  if (!win || win.isDestroyed()) return;
+  const iconPath = applicationIconPath({
+    packaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    sourceRoot: path.join(__dirname, '..'),
+  });
+  if (!iconPath) return;
+  const image = nativeImage.createFromPath(iconPath);
+  if (!image.isEmpty()) win.setIcon(image);
+}
+
+// --- Finestra ---
+function restoreMainWindowState(win, settings = loadSettings()) {
+  if (!win || win.isDestroyed()) return;
+  if (shouldRestoreFullScreen(settings)) {
+    win.setFullScreen(true);
+    return;
+  }
+  if (shouldRestoreMaximized(settings)) win.maximize();
+}
+
+function persistMainWindowState(win) {
+  if (!win || win.isDestroyed()) return;
+  saveSettings({ ...settingsPatchForWindow(win), __windowStateFromMain: true });
+}
+
+function attachMainWindowStatePersistence(win) {
+  let persistTimer = null;
+  const schedulePersist = () => {
+    clearTimeout(persistTimer);
+    persistTimer = setTimeout(() => {
+      persistTimer = null;
+      persistMainWindowState(win);
+    }, 200);
+  };
+  for (const event of ['resize', 'move', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) {
+    win.on(event, schedulePersist);
+  }
+  win.once('closed', () => clearTimeout(persistTimer));
+}
+
+function revealMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const applyState = () => restoreMainWindowState(mainWindow);
+  if (!mainWindow.isVisible()) {
+    mainWindow.once('show', applyState);
+    applyState();
+    mainWindow.show();
+    return;
+  }
+  applyState();
+}
+
 // --- Finestra ---
 function createWindow() {
   const s = loadSettings();
@@ -468,6 +539,7 @@ function createWindow() {
   Menu.setApplicationMenu(null);
   win.setMenuBarVisibility(false);
   pinBrowserWindowTitle(win, () => applicationWindowTitle(currentDisplayVersion()));
+  applyApplicationIcon(win);
   win.webContents.on('before-input-event', (event, input) => {
     if (isNewDocumentShortcut(input)) {
       // Consume the native event so the renderer fallback cannot open twice.
@@ -488,12 +560,11 @@ function createWindow() {
     }
   });
   win.__awaitingDocument=!!pendingOpenLabelPath;
-  if (s.windowMaximized && !win.__awaitingDocument) win.maximize();
   win.loadFile(path.join(__dirname, 'index.html'));
   watchEditorFiles(win);
   mainWindow = win;
   startupTimings.windowCreated=performance.now()-startupClock;
-  const revealFallback=setTimeout(()=>{if(!win.isDestroyed()&&!win.isVisible()){win.__awaitingDocument=false;if(s.windowMaximized)win.maximize();win.show();}},8000);
+  const revealFallback=setTimeout(()=>{if(!win.isDestroyed()&&!win.isVisible()){win.__awaitingDocument=false;revealMainWindow();}},8000);
   win.once('closed',()=>clearTimeout(revealFallback));
   win.on('closed', () => {
     if (mainWindow === win) mainWindow = null;
@@ -501,15 +572,19 @@ function createWindow() {
 
   let closeRequestPending=false;
   const notifyCloseRequest=()=>{if(win.isDestroyed()||win.webContents.isCrashed())return;closeRequestPending=false;win.webContents.send('window-close-requested');};
-  win.on('close',event=>{if(approvedCloseWindows.has(win)){approvedCloseWindows.delete(win);return;}event.preventDefault();closeRequestPending=true;if(!win.webContents.isLoadingMainFrame())notifyCloseRequest();});
+  win.on('close',event=>{
+    if(approvedCloseWindows.has(win)){
+      approvedCloseWindows.delete(win);
+      persistMainWindowState(win);
+      return;
+    }
+    event.preventDefault();
+    closeRequestPending=true;
+    if(!win.webContents.isLoadingMainFrame())notifyCloseRequest();
+  });
   win.webContents.on('did-finish-load',()=>{if(closeRequestPending)notifyCloseRequest();deliverPendingOpenLabel();});
 
-  const persistBounds = () => {
-    if (!win.isMaximized()) saveSettings({ windowBounds: win.getBounds() });
-    saveSettings({ windowMaximized: win.isMaximized() });
-  };
-  win.on('resize', persistBounds);
-  win.on('move', persistBounds);
+  attachMainWindowStatePersistence(win);
 }
 
 const sourceSerialStore = require('../lib/source-serialization').createStore(path.join(app.getPath('userData'),'source-serialization.json'));
@@ -519,13 +594,13 @@ const printRuntime = require('./print-ipc')({ ipcMain, dialog, serialStore:sourc
 ipcMain.on('startup-home-paint',event=>{
   if(!mainWindow||mainWindow.isDestroyed()||event.sender!==mainWindow.webContents||mainWindow.__startupHomeShown)return;
   mainWindow.__startupHomeShown=true;
-  if(!mainWindow.isVisible()){if(loadSettings().windowMaximized)mainWindow.maximize();mainWindow.show();}
+  revealMainWindow();
 });
 ipcMain.on('document-first-paint',(event,details)=>{
   if(!mainWindow||mainWindow.isDestroyed()||event.sender!==mainWindow.webContents)return;
   if(!startupTimings.documentPainted)startupTimings.documentPainted=performance.now()-startupClock;
   mainWindow.__awaitingDocument=false;
-  if(!mainWindow.isVisible()){if(loadSettings().windowMaximized)mainWindow.maximize();mainWindow.show();}
+  revealMainWindow();
   try{fs.writeFileSync(path.join(app.getPath('userData'),'startup-diagnostics.json'),JSON.stringify({time:new Date().toISOString(),main:startupTimings,renderer:details?.timings||{},error:details?.error||null},null,2));}catch(_){}
 });
 ipcMain.on('peek-launch-label-path', (event) => {
@@ -603,28 +678,17 @@ ipcMain.handle('copy-template-path', (_e, file) => {
   try { const { full } = resolveTemplatePath(file); clipboard.writeText(full); return { ok: true, path: full }; }
   catch (e) { return { ok: false, error: e.message }; }
 });
-const BARTENDER_TEMPLATE_CLOUD_URL = 'https://templatebrowser.bartendercloud.com/bttemplatebrowser/';
-let bartenderTemplateCloudWindow = null;
-ipcMain.handle('open-bartender-template-cloud', () => {
-  if (bartenderTemplateCloudWindow && !bartenderTemplateCloudWindow.isDestroyed()) {
-    bartenderTemplateCloudWindow.focus();
-    return { ok: true, mode: 'cloud' };
-  }
+const { TEMPLATE_LIBRARY } = require('../lib/qlabel-brand-ui');
+ipcMain.handle('open-bartender-template-cloud', async () => {
   const parent = BrowserWindow.getFocusedWindow();
-  bartenderTemplateCloudWindow = new BrowserWindow({
-    width: 1000,
-    height: 760,
-    title: 'Template Browser',
-    parent: parent ?? undefined,
-    modal: false,
-    autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true, nodeIntegration: false },
+  await dialog.showMessageBox(parent ?? undefined, {
+    type: 'info',
+    title: TEMPLATE_LIBRARY.dialogTitle,
+    message: 'Use Label templates in Q LABEL',
+    detail:
+      'The built-in Label templates dialog lists designs for this application. Q LABEL does not embed the third-party web catalog.',
   });
-  bartenderTemplateCloudWindow.loadURL(BARTENDER_TEMPLATE_CLOUD_URL);
-  bartenderTemplateCloudWindow.on('closed', () => {
-    bartenderTemplateCloudWindow = null;
-  });
-  return { ok: true, mode: 'cloud' };
+  return { ok: false, mode: 'in-app-library' };
 });
 const { ensureLibraryBtwFile } = require('../lib/bartender-library-files');
 const { readBtwMetadata } = require('../lib/btw-metadata');
@@ -1006,28 +1070,61 @@ ipcMain.handle('print', async (_e, payload) => {
   catch (err) { return { ok: false, error: err.message }; }
 });
 
-// Create the renamed desktop shortcut on first launch of the packaged app.
+function desktopShortcutPaths() {
+  const branding = {
+    packaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    sourceRoot: path.join(__dirname, '..'),
+    execPath: process.execPath,
+  };
+  const appIcon = desktopShortcutIconPath(branding) || process.execPath;
+  return { lnk: path.join(app.getPath('desktop'), 'Q LABEL.lnk'), appIcon, target: process.execPath };
+}
+
+function desktopShortcutNeedsRepair(shortcut) {
+  if (!shortcut) return true;
+  if (isDocumentTypeIconPath(shortcut.icon)) return true;
+  const expectedId = applicationUserModelId({ packaged: app.isPackaged });
+  if (String(shortcut.appUserModelId || '') !== expectedId) return true;
+  const expected = desktopShortcutPaths().appIcon;
+  const current = String(shortcut.icon || '').split(',')[0].trim().toLowerCase();
+  const desired = String(expected || '').split(',')[0].trim().toLowerCase();
+  return Boolean(desired && current !== desired);
+}
+
+function writeDesktopShortcut(operation) {
+  const { lnk, appIcon, target } = desktopShortcutPaths();
+  const options = {
+    target,
+    description: 'Q LABEL — Zebra label designer and printer',
+    icon: appIcon,
+    iconIndex: 0,
+    appUserModelId: applicationUserModelId({ packaged: app.isPackaged }),
+  };
+  shell.writeShortcutLink(lnk, operation, options);
+  return lnk;
+}
+
+// Create or repair the desktop shortcut so it always uses the app logo, not the .qlabel document icon.
 function ensureDesktopShortcut() {
   if (process.platform !== 'win32' || !app.isPackaged) return;
   try {
-    const lnk = path.join(app.getPath('desktop'), 'Q LABEL.lnk');
+    const { lnk } = desktopShortcutPaths();
     if (!fs.existsSync(lnk)) {
-      shell.writeShortcutLink(lnk, 'create', {
-        target: process.execPath,
-        description: 'Q LABEL — Zebra label designer and printer',
-        icon: process.execPath,
-        iconIndex: 0,
-      });
+      writeDesktopShortcut('create');
+      return;
     }
+    const existing = shell.readShortcutLink(lnk);
+    if (desktopShortcutNeedsRepair(existing)) writeDesktopShortcut('update');
   } catch (_) { /* ignora se non riesce */ }
 }
 
 ipcMain.handle('create-desktop-shortcut', () => {
   if (process.platform !== 'win32') return { ok: false, error: 'Windows only.' };
   try {
-    const target = app.isPackaged ? process.execPath : process.execPath; // in dev punta a electron.exe
-    const lnk = path.join(app.getPath('desktop'), 'Q LABEL.lnk');
-    shell.writeShortcutLink(lnk, 'create', { target, description: 'Q LABEL — Zebra label designer and printer', icon: target, iconIndex: 0 });
+    const { lnk } = desktopShortcutPaths();
+    const operation = fs.existsSync(lnk) ? 'update' : 'create';
+    writeDesktopShortcut(operation);
     saveSettings({ shortcutCreated: true });
     return { ok: true };
   } catch (e) { return { ok: false, error: e.message }; }
@@ -1047,12 +1144,22 @@ if (!gotSingleInstanceLock) {
     focusMainWindow();
   });
   app.whenReady().then(() => {
-    configureApplicationIdentity(app, { packaged: app.isPackaged });
+    installMainProcessBranding(app, { packaged: app.isPackaged, displayVersion: currentDisplayVersion() });
+    session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+      callback(permission === 'media');
+    });
     ensureUserDirs();
-    if (process.platform === 'win32') {
-      const registration = require('../lib/windows-qlabel-association').registerWindowsQlabelDocumentType({ appName: APP_NAME });
-      if (!registration.ok && !registration.skipped) console.warn('Could not register .qlabel file type:', registration.error);
-    }
+    const brandingRoots = {
+      packaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+      sourceRoot: path.join(__dirname, '..'),
+    };
+    const registration = registerWindowsFileAssociations({
+      appPath: app.isPackaged ? process.execPath : path.join(process.resourcesPath, '..', 'Q Label.exe'),
+      iconPath: documentIconPath(brandingRoots),
+      appIconPath: applicationIconPath(brandingRoots),
+    });
+    if (!registration.ok && !registration.skipped) console.warn('Could not register .qlabel file type:', registration.error);
     createWindow();
     ensureDesktopShortcut();
     if (loadSettings().serverEnabled) startPrintServer();
@@ -1061,6 +1168,10 @@ if (!gotSingleInstanceLock) {
     });
   });
 }
+
+app.on('will-quit', () => {
+  persistMainWindowState(mainWindow);
+});
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

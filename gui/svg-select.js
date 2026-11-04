@@ -45,13 +45,14 @@
     select.addEventListener('change',refresh);
     const openMenu=()=>{
       closeList();
-      const list=doc.createElement('div');list.className='svg-select-list';list.setAttribute('role','listbox');
+      const list=doc.createElement('div');list.className='svg-select-list';list.setAttribute('role','listbox');list.oncontextmenu=event=>{event.preventDefault();event.stopPropagation();};
       const rect=button.getBoundingClientRect(),view=doc.defaultView;
       const choose=option=>{closeList();if(select.value!==option.value){descriptor.set.call(select,option.value);refresh();select.dispatchEvent(new view.Event('change',{bubbles:true}));}button.focus();};
       for(const option of select.options){
         const row=doc.createElement('button');row.type='button';row.setAttribute('role','option');row.dataset.value=option.value;
         row.setAttribute('aria-selected',String(option===current()));row.disabled=option.disabled;
         row.innerHTML=iconFor(option.value,option.textContent)+'<span class="svg-select-text">'+esc(option.textContent)+'</span>';
+        row.oncontextmenu=event=>{event.preventDefault();event.stopPropagation();};
         row.onclick=()=>choose(option);list.append(row);
       }
       const height=Math.min(300,list.children.length*30+4);

@@ -27,7 +27,8 @@ test('dragging a recent object activates its payload and transfers a copy to the
 test('recent object drag reaches the production drop handler and produces a selectable visible shape',()=>{
   const dom=new JSDOM('<div id="insertSidebar"><div id="recentObjectTools"><button class="insert-tool" draggable="true"><svg><path/></svg></button></div></div><div id="previewFrame"><div class="canvaswrap"><svg class="overlay"></svg></div></div>',{runScripts:'outside-only'}),w=dom.window,d=w.document;
   const code=fs.readFileSync(require.resolve('../gui/renderer'),'utf8');
-  w.eval(`var editing={width_mm:100,height_mm:100,dpi:203,elements:[]};var settings={};var activeInsertPayload=null,editorSel=null,editorSelection=new Set();function el(id){return document.getElementById(id)}function readEditorIntoDraft(){}function pushSnapshot(){}function sampleData(){return {}}function snapVal(v){return v}function liveOverlay(){return document.querySelector('svg.overlay')}function clientToMm(e){return {x:e.clientX,y:e.clientY}}function noteRecentObjectUsage(){}function renderEditorElements(){}function touchEditor(){}function drawEditorCanvas(){document.querySelector('svg.overlay').innerHTML=editing.elements.map((e,i)=>'<g data-label-element="'+i+'">'+window.ShapeTools.render(e,e.x_mm,e.y_mm)+'</g>').join('')}`);
+  w.eval(code.slice(code.indexOf('function temporalDragCategory('),code.indexOf('function ensureTemporalDragGhost(')));
+  w.eval(`var editing={width_mm:100,height_mm:100,dpi:203,elements:[]};var settings={};var activeInsertPayload=null,editorSel=null,editorSelection=new Set();function el(id){return document.getElementById(id)}function clearTemporalDragGhost(){}function readEditorIntoDraft(){}function pushSnapshot(){}function sampleData(){return {}}function snapVal(v){return v}function liveOverlay(){return document.querySelector('svg.overlay')}function clientToMm(e){return {x:e.clientX,y:e.clientY}}function noteRecentObjectUsage(){}function renderEditorElements(){}function touchEditor(){}function drawEditorCanvas(){document.querySelector('svg.overlay').innerHTML=editing.elements.map((e,i)=>'<g data-label-element="'+i+'">'+window.ShapeTools.render(e,e.x_mm,e.y_mm)+'</g>').join('')}`);
   w.SVGElement.prototype.getBBox=()=>({x:0,y:0,width:21600,height:21600});
   for(const file of ['shape-definitions','shape-tools'])w.eval(fs.readFileSync(require.resolve('../gui/'+file),'utf8'));
   w.ToolPlacement=api;w.LabelPreview={computeBoxes:()=>[{w:20,h:15}]};w.ObjectNames={assign(){}};
@@ -52,12 +53,12 @@ test('text menu placement preserves the Normal Wrapped variant',()=>{
  const node=source('<button data-insert-tool="text" data-text-wrapped="true">Normal Wrapped</button>');
  assert.deepEqual(api.payload(node),{kind:'tool',value:'text',textWrapped:true});
 });
-test('text menu creates draggable placement entries for normal and wrapped text',()=>{
+test('text menu creates armable placement entries for normal and wrapped text',()=>{
  const dom=new JSDOM('<button id="insertTextTool"></button><button id="insertPictureTool"></button>',{runScripts:'outside-only'}),w=dom.window;
  w.LineMenus={show(anchor,items,opts){for(const item of items){if(item.heading)continue;const node=w.document.createElement('button');node.disabled=!!item.disabled;node.dataset.value=item.value;opts.onItem?.(node,item);w.document.body.append(node);}},close(){}};
  w.eval(fs.readFileSync(require.resolve('../gui/tool-menus'),'utf8'));w.ToolMenus.toggle('text');
- for(const value of ['normal','wrapped']){const node=w.document.querySelector(`[data-value="${value}"]`);assert.equal(node.draggable,true);assert.equal(node.dataset.insertTool,'text');assert.equal(node.dataset.textWrapped,value==='wrapped'?'true':'false');}
- const word=w.document.querySelector('[data-value="word-processor"]');assert.equal(word.draggable,true);assert.equal(JSON.parse(word.dataset.textStyle).text_runs.length,2);
+ for(const value of ['normal','wrapped']){const node=w.document.querySelector(`[data-value="${value}"]`);assert.equal(node.draggable,false);assert.equal(node.dataset.insertTool,'text');assert.equal(node.dataset.textWrapped,value==='wrapped'?'true':'false');assert.equal(JSON.parse(node.dataset.textStyle).text,value==='normal'?'Normal':'Normal Wrapped');}
+ const word=w.document.querySelector('[data-value="word-processor"]');assert.equal(word.draggable,false);assert.equal(JSON.parse(word.dataset.textStyle).text_runs.length,2);
  const arch=w.document.querySelector('[data-value="transform:Arch up"]');assert.equal(JSON.parse(arch.dataset.textStyle).text_effect,'Arch up');
  dom.window.close();
 });
@@ -87,6 +88,8 @@ function fixture(){
   w.ToolPlacement=api;w.requestAnimationFrame=fn=>{w.queued=fn;return 1;};w.cancelAnimationFrame=()=>{w.queued=null;};
   w.eval(`var el=id=>document.getElementById(id);var editing={elements:[]};var activeInsertPayload=null;function pastePointFromEvent(e){return {x:e.clientX,y:e.clientY};}function liveOverlay(){return document.querySelector('#previewFrame svg');}`);
   const code=fs.readFileSync(require.resolve('../gui/renderer'),'utf8');w.eval(code.slice(code.indexOf('let sidebarPlacement='),code.indexOf('let editorGrid =')).replace('let sidebarPlacement=', 'var sidebarPlacement='));
+  w.eval('var lastPastePointMm=null;function clientToMm(e){return {x:e.clientX,y:e.clientY};}function designPaperBounds(){return {minX:0,minY:0,maxX:100,maxY:100};}');
+  const pointStart=code.indexOf('function placementPointFromEvent('),pointEnd=code.indexOf('window.captureEditorPastePoint=',pointStart);assert.ok(pointStart>=0&&pointEnd>pointStart);w.eval(code.slice(pointStart,pointEnd));
   const defaults=code.slice(code.indexOf('const insertElementDefaults='),code.indexOf('let textClickTimer=')).replace('const insertElementDefaults=','window.insertElementDefaults=');
   w.eval(defaults);
   w.createInsertElementDraft=type=>({...w.insertElementDefaults[type]});

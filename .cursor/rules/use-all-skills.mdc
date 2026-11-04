@@ -1,0 +1,96 @@
+---
+description: Read and apply every installed skill on each prompt
+alwaysApply: true
+---
+
+# Use every installed skill on every prompt
+
+On every user prompt, before answering or editing, read the `SKILL.md` of every
+skill installed under `C:\Users\kkriangkai\.cursor\skills` and apply the ones
+that bear on the task. Reading the list is not enough: open each file.
+
+Installed skills:
+
+- api-and-interface-design
+- browser-testing-with-devtools
+- ci-cd-and-automation
+- cli-a2a
+- cli-backup-sync
+- cli-batches
+- cli-chat
+- cli-compression
+- cli-contexts
+- cli-cost-usage
+- cli-eval
+- cli-health
+- cli-keys
+- cli-mcp
+- cli-models
+- cli-plugins-skills
+- cli-policy-audit
+- cli-providers
+- cli-resilience
+- cli-routing
+- cli-serve
+- cli-setup
+- cli-skill-collector
+- cli-tunnel
+- code-review-and-quality
+- code-simplification
+- config-codex-cli
+- constraint-driven-development
+- context-engineering
+- debugging-and-error-recovery
+- deprecation-and-migration
+- documentation-and-adrs
+- doubt-driven-development
+- frontend-ui-engineering
+- git-workflow-and-versioning
+- graphify
+- idea-refine
+- incremental-implementation
+- interview-me
+- observability-and-instrumentation
+- omni-agents-a2a
+- omni-api-keys
+- omni-auth
+- omni-budget
+- omni-cache
+- omni-cli-tools
+- omni-combos-routing
+- omni-compression
+- omni-context-rtk
+- omni-db-backups
+- omni-github-skills
+- omni-inference
+- omni-mcp
+- omni-models
+- omni-providers
+- omni-proxies
+- omni-resilience
+- omni-settings
+- omni-sync-cloud
+- omni-tunnels
+- omni-usage-logs
+- omni-version-manager
+- omni-webhooks
+- performance-optimization
+- planning-and-task-breakdown
+- ponytail
+- rea-analysis-optimization
+- rea-changelog-update
+- rea-ci-tests-audit
+- rea-tool-design
+- reverse-engineer-anything
+- security-and-hardening
+- shipping-and-launch
+- source-driven-development
+- spec-driven-development
+- test-driven-development
+- using-agent-skills
+
+Each skill lives at `C:\Users\kkriangkai\.cursor\skills\<name>\SKILL.md`.
+
+When skills conflict, project instructions in `AGENTS.md` and the user's direct
+request win. Do not apply a skill that would change behavior the user did not
+ask for; record that it was read and not applicable.

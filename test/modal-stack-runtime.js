@@ -13,7 +13,7 @@ app.whenReady().then(async()=>{try{
  document.getElementById('canvas').focus();const trapped=c.contains(document.activeElement);
  let canvasClicks=0;document.getElementById('canvas').onclick=()=>canvasClicks++;document.getElementById('canvas').click();
  document.getElementById('done').focus();document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',bubbles:true,cancelable:true}));
- const tabWrapped=document.activeElement.getAttribute('aria-label')==='Minimize window';
+ const tabWrapped=document.activeElement.getAttribute('aria-label')==='Close window';
  document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
  await new Promise(resolve=>setTimeout(resolve,50));
  return {visible,trapped,tabWrapped,canvasClicks,parentOpen:p.open,childClosed:!c.open,restored:document.activeElement===opener,parentInert:p.inert};

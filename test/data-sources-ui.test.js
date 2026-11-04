@@ -19,6 +19,30 @@ test('data source dialog actions use the app button hierarchy and responsive foo
   assert.match(source,/@media\(max-width:600px\)\{\.data-source-dialog/);
 });
 
+test('data source sidebar supports drag-to-canvas for field rows and flat category headers',()=>{
+  const source=fs.readFileSync(require.resolve('../gui/data-sources.js'),'utf8');
+  const renderer=fs.readFileSync(require.resolve('../gui/renderer.js'),'utf8');
+  assert.match(source,/dataset\.jobFieldKey/);
+  assert.match(source,/b\.draggable=true;b\.dataset\.jobFieldKey/);
+  assert.match(source,/dataset\.sourceLibrary/);
+  assert.match(source,/dataset\.sourceGlobal/);
+  assert.match(source,/className='source-empty'/);
+  assert.match(source,/textContent='\[none\]'/);
+  assert.match(source,/header\.dataset\.sourceCategory=category/);
+  assert.match(source,/source-category-draggable/);
+  assert.match(source,/COLLAPSIBLE_CATEGORIES/);
+  assert.match(source,/Data Entry Fields','Named Data Sources','Libraries'/);
+  assert.match(source,/COLLAPSIBLE_CATEGORIES\.has\(category\)/);
+  assert.match(source,/materializeInsertPayload/);
+  assert.match(source,/activateFlatCategory/);
+  assert.match(source,/bindFlatCategoryHeader/);
+  assert.match(renderer,/job-field/);
+  assert.match(renderer,/source-category/);
+  assert.match(renderer,/source-group-header\.source-category-draggable/);
+  assert.match(renderer,/DataSourcesUI\?\.materializeInsertPayload/);
+  assert.match(renderer,/sidebarDataFields \.source-item/);
+});
+
 test('data source items use a context menu for CRUD instead of inline icons',()=>{
   const source=fs.readFileSync(require.resolve('../gui/data-sources.js'),'utf8');
   assert.match(source,/source-context-menu/);

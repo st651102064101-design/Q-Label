@@ -102,8 +102,18 @@ test('print action footer is anchored to the bottom of a flex dialog while conte
     assert.equal(style(form).display,'flex');
     assert.equal(style(form).flexDirection,'column');
     assert.equal(style(body).flex,'1 1 0%');
-    assert.equal(style(body).overflow,'auto');
+    assert.equal(style(body).overflowY,'auto');
+    assert.equal(style(body).overflowX,'hidden');
+    assert.equal(style(body).scrollbarGutter,'auto');
     assert.equal(style(footer).flexShrink,'0');
+  }finally{h.close();}
+});
+test('Print dialog keeps header flush by not reserving a dialog-level scrollbar gutter',()=>{
+  const h=harness();try{
+    h.w.eval(fs.readFileSync(require.resolve('../gui/action-button-ui'),'utf8'));
+    const style=h.w.getComputedStyle.bind(h.w),dialog=h.w.el('printDialog');dialog.showModal();
+    assert.notEqual(style(dialog).overflowY,'auto','dialog-level scroll must not reserve a right gutter beside the header');
+    assert.equal(style(dialog).scrollbarGutter,'auto','no stable gutter inset beside the titlebar close control');
   }finally{h.close();}
 });
 test('Print dialog has one Cancel action and semantic SVGs for print controls',()=>{

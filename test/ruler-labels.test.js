@@ -28,16 +28,20 @@ function context(){
   return {value,calls};
 }
 
-test('horizontal ruler numbers are 50% larger and use the same light background as the ruler',()=>{
+test('horizontal ruler numbers use a narrow label band that clears vertical ticks but not strip edges',()=>{
   const {value,calls}=context();
-  RulerLabels.horizontal(value,{pos:120,label:'12'},4,RulerLabels.THICKNESS);
+  const top=4,pad=RulerLabels.THICKNESS,band=RulerLabels.horizontalLabelBandHeight(pad);
+  RulerLabels.horizontal(value,{pos:120,label:'12'},top,pad);
   const text=calls.find(call=>call.type==='fillText');
-  assert.deepEqual(text.args,['12',120,13.75]);
+  assert.deepEqual(text.args,['12',120,top+pad/2]);
   assert.equal(text.fillStyle,'#16a34a');
   assert.equal(text.textAlign,'center');
-  assert.equal(RulerLabels.THICKNESS,19.5);assert.equal(value.font,'600 15px Segoe UI,sans-serif');
-  assert.equal(calls.some(call=>call.type==='clearRect'),false,'labels do not punch a dark hole through the ruler');
-  assert.deepEqual(calls.filter(call=>call.type==='fillRect'),[{type:'fillRect',args:[112.5,4,15,19.5],fillStyle:RulerLabels.BACKGROUND}]);
+  assert.equal(RulerLabels.TICK_STROKE,'#64748b');assert.equal(value.font,'600 15px Segoe UI,sans-serif');
+  assert.equal(calls.some(call=>call.type==='clearRect'),false);
+  assert.deepEqual(calls.filter(call=>call.type==='fillRect'),[
+    {type:'fillRect',args:[112.5,top+(pad-band)/2,15,band],fillStyle:RulerLabels.BACKGROUND}
+  ]);
+  assert.ok(band<pad,'label band stays shorter than the ruler strip');
 });
 
 test('vertical ruler numbers are 50% larger with a matching light background',()=>{
@@ -102,7 +106,18 @@ test('visible ruler ticks include the zero origin and extend to the visible pape
   assert.equal(RulerLabels.tickStartIndex(-20,0,720,20),1,'do not add a zero tick that is above the visible ruler');
   assert.deepEqual(RulerLabels.visibleSpan(0,720,720,82),{start:82,end:720},'the fixed strip covers through the paper bottom after the navbar');
   assert.equal(RulerLabels.visibleHeight(610,636,729,82),636,'extend to the paper bottom when it passes the frame');
-  assert.equal(RulerLabels.visibleHeight(700,636,729,82),647,'clip a frame taller than the remaining viewport');
+  assert.equal(RulerLabels.visibleHeight(700,636,729,82),647,'fill the visible frame when the page is shorter than the viewport');
+  assert.equal(RulerLabels.visibleHeight(700,636,782,82),700,'fill the frame height when the page fits inside the frame');
+});
+
+test('off-paper ruler strip uses workspace tone and paper span keeps ruler background',()=>{
+  const horizontal=context();
+  RulerLabels.paintOffPaperStrip(horizontal.value,'horizontal',400,19.5,24,80,400);
+  RulerLabels.paintPaperStrip(horizontal.value,'horizontal',120,80,400,19.5,24,19.5);
+  assert.deepEqual(horizontal.calls.filter(call=>call.type==='fillRect'),[
+    {type:'fillRect',args:[80,24,320,19.5],fillStyle:RulerLabels.STRIP_OUTSIDE},
+    {type:'fillRect',args:[120,24,80,19.5],fillStyle:RulerLabels.BACKGROUND}
+  ]);
 });
 
 test('ruler background is painted only across the measured paper span',()=>{
@@ -125,6 +140,14 @@ test('paper ruler background is clipped to visible paper bounds',()=>{
   assert.deepEqual(span,{start:19.5,end:60});
   assert.deepEqual(calls.filter(call=>call.type==='fillRect'),[
     {type:'fillRect',args:[19.5,12,40.5,19.5],fillStyle:RulerLabels.BACKGROUND}
+  ]);
+});
+
+test('paintIntersectionCorner fills a plain workspace square at ruler junctions',()=>{
+  const {value,calls}=context();
+  RulerLabels.paintIntersectionCorner(value,4,8,19.5);
+  assert.deepEqual(calls.filter(call=>call.type==='fillRect'),[
+    {type:'fillRect',args:[4,8,19.5,19.5],fillStyle:RulerLabels.STRIP_OUTSIDE},
   ]);
 });
 

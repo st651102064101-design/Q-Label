@@ -8,7 +8,7 @@ const {JSDOM}=require('jsdom');
 test('recent projects switch between grid and accessible list and retain the preference',async()=>{
  const dom=new JSDOM('<!doctype html><body></body>',{runScripts:'dangerously',pretendToBeVisual:true,url:'http://localhost'}),w=dom.window;let opened='';
  w.projectHomeData=()=>({templates:[{file:'one.json',name:'One',width_mm:40,height_mm:20,editable:true}],recentFiles:[{file:'one.json',accessedAt:'2026-10-20T12:00:00Z'}]});w.zebra={loadTemplateRaw:async()=>null};w.selectProjectTemplate=async file=>{opened=file;return true;};
- w.eval(fs.readFileSync(require.resolve('../gui/project-home'),'utf8'));await w.showProjectHome();const list=w.document.querySelector('[data-home-view="list"]'),grid=w.document.querySelector('[data-home-view="grid"]'),recent=w.document.getElementById('phRecent'),all=w.document.getElementById('phProjects');assert.ok(list&&grid);assert.equal(list.getAttribute('aria-pressed'),'true');assert.equal(recent.dataset.view,'list');assert.equal(all.dataset.view,'list');assert.ok(all.querySelector('.ph-recent-date'));
+ w.eval(fs.readFileSync(require.resolve('../gui/project-home'),'utf8'));await w.showProjectHome();const list=w.document.querySelector('[data-home-view="list"]'),grid=w.document.querySelector('[data-home-view="grid"]'),recent=w.document.getElementById('phRecent');assert.ok(list&&grid);assert.equal(list.getAttribute('aria-pressed'),'true');assert.equal(recent.dataset.view,'list');assert.ok(recent.querySelector('.ph-recent-date'));
  list.click();assert.equal(recent.dataset.view,'list');assert.equal(list.getAttribute('aria-pressed'),'true');assert.ok(recent.querySelector('.ph-project-name'));assert.match(recent.textContent,/2026|Oct/);assert.equal(w.localStorage.getItem('projectHomeView'),'list');
  w.refreshProjectHome();assert.equal(recent.dataset.view,'list');recent.querySelector('.ph-project').click();await new Promise(r=>setImmediate(r));assert.equal(opened,'one.json');await w.showProjectHome();grid.click();assert.equal(recent.dataset.view,'grid');assert.equal(grid.getAttribute('aria-pressed'),'true');w.refreshProjectHome();assert.equal(recent.dataset.view,'grid','explicit grid choice persists');dom.window.close();
 });
@@ -145,12 +145,12 @@ test('project cards rotate multi-page previews every three seconds and keep card
   w.selectProjectTemplate=async file=>{openedFile=file;return true;};
   w.eval(fs.readFileSync(require.resolve('../gui/project-home'),'utf8'));w.showProjectHome();await new Promise(resolve=>setImmediate(resolve));
   const multiCards=[...w.document.querySelectorAll('.ph-project[data-template-file="multi.json"]')],singleCards=[...w.document.querySelectorAll('.ph-project[data-template-file="single.json"]')];
-  assert.equal(multiCards.length,2,'recent and all-project views each render the project card');assert.equal(singleCards.length,2);
+  assert.equal(multiCards.length,1,'recent list renders one project card');assert.equal(singleCards.length,1);
   assert.ok(multiCards.every(card=>card.querySelector('.ph-thumb svg')?.dataset.preview==='PAGE ONE'),'multi-page cards begin with the first page preview');
   assert.ok(singleCards.every(card=>card.querySelector('.ph-thumb svg')?.dataset.preview==='SINGLE PAGE'),'single-page cards retain their existing preview');
   assert.ok(singleCards.every(card=>w.getComputedStyle(card.querySelector('.ph-thumb')).backgroundColor==='rgb(229, 231, 235)'),'white blank labels remain visible against the grey thumbnail stage');
   assert.ok(singleCards.every(card=>card.querySelector('.ph-thumb svg')?.getAttribute('width')==='80%'),'blank sheets retain visible grey space around their thumbnail');
-  assert.equal(timers.length,2,'only multi-page cards receive a carousel timer');assert.ok(timers.every(timer=>timer.delay===3000),'each preview rotates on a three-second interval');
+  assert.equal(timers.length,1,'only multi-page cards receive a carousel timer');assert.ok(timers.every(timer=>timer.delay===3000),'each preview rotates on a three-second interval');
   for(const timer of timers)timer.callback();
   assert.ok(multiCards.every(card=>card.querySelector('.ph-thumb svg')?.dataset.preview==='PAGE TWO'),'each card advances to the next template page');
   for(const timer of timers)timer.callback();
@@ -161,7 +161,7 @@ test('project cards rotate multi-page previews every three seconds and keep card
 });
 
 test('home brand image uses an SVG included in the packaged GUI',()=>{
- const source=fs.readFileSync(require.resolve('../gui/project-home'),'utf8');assert.match(source,/src="assets\/branding\/qlabel-icon\.svg"/);assert.ok(fs.existsSync(require('node:path').join(__dirname,'../gui/assets/branding/qlabel-icon.svg')));
+ const source=fs.readFileSync(require.resolve('../gui/project-home'),'utf8');assert.match(source,/src="assets\/branding\/qlabel-icon\.svg"/);const iconPath=require('node:path').join(__dirname,'../gui/assets/branding/qlabel-icon.svg');assert.ok(fs.existsSync(iconPath));const svg=fs.readFileSync(iconPath,'utf8');assert.match(svg,/#16a34a|#15803d|#22c55e/i);assert.doesNotMatch(svg,/#4f46e5|#818cf8|#6366f1/i);
 });
 
 test('missing recent project gives a missing-file dialog and does not switch projects',async()=>{
@@ -169,11 +169,11 @@ test('missing recent project gives a missing-file dialog and does not switch pro
 });
 
 test('recent-row close hides saved and missing projects without deleting files',async()=>{
- const dom=new JSDOM('<!doctype html><body></body>',{runScripts:'dangerously',url:'http://localhost'}),w=dom.window,hidden=new Set(),deleted=[],removed=[];const templates=[{file:'saved.qlabel',name:'Saved',editable:true,width_mm:50,height_mm:30},{file:'missing.qlabel',name:'Missing',editable:true,missing:true,width_mm:0,height_mm:0}];
+ const dom=new JSDOM('<!doctype html><body></body>',{runScripts:'dangerously',url:'http://localhost'}),w=dom.window,hidden=new Set(),deleted=[],removed=[];const templates=[{file:'saved.qlabel',name:'Saved',editable:true,width_mm:50,height_mm:30},{file:'missing.qlabel',name:'Missing',editable:true,missing:true,width_mm:0,height_mm:0},{file:'listed.qlabel',name:'Listed',editable:true,width_mm:10,height_mm:10}];
  let allowRemove=false;w.confirmAction=async request=>{assert.equal(request.title,'Remove from recent projects?');assert.match(request.message,/recent list/);assert.equal(request.confirmLabel,'Remove');return allowRemove;};w.projectHomeData=()=>({templates,hiddenRecentTemplates:[...hidden]});w.zebra={loadTemplateRaw:async()=>null};w.removeProjectFromRecent=async file=>{removed.push(file);hidden.add(file);return {ok:true};};w.deleteProjectTemplate=async t=>{deleted.push(t.file);return {ok:true};};w.eval(fs.readFileSync(require.resolve('../gui/project-home'),'utf8'));await w.showProjectHome();
  const savedButton=w.document.querySelector('#phRecent [data-template-file="saved.qlabel"] .ph-delete');savedButton.click();await new Promise(r=>setImmediate(r));assert.ok(w.document.querySelector('#phRecent [data-template-file="saved.qlabel"]'),'cancel keeps the recent row');assert.deepEqual(removed,[]);
  allowRemove=true;
- for(const file of ['saved.qlabel','missing.qlabel']){const button=w.document.querySelector(`#phRecent [data-template-file="${file}"] .ph-delete`);assert.equal(button.title,'Remove from recent projects');button.click();await new Promise(r=>setImmediate(r));assert.equal(w.document.querySelector(`#phRecent [data-template-file="${file}"]`),null);assert.ok(w.document.querySelector(`#phProjects [data-template-file="${file}"]`));}assert.deepEqual(deleted,[]);assert.deepEqual(removed,['saved.qlabel','missing.qlabel']);dom.window.close();
+ for(const file of ['saved.qlabel','missing.qlabel']){const button=w.document.querySelector(`#phRecent [data-template-file="${file}"] .ph-delete`);assert.equal(button.title,'Remove from recent projects');button.click();await new Promise(r=>setImmediate(r));assert.equal(w.document.querySelector(`#phRecent [data-template-file="${file}"]`),null);}const listedButton=w.document.querySelector('#phRecent [data-template-file="listed.qlabel"] .ph-delete');listedButton.click();await new Promise(r=>setImmediate(r));assert.equal(w.document.querySelector('#phRecent [data-template-file="listed.qlabel"]'),null);assert.deepEqual(deleted,[]);assert.deepEqual(removed,['saved.qlabel','missing.qlabel','listed.qlabel']);dom.window.close();
 });
 
 test('opening a project again restores it to Recent',()=>{
@@ -182,6 +182,10 @@ test('opening a project again restores it to Recent',()=>{
 
 test('project home deduplicates templates with the same project key',()=>{
  const source=fs.readFileSync(require.resolve('../gui/project-home'),'utf8');assert.match(source,/uniqueByProjectKey/);
+});
+
+test('rename project updates recent path so home does not show a stale duplicate',()=>{
+ const renderer=fs.readFileSync(require.resolve('../gui/renderer'),'utf8');assert.match(renderer,/result\.path \? \{ path: result\.path \}/);const main=fs.readFileSync(require.resolve('../gui/main'),'utf8');assert.match(main,/file: targetName, name, path: target/);
 });
 
 test('already-open project is not reopened from the renderer',()=>{
@@ -226,12 +230,12 @@ test('document file launch skips the startup home skeleton',()=>{
  assert.ok(fs.existsSync(require.resolve('../gui/document-launch-defer')));
 });
 
-test('document launches lock the workspace zoom at 77 percent',()=>{
+test('document launches keep the automatic fit at 77 percent while user zoom stays free',()=>{
  const fs=require('node:fs'),vm=require('node:vm'),renderer=fs.readFileSync(require.resolve('../gui/renderer'),'utf8');
  const start=renderer.indexOf('let previewZoom ='),end=renderer.indexOf("el('previewFitPage')?.addEventListener",start);
  const classes=new Set(['qlabel-editor-from-file']);let control;
  const ctx={document:{documentElement:{classList:{contains:x=>classes.has(x)}}},window:{PreviewNavigation:{createMiddlePanState:()=>({})}},el:id=>id==='previewZoomValue'?(control||(control={textContent:''})):null};
- vm.runInNewContext(renderer.slice(start,end)+`;syncPreviewZoomControl();setPreviewZoom(2);fitPreviewPage();globalThis.result={zoom:previewZoom,target:previewZoomTarget};`,ctx);
+ vm.runInNewContext(renderer.slice(start,end)+`;syncPreviewZoomControl();fitPreviewPage();globalThis.result={zoom:previewZoom,target:previewZoomTarget};`,ctx);
  assert.equal(ctx.result.zoom,.77);assert.equal(ctx.result.target,.77);assert.equal(control.textContent,'77%');
 });
 
@@ -315,10 +319,37 @@ test('opening a qlabel file closes and blocks the new label wizard',()=>{
  assert.match(renderer,/templateListReady/);
 });
 
+test('recent projects paginate ten at a time with More documents',async()=>{
+ const dom=new JSDOM('<!doctype html><html><head></head><body></body></html>',{runScripts:'dangerously',pretendToBeVisual:true,url:'http://localhost'}),w=dom.window;
+ const templates=Array.from({length:15},(_,i)=>({file:`label-${i}.qlabel`,name:`Label ${i}`,width_mm:40,height_mm:20,editable:true}));
+ w.projectHomeData=()=>({templates});w.zebra={loadTemplateRaw:async()=>null};w.selectProjectTemplate=async()=>true;
+ w.eval(fs.readFileSync(require.resolve('../gui/project-home'),'utf8'));
+ await w.showProjectHome();
+ assert.equal(w.document.querySelectorAll('#phRecent .ph-project').length,10);
+ const more=w.document.getElementById('phMoreDocuments');
+ assert.equal(more.hidden,false);
+ assert.match(more.textContent,/More documents/);
+ more.click();
+ assert.equal(w.document.querySelectorAll('#phRecent .ph-project').length,15);
+ assert.equal(more.hidden,true);
+ w.hideProjectHome();
+ await w.showProjectHome();
+ assert.equal(w.document.querySelectorAll('#phRecent .ph-project').length,10,'returning to Home resets pagination');
+ assert.doesNotMatch(fs.readFileSync(require.resolve('../gui/project-home'),'utf8'),/Browse all labels|id="phAll"|id="phProjects"/);
+ dom.window.close();
+});
+
 test('project cards never show loading text and the startup cover waits for thumbnails',async()=>{
  const dom=new JSDOM('<!doctype html><body></body>',{runScripts:'dangerously',pretendToBeVisual:true,url:'http://localhost'}),w=dom.window;
  w.projectHomeData=()=>({templates:[{file:'one.json',name:'One',width_mm:40,height_mm:20,editable:true}],recentFiles:[]});w.zebra={loadTemplateRaw:async()=>null};w.selectProjectTemplate=async()=>true;
  const source=fs.readFileSync(require.resolve('../gui/project-home'),'utf8');
  assert.doesNotMatch(source,/Loading preview|Preview unavailable|ph-thumb-loading/);assert.match(source,/Promise\.allSettled\(pendingThumbs\)/);
  w.eval(source);await w.showProjectHome();assert.doesNotMatch(w.document.getElementById('phRecent').textContent,/Loading preview/);
+});
+
+test('startup skeleton sweeps left to right and mirrors the Home sections',()=>{
+ const html=fs.readFileSync(require.resolve('../gui/index.html'),'utf8');
+ assert.match(html,/@keyframes homeSkeletonShimmer\{from\{background-position:120% 0\}to\{background-position:-120% 0\}\}/);
+ assert.doesNotMatch(html,/qlabel-startup-home #startupHomeSkeleton i,[\s\S]{0,160}animation: none !important/);
+ for(const part of ['sk-brand','sk-ico','sk-toggle','sk-section-end'])assert.ok(html.includes(part),part);
 });

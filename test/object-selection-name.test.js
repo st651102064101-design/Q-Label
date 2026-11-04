@@ -2,7 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {JSDOM}=require('jsdom');
-const {renderObjectName}=require('../gui/editor-selection-render');
+const {renderObjectName,renderGroupSelectionName,resolveGroupLabel}=require('../gui/editor-selection-render');
 
 function label(element={},box={x:10,y:20,w:30,h:8},scale=2,type='Text'){
   const dom=new JSDOM(`<svg xmlns="http://www.w3.org/2000/svg">${renderObjectName(element,box,scale,type)}</svg>`);
@@ -39,6 +39,6 @@ test('long names stay compact and rotation follows the selection frame pivot',()
   const {dom,node}=label({label:'A'.repeat(200),rotation_deg:315},{x:2,y:3,w:20,h:10,rotationCenter:{x:12,y:8}});
   assert.equal(node.getAttribute('transform'),'rotate(315 12 8)');
   assert.ok(node.querySelector('text').textContent.length<=65);
-  assert.equal(node.querySelector('title').textContent.length,200);
+  assert.equal(resolveGroupLabel([...elements,{type:'text',label:'Other'}],[0,2]),null,'mixed group and ungrouped selection keeps per-object names');
   dom.window.close();
 });

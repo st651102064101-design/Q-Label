@@ -67,3 +67,45 @@ test('zoom and pan frames do not rebuild the label or the ruler',()=>{
   const stop=source.slice(source.indexOf('function stopPreviewZoom'),source.indexOf('function previewFitZoom'));
   assert.equal(stop.includes('drawEditorCanvas'),false);
 });
+test('preview pan and zoom frames refresh rulers without rebuilding the label',()=>{
+  const source=require('node:fs').readFileSync(require.resolve('../gui/renderer'),'utf8');
+  const transform=source.slice(source.indexOf('function writePreviewTransform'),source.indexOf('function applyPreviewZoom'));
+  const zoom=source.slice(source.indexOf('function applyPreviewZoom'),source.indexOf('function bindPreviewNavigation'));
+  assert.match(transform,/updatePreviewRuler\(\)/);
+  assert.match(zoom,/updatePreviewRuler\(\)/);
+  assert.match(transform,/syncEditorOverlayToPreviewZoom\(\)/);
+  assert.match(zoom,/syncEditorOverlayToPreviewZoom\(\)/);
+  assert.match(source,/function syncEditorOverlayToPreviewZoom\(\)/);
+  assert.match(source,/'\|z'\+zoomKey/);
+  const ruler=source.slice(source.indexOf('function updatePreviewRuler'),source.indexOf('function syncVisibleNavbarHeight'));
+  assert.equal(ruler.includes("preview-navigating"),false);
+});
+test('drawPreviewRuler keeps the left ruler and full-width top strip',()=>{
+  const source=require('node:fs').readFileSync(require.resolve('../gui/renderer'),'utf8');
+  const draw=source.slice(source.indexOf('function drawPreviewRuler'),source.indexOf('function svgTextAlphabeticBaseline'));
+  assert.match(draw,/yRulerHeight=Math\.max\(frameRulerBottom,window\.RulerLabels\.visibleHeight\(h,paperBottom,/);
+  assert.equal(draw.includes('sr.height'),false);
+  assert.match(draw,/clipPath=`inset\(\$\{rulerTop\}px \$\{scrollbarGutter\}px \$\{scrollbarGutter\}px/);
+  assert.doesNotMatch(draw,/h-paperBottom\}px/);
+  assert.match(draw,/paperRight<frameRulerRight\)window\.RulerLabels\.paintOffPaperStrip\(c,'horizontal'/);
+  assert.match(draw,/axis\(frameRulerRight,ox,paperW/);
+  assert.match(draw,/paintIntersectionCorner\(c,Math\.max\(rulerInset,frameRulerRight-cornerSize\),rulerTop,cornerSize\)/);
+  assert.match(draw,/paintIntersectionCorner\(c,rulerInset,Math\.max\(rulerTop\+pad,frameRulerBottom-cornerSize\),cornerSize\)/);
+});
+test('preview paper geometry follows the label face through the SVG transform',()=>{
+  const source=require('node:fs').readFileSync(require.resolve('../gui/renderer'),'utf8');
+  assert.match(source,/function previewLabelFaceUserRect/);
+  assert.match(source,/previewPaperScreenRect[\s\S]*?getScreenCTM\(\)/);
+  assert.doesNotMatch(source,/previewPaperScreenRect[\s\S]*?previewZoomLayout\.width\*scale/);
+});
+test('fit page uses the ruler-adjusted content viewport for zoom and centering',()=>{
+  const source=require('node:fs').readFileSync(require.resolve('../gui/renderer'),'utf8');
+  const fit=source.slice(source.indexOf('function fitPreviewPage'),source.indexOf('function sizePreviewCanvas'));
+  const size=source.slice(source.indexOf('function sizePreviewCanvas'),source.indexOf('function writePreviewTransform'));
+  const zoom=source.slice(source.indexOf('function previewFitZoom'),source.indexOf('function fitPreviewPage'));
+  assert.match(source,/function previewContentViewport\(frame\)/);
+  assert.match(fit,/previewContentViewport\(frame\)/);
+  assert.match(fit,/previewPaperScreenRect\(frame,svg\)/);
+  assert.match(size,/previewContentViewport\(frame\)/);
+  assert.match(zoom,/previewContentViewport\(frame\)/);
+});

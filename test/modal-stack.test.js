@@ -22,7 +22,7 @@ test('nested dialogs keep ancestors visible, trap focus and restore the opener',
  assert.ok(child.contains(w.document.activeElement));
  w.document.getElementById('last').focus();
  w.document.activeElement.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Tab',bubbles:true,cancelable:true}));
- assert.equal(w.document.activeElement.getAttribute('aria-label'),'Minimize window');
+ assert.equal(w.document.activeElement.getAttribute('aria-label'),'Close window');
  child.close();assert.equal(parent.inert,false);assert.equal(w.document.activeElement.id,'opener');
  dom.window.close();
 });
@@ -54,13 +54,17 @@ test('custom dialog overlay rises above an existing floating parent',()=>{
  assert.ok(Number(overlay.style.zIndex)>Number(parent.style.zIndex));
  w.ModalWindowStack.closeCustom(overlay.firstElementChild);assert.equal(overlay.style.zIndex,'100');dom.window.close();
 });
-test('minimizing the active modal hides only it and restores it from the dock',()=>{
+test('current close-only modal chrome preserves the active child and blocks minimizing',()=>{
  const {dom,w,parent,child}=fixture();parent.showModal();child.showModal();
- const minimize=child.querySelector('[aria-label="Minimize window"]');assert.ok(minimize);assert.equal(minimize.disabled,false);
- minimize.click();assert.equal(child.open,true,'minimize does not close the modal');assert.equal(w.ModalWindowStack.top(),parent,'parent modal becomes active');assert.equal(w.getComputedStyle(child).display,'none','only the child modal is hidden');
- const restore=w.document.querySelector('.modal-window-dock button');assert.ok(restore,'hidden modal has a restore control');restore.click();assert.equal(w.ModalWindowStack.top(),child,'restoring returns the child to the top');assert.notEqual(w.getComputedStyle(child).display,'none');
+ assert.equal(child.querySelector('[aria-label="Minimize window"]'),null);
+ assert.equal(child.querySelector('[aria-label="Maximize window"]'),null);
+ assert.ok(child.querySelector('[aria-label="Close window"]'));
+ assert.equal(w.ModalWindowStack.minimizeTop(),false);
+ assert.equal(w.ModalWindowStack.top(),child);assert.equal(child.open,true);assert.equal(parent.open,true);
+ assert.notEqual(w.getComputedStyle(child).display,'none');
  dom.window.close();
 });
+
 test('native-window close routing can close only the active modal',()=>{
  const {dom,w,parent,child}=fixture();parent.showModal();child.showModal();
  assert.equal(typeof w.ModalWindowStack.closeTop,'function');assert.equal(w.ModalWindowStack.closeTop(),true);assert.equal(child.open,false);assert.equal(parent.open,true);assert.equal(w.ModalWindowStack.top(),parent);

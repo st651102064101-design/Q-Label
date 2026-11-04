@@ -11,7 +11,7 @@ test('stroke-width button shows its green outer ring only while hovered',()=>{
   assert.equal(ring.getAttribute('visibility'),'hidden');
   hit.dispatchEvent(new dom.window.Event('pointerover',{bubbles:true}));
   assert.equal(ring.getAttribute('visibility'),'visible');
-  assert.equal(ring.getAttribute('stroke'),'#16a34a');
+  assert.equal(ring.getAttribute('stroke'),'#4f46e5');
   assert.equal(ring.getAttribute('r'),'17');
   hit.dispatchEvent(new dom.window.Event('pointerout',{bubbles:true}));
   assert.equal(ring.getAttribute('visibility'),'hidden');

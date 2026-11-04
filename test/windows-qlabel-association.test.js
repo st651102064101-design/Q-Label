@@ -5,12 +5,40 @@ const fs = require('node:fs');
 const path = require('node:path');
 const association = require('../lib/windows-qlabel-association');
 
-test('resolveDocumentIconPath finds build icon.ico', () => {
+test('resolveDocumentIconPath finds the document icon', () => {
   const icon = association.resolveDocumentIconPath({
-    iconPath: path.join(__dirname, '../build/icon.ico'),
+    iconPath: path.join(__dirname, '../build/qlabel-project.ico'),
   });
   assert.ok(icon);
   assert.equal(fs.existsSync(icon), true);
+});
+
+test('application and document icons are different assets', () => {
+  const appIco = path.join(__dirname, '../build/icon.ico');
+  const docIco = path.join(__dirname, '../build/qlabel-project.ico');
+  assert.ok(fs.existsSync(appIco));
+  assert.ok(fs.existsSync(docIco));
+  assert.notEqual(fs.readFileSync(appIco).compare(fs.readFileSync(docIco)), 0);
+  const appSvg = fs.readFileSync(path.join(__dirname, '../build/icon.svg'), 'utf8');
+  const docSvg = fs.readFileSync(path.join(__dirname, '../build/qlabel-document.svg'), 'utf8');
+  assert.match(appSvg, /rx="110"/);
+  assert.match(docSvg, /data-document-icon="label-tag-v1490"/);
+  assert.match(docSvg, /id="tagBody"/);
+  assert.match(docSvg, /rotate\(-10\)/);
+  assert.match(docSvg, /#15803d/);
+  assert.doesNotMatch(docSvg, /v356H72|l108 108|fill="#185c37"/);
+  assert.doesNotMatch(docSvg, /rx="110"/);
+});
+
+test('resolveApplicationExecutablePath never returns node.exe', () => {
+  const exe = association.resolveApplicationExecutablePath({
+    appPath: 'C:\\Program Files\\nodejs\\node.exe',
+  });
+  if (exe) assert.equal(association.isNodeRuntimeExecutable(exe), false);
+  assert.equal(association.isNodeRuntimeExecutable('C:\\Program Files\\nodejs\\node.exe'), true);
+  assert.equal(association.isNodeRuntimeExecutable('C:\\electron\\electron.exe'), true);
+  assert.equal(association.CLIENT_NAME, 'Q Label');
+  assert.equal(association.PROG_ID, 'QLabel.LabelDocument');
 });
 
 test('registerWindowsQlabelDocumentType skips non-Windows', () => {

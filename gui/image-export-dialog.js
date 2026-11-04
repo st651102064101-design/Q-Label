@@ -21,5 +21,5 @@
    const ctx=canvas.getContext('2d');if(['grayscale','mono'].includes(plan.options.colors)){const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);ImageExport.convertPixels(pixels.data,plan.options.colors);ctx.putImageData(pixels,0,0);}
    const result=await ImageExport.deliver(plan,canvas.toDataURL('image/png'),window.zebra,job.template.name||'label');if(!result.canceled){dialog.close();if(job.editor)setEditorStatus('ok',plan.options.destination==='clipboard'?'Image copied to clipboard.':(plan.options.destination==='pdf'?'PDF saved: ':'Image saved: ')+result.path);else setStatus('ok','Image exported.');}
  }catch(e){error.textContent=e.message||String(e);}finally{busy=false;submit.disabled=false;}});
- document.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='e'){event.preventDefault();if(!dialog.open)window.openImageExport(event.shiftKey?{destination:'pdf'}:{});}});
+ document.addEventListener('keydown',event=>{const key=window.KeyboardPhysicalKey?.shortcutKey?.(event)??String(event.key||'').toLowerCase();if((event.ctrlKey||event.metaKey)&&key==='e'){event.preventDefault();if(!dialog.open)window.openImageExport(event.shiftKey?{destination:'pdf'}:{});}});
 })();

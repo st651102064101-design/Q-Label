@@ -32,12 +32,21 @@
   }
   function removeBackground(element) {
     if(element?.type!=='image'||element.placeholder||element.table_model||element.barcode_spec||element.shape_preset)throw new Error('Select a picture or SVG first.');
+    if(element.source_format==='svg'){
+      element.transparent_background=true;
+      element.text_background='none';
+      element.text_inverse=false;
+      delete element.picture_ink_preview;
+      return element;
+    }
     // The embedded bitmap stores ink only; white pixels are represented by zero bits.
     // Validate it before removing the separate background painted by the preview.
     raster(element,Number(element.bitmap_width),Number(element.bitmap_height));
     element.transparent_background=true;
     element.text_background='none';
     element.text_inverse=false;
+    element.picture_ink_preview=true;
+    delete element.color_image_data;
     return element;
   }
   const api = { isValidRaster, raster, runs, removeBackground };

@@ -50,6 +50,39 @@ test('wizard previews retain a grey backing and visible continuation around the 
 });
 
 
+test('page setup die-cut shape preview keeps square grey gap behind rounded faces',()=>{
+ const dom=new JSDOM('<div id="pageSetupDialog"><div id="psPreview"></div></div>',{runScripts:'dangerously',url:'http://localhost'}),w=dom.window;
+ w.mmToUnit=(v,u)=>u==='in'?Number((Number(v)/25.4).toFixed(4)):Number(v);
+ w.eval(fs.readFileSync(require.resolve('../gui/modal-preview'),'utf8'));
+ const target=w.document.getElementById('psPreview');
+ const template={width_mm:101.6,height_mm:101.6,label_shape:'rounded',corner_radius_mm:50.8,stock:{printer_type:'Sheet',type:'die-cut'},page:{enabled:true,width_mm:101.6,height_mm:101.6,rows:1,columns:1,left_mm:0,right_mm:0,top_mm:0,bottom_mm:0,gap_x_mm:0,gap_y_mm:0}};
+ w.PaperPreview.render(target,template,'mm',false,false,'Shape');
+ const backing=target.querySelector('svg > rect:nth-of-type(2)'),gap=target.querySelector('[data-preview-gap-backing]'),cell=target.querySelector('[data-preview-cell]');
+ assert.equal(backing.getAttribute('fill'),'#ffffff','sheet outline stays white while gap grey is drawn per cell');
+ assert.equal(backing.getAttribute('rx'),null,'sheet outline stays square while the label face rounds');
+ assert.equal(gap?.getAttribute('fill'),'#d2d2d2','non-printable gap uses flat grey backing');
+ assert.equal(gap?.getAttribute('rx'),null,'gap backing stays square while the label face rounds');
+ assert.ok(cell&&Number(cell.getAttribute('rx'))>0,'label face remains visibly rounded');
+ assert.equal(target.querySelector('svg').getAttribute('data-compact-page-preview'),'true','sheet page setup uses a shorter top-aligned preview');
+ dom.window.close();
+});
+
+test('page setup roll shape preview keeps square grey gap behind rounded faces',()=>{
+ const dom=new JSDOM('<div id="pageSetupDialog"><div id="psPreview"></div></div>',{runScripts:'dangerously',url:'http://localhost'}),w=dom.window;
+ w.mmToUnit=(v,u)=>u==='in'?Number((Number(v)/25.4).toFixed(4)):Number(v);
+ w.eval(fs.readFileSync(require.resolve('../gui/modal-preview'),'utf8'));
+ const target=w.document.getElementById('psPreview');
+ const template={width_mm:101.6,height_mm:101.6,label_shape:'rounded',corner_radius_mm:50.8,stock:{printer_type:'Roll',type:'die-cut'},page:{enabled:true,width_mm:101.6,height_mm:101.6,rows:1,columns:1,left_mm:0,right_mm:0,top_mm:0,bottom_mm:0,gap_x_mm:0,gap_y_mm:0}};
+ w.PaperPreview.render(target,template,'mm',false,false,'Shape');
+ const backing=target.querySelector('svg > rect:nth-of-type(2)'),gap=target.querySelector('[data-preview-gap-backing]'),continuation=target.querySelector('[data-paper-continuation]');
+ assert.equal(backing.getAttribute('rx'),null,'roll backing strip stays square in Page Setup');
+ assert.equal(gap?.getAttribute('fill'),'#d2d2d2','die-cut gap uses flat grey behind the rounded face');
+ assert.equal(gap?.getAttribute('rx'),null,'gap backing does not follow label curvature');
+ assert.ok(continuation,'roll preview keeps neighbouring label fragments');
+ assert.equal(continuation.getAttribute('filter'),null,'Page Setup omits white lift filter that rounds grey backing');
+ dom.window.close();
+});
+
 test('wizard shape previews use blue backgrounds and finished preview omits gaps',()=>{
  const dom=new JSDOM('<svg id="preview"></svg>',{runScripts:'dangerously'}),w=dom.window;w.eval(fs.readFileSync(require.resolve('../gui/modal-preview'),'utf8'));const svg=w.document.getElementById('preview');
  for(const shape of ['rectangle','rounded','ellipse','circle']){const t={width_mm:101.6,height_mm:101.6,label_shape:shape};w.PaperPreview.renderReferenceRoll(svg,t,{wizardPreview:true});assert.match(svg.querySelector('[data-reference-background]').getAttribute('fill'),/^url\(#/);assert.ok(svg.querySelector('[data-paper-continuation]'));w.PaperPreview.renderSingleSheet(svg,t,{finished:true});assert.match(svg.querySelector('[data-reference-background]').getAttribute('fill'),/^url\(#/);assert.equal(svg.querySelector('[data-paper-continuation]'),null);assert.equal(svg.querySelector('[data-reference-liner]'),null);assert.ok(svg.querySelector('[data-preview-cell]'));}dom.window.close();

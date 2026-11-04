@@ -31,7 +31,28 @@
       onItem?.(b,item);
       if(item.detail)b.addEventListener('pointerenter',()=>showTip(menu,b,item));
       if(item.detail)b.addEventListener('focus',()=>showTip(menu,b,item));
-      b.onclick=()=>{close();onPick(item.value);};
+      if(className.includes('tool-menu')&&!item.disabled){
+        b.addEventListener('pointerdown',event=>{
+          if(event.button!==0)return;
+          const payload=root.ToolPlacement?.payload(b);
+          if(!payload||!root.armSidebarPlacement)return;
+          if(payload.kind==='tool'&&(payload.value==='image'||payload.value==='svg'))return;
+          event.preventDefault();
+          root.armSidebarPlacement(b,payload);
+        },true);
+      }
+      b.onclick=()=>{
+        close();
+        if(className.includes('tool-menu')){
+          const payload=root.ToolPlacement?.payload(b);
+          if(payload&&root.armSidebarPlacement){
+            if(payload.kind==='tool'&&(payload.value==='image'||payload.value==='svg')){onPick?.(item.value);return;}
+            root.armSidebarPlacement(b,payload);
+            return;
+          }
+        }
+        onPick?.(item.value);
+      };
       if(item.grid){if(!grid){grid=doc.createElement('div');grid.className='line-menu-grid';menu.append(grid);}grid.append(b);}else{grid=null;menu.append(b);}
     }
     menu.onkeydown=event=>{

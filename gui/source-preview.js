@@ -9,9 +9,9 @@
       const key=JSON.stringify([template.sourceDefinitions,template.sourceLibraries,database,(template.elements||[]).map(e=>[e.id,e.type,e.dataSourceRefs,e.text,e.source_picture,e.barcode_spec,e.gs1,e.font_family,e.data_prefix,e.data_suffix,e.data_transform,e.enabled]),input,context]);
       let entry=cache.get(key);
       if(!entry){
-        entry={now:context.now??Date.now(),inputs:null};cache.set(key,entry);const generation=epoch;
+        entry={inputs:null};cache.set(key,entry);const generation=epoch;
         const snapshot=structuredClone(template);
-        entry.promise=Promise.resolve().then(()=>collectInputs(snapshot,{...context,mode:'preview',now:entry.now,inputs:input})).then(inputs=>{
+        entry.promise=Promise.resolve().then(()=>collectInputs(snapshot,{...context,mode:'preview',now:context.now??Date.now(),inputs:input})).then(inputs=>{
           if(generation!==epoch)return;entry.inputs=inputs;onReady(snapshot);
         },error=>{
           if(generation!==epoch)return;entry.inputs={sourceErrors:Object.fromEntries(Object.keys(template.sourceDefinitions||{}).map(id=>[id,error.message]))};onReady(snapshot);

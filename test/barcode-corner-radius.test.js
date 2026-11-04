@@ -47,6 +47,18 @@ test('catalog bar height prefers bars-only bitmap over stale height_mm', () => {
   }, 40) - 10) < 0.01);
 });
 
+test('catalog bar height uses full bitmap aspect when HRI is embedded in the raster', () => {
+  assert.ok(Math.abs(catalogBarHeightMm({
+    type: 'image',
+    width_mm: 40,
+    height_mm: 8,
+    bar_height_mm: 12,
+    barcode_spec: { bcid: 'code128', show_text: true },
+    bitmap_width: 100,
+    bitmap_height: 50,
+  }, 40) - 20) < 0.01);
+});
+
 test('draft barcode boxes keep the XML height instead of the encoded bitmap aspect', () => {
   assert.equal(catalogBarHeightMm({
     type: 'image',

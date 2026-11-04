@@ -18,7 +18,7 @@ test('Duplicate assigns new source identities before rendering or insertion',()=
   const fs=require('node:fs'),vm=require('node:vm'),source=fs.readFileSync(require.resolve('../gui/renderer'),'utf8');
   const doc=Model.migrate({elements:[{type:'text',text:'original',x_mm:0,y_mm:0}]}),original=structuredClone(doc.elements[0]);
   const context={editing:doc,editorSelection:new Set([0]),editorSel:0,window:{SourceModel:Model},freshGroupIds:v=>v,readEditorIntoDraft(){},pushSnapshot(){},noteRecentObjectUsage(){},refreshEditorUI(){assert.notEqual(doc.elements[1].id,original.id);},updateUndoButtons(){},touchEditor(){}};
-  vm.createContext(context);vm.runInContext(source.slice(source.indexOf('function duplicateSelectedElement()'),source.indexOf('function selectAllEditorElements()')),context);context.duplicateSelectedElement();
+  vm.createContext(context);vm.runInContext(require('./helpers/renderer-selection').source,context);vm.runInContext(source.slice(source.indexOf('function duplicateSelectedElement()'),source.indexOf('function selectAllEditorElements()')),context);context.duplicateSelectedElement();
   assert.equal(doc.elements[0].id,original.id);assert.notEqual(doc.elements[1].dataSourceRefs[0],original.dataSourceRefs[0]);
 });
 test('migration preserves literal/token order and shared references without mutating the input',()=>{
@@ -128,7 +128,7 @@ test('clipboard snapshot imports data into another project without overwriting c
 test('renderer Copy/Paste preserves copied source values after changing projects',()=>{
   const fs=require('node:fs'),vm=require('node:vm'),source=fs.readFileSync(require.resolve('../gui/renderer'),'utf8'),original=Model.migrate({elements:[{type:'text',text:'COPIED',x_mm:1,y_mm:1}]}),target=Model.migrate({elements:[{type:'text',text:'TARGET'}]});
   const context={structuredClone,editing:original,editorSelection:new Set([0]),editorSel:0,elementClipboard:null,elementClipboardSources:null,window:{SourceModel:Model,LabelPreview:{computeBoxes:()=>[{x:1,y:1,w:2,h:2}]}},document:{dispatchEvent(){}},Event:class{},lastPastePointMm:null,editorGrid:{snap:false},freshGroupIds:v=>v,designPaperBounds:()=>({x:0,y:0,width:60,height:30}),sampleData:()=>({}),readEditorIntoDraft(){},pushSnapshot(){},noteRecentObjectUsage(){},refreshEditorUI(){},updateUndoButtons(){},touchEditor(){}};
-  vm.createContext(context);vm.runInContext(source.slice(source.indexOf('function copySelectedElement('),source.indexOf('function deleteSelectedElement()')),context);
+  vm.createContext(context);vm.runInContext(require('./helpers/renderer-selection').source,context);vm.runInContext(source.slice(source.indexOf('function copySelectedElement('),source.indexOf('function deleteSelectedElement()')),context);
   context.copySelectedElement();context.editing=target;context.pasteElement();
   const pasted=target.elements[1],definition=target.sourceDefinitions[pasted.dataSourceRefs[0]];assert.ok(definition);assert.equal(definition.config.value,'COPIED');assert.notEqual(pasted.id,original.elements[0].id);
 });

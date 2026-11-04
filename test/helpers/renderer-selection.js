@@ -1,0 +1,2 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path');const renderer=fs.readFileSync(path.join(__dirname,'../../gui/renderer.js'),'utf8'),start=renderer.indexOf('function resolveEditorObjectIndices('),end=renderer.indexOf('\nfunction duplicateSelectedElement(',start);if(start<0||end<0)throw Error('Production selection resolver boundary changed.');const source=renderer.slice(start,end);module.exports={source,installWindow:window=>window.eval(source)};

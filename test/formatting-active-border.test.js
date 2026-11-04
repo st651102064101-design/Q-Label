@@ -1,0 +1,50 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { JSDOM } = require('jsdom');
+
+test('active formatting buttons keep a full outer border without clipping', () => {
+  const toolbar = fs.readFileSync(require.resolve('../gui/formatting-toolbar.js'), 'utf8');
+  assert.match(toolbar, /\.text-format-row button\.is-active[\s\S]*border:1px solid #ca8a04!important/);
+  assert.match(toolbar, /text-format-line:first-child\{[^}]*overflow-y:visible/);
+  assert.doesNotMatch(toolbar, /box-shadow:inset 0 0 0 1px #ca8a04/);
+  assert.match(toolbar, /text-format-row button\[aria-pressed=true\]:not\(:disabled\):hover[\s\S]*border:1px solid #ca8a04!important/);
+  assert.match(toolbar, /fontSizeField\.parentElement\?\.after\(fontSizeSteps\)/);
+  assert.match(toolbar, /\.edbar #ribbon-home \.text-format-row button\[aria-pressed=true\][\s\S]*border-color:#ca8a04!important/);
+  assert.match(toolbar, /\.edbar #ribbon-home \.text-format-row button:not\(:disabled\)[\s\S]*:hover[\s\S]*border-color:transparent!important/);
+
+  const dom = new JSDOM('<!doctype html><body><div id="ribbon-home"></div></body>', { runScripts: 'dangerously', url: 'http://localhost' });
+  const w = dom.window;
+  w.mmToUnit = (v) => Number(v);
+  w.unitToMm = (v) => Number(v);
+  w.unitSuffix = () => 'mm';
+  w.measureUnit = () => 'mm';
+  w.measureDpi = () => 203;
+  w.editing = { dpi: 203, elements: [{ type: 'text', text: 'Hi', bold: true, font_family: 'Arial', font_size_pt: 11 }] };
+  w.editorSel = 0;
+  w.editorSelection = new Set([0]);
+  w.readEditorIntoDraft = () => {};
+  w.pushSnapshot = () => {};
+  w.renderEditorElements = () => {};
+  w.drawEditorCanvas = () => {};
+  w.touchEditor = () => {};
+  w.persistEditor = async () => {};
+  w.sampleData = () => ({});
+  w.eval(fs.readFileSync(require.resolve('../gui/ribbon-color-icons.js'), 'utf8'));
+  w.eval(fs.readFileSync(require.resolve('../gui/formatting-capabilities.js'), 'utf8'));
+  require('./helpers/renderer-selection').installWindow(w);
+  w.eval(fs.readFileSync(require.resolve('../gui/formatting-toolbar.js'), 'utf8'));
+  const bold = w.document.querySelector('button[data-text-format="bold"]');
+  assert.ok(bold);
+  bold.setAttribute('aria-pressed', 'true');
+  bold.classList.add('is-active');
+  const style = w.getComputedStyle(bold);
+  assert.equal(style.borderTopWidth, '1px');
+  assert.equal(style.borderRightWidth, '1px');
+  assert.equal(style.borderBottomWidth, '1px');
+  assert.equal(style.borderLeftWidth, '1px');
+  assert.match(style.borderTopColor, /rgb\(202, 138, 4\)|#ca8a04/i);
+  dom.window.close();
+});

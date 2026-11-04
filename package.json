@@ -1,7 +1,7 @@
 {
   "name": "q-label",
-  "version": "1.0.417",
-  "displayVersion": "1.417",
+  "version": "1.0.510",
+  "displayVersion": "0.1782",
   "description": "Q LABEL label designer and Zebra label printing desktop app.",
   "main": "gui/main.js",
   "type": "commonjs",
@@ -27,7 +27,8 @@
     "dist": "electron-builder --win",
     "dist:portable": "electron-builder --win portable",
     "dist:installer": "node scripts/build-installer.js",
-    "pack:exe": "node scripts/package-win.js"
+    "pack:exe": "node scripts/package-win.js",
+    "patch:win-exe": "node scripts/patch-windows-exe-brand.js"
   },
   "keywords": [
     "zebra",
@@ -61,7 +62,8 @@
     "electron": "^31.0.0",
     "electron-builder": "^24.13.3",
     "esbuild": "^0.28.2",
-    "jsdom": "^30.1.2"
+    "jsdom": "^30.1.2",
+    "rcedit": "^4.0.1"
   },
   "build": {
     "asar": false,
@@ -90,15 +92,59 @@
       },
       {
         "from": "build/icon.ico",
+        "to": "qlabel-app.ico"
+      },
+      {
+        "from": "build/qlabel-file-v1458.ico",
+        "to": "qlabel-file-v1458.ico"
+      },
+      {
+        "from": "build/qlabel-file-v1490.ico",
+        "to": "qlabel-file-v1490.ico"
+      },
+      {
+        "from": "build/qlabel-file-v1457.ico",
+        "to": "qlabel-file-v1457.ico"
+      },
+      {
+        "from": "build/qlabel-file-v1456.ico",
+        "to": "qlabel-file-v1456.ico"
+      },
+      {
+        "from": "build/qlabel-file-v1451.ico",
+        "to": "qlabel-file-v1451.ico"
+      },
+      {
+        "from": "build/qlabel-file-v1450.ico",
+        "to": "qlabel-file-v1450.ico"
+      },
+      {
+        "from": "build/qlabel-file-v1449.ico",
+        "to": "qlabel-file-v1449.ico"
+      },
+      {
+        "from": "build/qlabel-file-v1448.ico",
+        "to": "qlabel-file-v1448.ico"
+      },
+      {
+        "from": "build/qlabel-worddoc.ico",
+        "to": "qlabel-worddoc.ico"
+      },
+      {
+        "from": "build/qlabel-project.ico",
+        "to": "qlabel-project.ico"
+      },
+      {
+        "from": "build/qlabel-document.ico",
         "to": "qlabel-document.ico"
       }
     ],
     "fileAssociations": [
       {
         "ext": "qlabel",
-        "name": "QLabelDocument",
-        "description": "Q LABEL label design document",
-        "icon": "build/icon.ico",
+        "name": "QLabel.LabelDocument",
+        "description": "Q Label document",
+        "icon": "build/qlabel-file-v1490.ico",
         "role": "Editor"
       }
     ],

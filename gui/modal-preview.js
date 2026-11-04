@@ -23,6 +23,7 @@
   function render(target,template,unit='mm',artwork=false,workspace=false,section='Layout'){
     if(!template)return;
     const inPageSetup=!workspace&&!!target.closest?.('#pageSetupDialog');
+    const pageSetupSingle=inPageSetup;
     const setupRollMedia=inPageSetup&&!['Sheet','Card','Page'].includes(String(template.stock?.printer_type||'Roll'));
     const catalogStock=section==='Stock'&&!workspace&&window.StockApply?.catalogStockFromTemplate?.(template);
     if(catalogStock&&window.StockPreview&&!(inPageSetup&&(setupRollMedia||template.stock?.rfid_antenna?.enabled||['front','back'].includes(template.stock?.magnetic_stripe?.display)))){
@@ -55,14 +56,17 @@
     const rollChromePx=rollContinuation?42:0,viewMargin=28;
     const maxLabelH=340-rollChromePx-viewMargin;
     const continuationGap=0;
-    const scale=Math.min(198/(w+linerLeft+linerRight),maxLabelH/(h+2*continuationGap)),x=(250-(w+linerLeft+linerRight)*scale)/2+linerLeft*scale,y=(340-h*scale)/2,id='mp'+(++sequence);
+    const compactPagePreview=pageSetupSingle&&!setupRollMedia;
+    const scale=Math.min(198/(w+linerLeft+linerRight),maxLabelH/(h+2*continuationGap)),x=(250-(w+linerLeft+linerRight)*scale)/2+linerLeft*scale;
+    const viewH=compactPagePreview?Math.ceil(h*scale+viewMargin*2+8):340,y=compactPagePreview?viewMargin:(viewH-h*scale)/2,id='mp'+(++sequence);
     const layoutCellW=page?.enabled&&section==='Layout'?(Number(page.width_mm)-Number(page.left_mm||0)-Number(page.right_mm||0)-(columns-1)*Number(page.gap_x_mm||0))/columns:itemW;
     const layoutCellH=page?.enabled&&section==='Layout'?(Number(page.height_mm)-Number(page.top_mm||0)-Number(page.bottom_mm||0)-(rows-1)*Number(page.gap_y_mm||0))/rows:itemH;
     let labels='';const cols=columns,shape=itemDesign.label_shape||'rectangle';
     for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
       const cellW=section==='Layout'?layoutCellW:itemW,cellH=section==='Layout'?layoutCellH:itemH;
       const lx=x+((page?.left_mm||0)+c*(cellW+(page?.gap_x_mm||0)))*scale,ly=y+((page?.top_mm||0)+r*(cellH+(page?.gap_y_mm||0)))*scale;
-      const lw=cellW*scale,lh=cellH*scale,radius=Math.min(cellW/2,cellH/2,Math.max(0,Number(itemDesign.corner_radius_mm??2)))*scale,cellShape=shape==='ellipse'?`<ellipse data-preview-cell="true" data-label-shape="ellipse" cx="${lx+lw/2}" cy="${ly+lh/2}" rx="${lw/2}" ry="${lh/2}" fill="white" stroke="#222" stroke-width=".8"/>`:shape==='circle'?`<circle data-preview-cell="true" data-label-shape="circle" cx="${lx+lw/2}" cy="${ly+lh/2}" r="${Math.min(lw,lh)/2}" fill="white" stroke="#222" stroke-width=".8"/>`:`<rect data-preview-cell="true" data-label-shape="${shape}" x="${lx}" y="${ly}" width="${lw}" height="${lh}" rx="${shape==='rounded'?radius:0}" fill="white" stroke="#222" stroke-width=".8"/>`;labels+=`<g data-layout-cell="${r},${c}">${cellShape}</g>`;
+      const lw=cellW*scale,lh=cellH*scale,radius=Math.min(cellW/2,cellH/2,Math.max(0,Number(itemDesign.corner_radius_mm??2)))*scale,cellShape=shape==='ellipse'?`<ellipse data-preview-cell="true" data-label-shape="ellipse" cx="${lx+lw/2}" cy="${ly+lh/2}" rx="${lw/2}" ry="${lh/2}" fill="white" stroke="#222" stroke-width=".8"/>`:shape==='circle'?`<circle data-preview-cell="true" data-label-shape="circle" cx="${lx+lw/2}" cy="${ly+lh/2}" r="${Math.min(lw,lh)/2}" fill="white" stroke="#222" stroke-width=".8"/>`:`<rect data-preview-cell="true" data-label-shape="${shape}" x="${lx}" y="${ly}" width="${lw}" height="${lh}" rx="${shape==='rounded'?radius:0}" fill="white" stroke="#222" stroke-width=".8"/>`;
+      if(!inPageSetup)labels+=`<g data-layout-cell="${r},${c}">${cellShape}</g>`;
     }
     const edge=x+w*scale,bottom=y+h*scale;
     let marks=section==='Printed Item Shape'?'':`M${x-5} ${y-20}V${bottom+20}M${edge+5} ${y-20}V${bottom+20}M${x} ${y-7}H${edge}M${x} ${bottom+7}H${edge}`;
@@ -78,9 +82,8 @@
       const spec=specs[focused];
       if(spec&&!document.activeElement.disabled&&!document.activeElement.readOnly&&(focused!=='pageGapX'||columns>1)&&(focused!=='pageGapY'||rows>1))dimensions=focusDimension(focused,spec,id);
     }
-    const pageSetupSingle=inPageSetup;
     const workspaceColor=localStorage.getItem('previewWorkspaceColor')||getComputedStyle(document.querySelector('.preview-pane')||document.body).getPropertyValue('--preview-workspace').trim()||'#d1d5db';
-    const gridPitch=Math.max(2,Number(document.getElementById('gridStep')?.value||.5)*scale),gridDef=workspace&&document.getElementById('chkGrid')?.checked?`<pattern id="${id}grid" width="${gridPitch}" height="${gridPitch}" patternUnits="userSpaceOnUse"><circle cx="${gridPitch/2}" cy="${gridPitch/2}" r=".35" fill="#64748b" opacity=".65"/></pattern>`:'';target.innerHTML=`<svg viewBox="0 0 250 340" role="img" aria-label="Paper and label layout preview"><defs>${gridDef}<marker id="${id}arrow" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="3.5" markerHeight="3.5" orient="auto-start-reverse"><path d="M 8 1 L 1 4 L 8 7" fill="none" stroke="#252a30" stroke-width="1.5"/></marker><marker id="${id}gapArrow" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="3.5" markerHeight="3.5" orient="auto-start-reverse"><path d="M 8 1 L 1 4 L 8 7" fill="none" stroke="#07883f" stroke-width="1.5"/></marker><filter id="${id}s"><feDropShadow dx="0" dy="2" stdDeviation="4" flood-opacity=".3"/></filter><clipPath id="${id}c"><rect x="${x}" y="${y}" width="${w*scale}" height="${h*scale}"/></clipPath></defs><rect width="250" height="340" fill="${workspaceColor}"/><rect x="${x}" y="${y}" width="${w*scale}" height="${h*scale}" fill="white" stroke="#111" stroke-width="1" shape-rendering="crispEdges"/><g clip-path="url(#${id}c)">${labels}</g><path d="${marks}" fill="none" stroke="#7b8490" stroke-width=".8" shape-rendering="crispEdges"/><g class="margin-dimensions">${dimensions}</g></svg><small>Template Size: ${fmt(itemW)} × ${fmt(itemH)} ${unit}</small>`;
+    const gridPitch=Math.max(2,Number(document.getElementById('gridStep')?.value||.5)*scale),gridDef=workspace&&document.getElementById('chkGrid')?.checked?`<pattern id="${id}grid" width="${gridPitch}" height="${gridPitch}" patternUnits="userSpaceOnUse"><circle cx="${gridPitch/2}" cy="${gridPitch/2}" r=".35" fill="#64748b" opacity=".65"/></pattern>`:'';target.innerHTML=`<svg viewBox="0 0 250 ${viewH}"${compactPagePreview?' preserveAspectRatio="xMidYMin meet" data-compact-page-preview="true"':''} role="img" aria-label="Paper and label layout preview"><defs>${gridDef}<marker id="${id}arrow" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="3.5" markerHeight="3.5" orient="auto-start-reverse"><path d="M 8 1 L 1 4 L 8 7" fill="none" stroke="#252a30" stroke-width="1.5"/></marker><marker id="${id}gapArrow" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="3.5" markerHeight="3.5" orient="auto-start-reverse"><path d="M 8 1 L 1 4 L 8 7" fill="none" stroke="#07883f" stroke-width="1.5"/></marker><filter id="${id}s"><feDropShadow dx="0" dy="2" stdDeviation="4" flood-opacity=".3"/></filter><clipPath id="${id}c"><rect x="${x}" y="${y}" width="${w*scale}" height="${h*scale}"/></clipPath></defs><rect width="250" height="${viewH}" fill="${workspaceColor}"/><rect x="${x}" y="${y}" width="${w*scale}" height="${h*scale}" fill="white" stroke="#111" stroke-width="1" shape-rendering="crispEdges"/><g clip-path="url(#${id}c)">${labels}</g><path d="${marks}" fill="none" stroke="#7b8490" stroke-width=".8" shape-rendering="crispEdges"/><g class="margin-dimensions">${dimensions}</g></svg><small>Template Size: ${fmt(itemW)} × ${fmt(itemH)} ${unit}</small>`;
     // Continuous backing fades locally beside the label, rather than at the viewport edges.
     const paperSvg=target.querySelector('svg');
     if(dimensions)paperSvg.querySelector('defs').insertAdjacentHTML('beforeend',`<marker id="${id}measureArrow" viewBox="0 0 6 6" refX="6" refY="3" markerWidth="6" markerHeight="6" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L6 3L0 6Z" fill="#111"/></marker>`);
@@ -98,14 +101,22 @@
     }
     const base=paperSvg.querySelector(':scope > rect:nth-of-type(2)');
     if(paperRx>0){
-      paperSvg.querySelector('clipPath rect')?.setAttribute('rx',paperRx);
-      base?.setAttribute('rx',paperRx);
-      base?.setAttribute('stroke','none');
+      // Roll continuation stacks rounded labels on a rounded strip; sheet/die-cut gap stays square grey behind the face.
+      const roundPaperBacking=setupRollMedia&&rollContinuation&&!pageSetupSingle;
+      if(roundPaperBacking){
+        paperSvg.querySelector('clipPath rect')?.setAttribute('rx',paperRx);
+        base?.setAttribute('rx',paperRx);
+        base?.setAttribute('stroke','none');
+      }else{
+        paperSvg.querySelector('clipPath rect')?.setAttribute('rx','0');
+        base?.removeAttribute('rx');
+      }
     }
 
     if(rollContinuation){
       const bartenderSoft=section==='Printed Item Shape',setupRoll=setupRollMedia;
-      const capRx=paperRx>0?paperRx:Math.min(8,rollW*.06);
+      const sliverRx=paperRx>0?paperRx:Math.min(8,rollW*.06);
+      const capRx=pageSetupSingle?0:sliverRx;
       paperSvg.querySelector('defs').insertAdjacentHTML('beforeend',`<linearGradient id="${id}upper" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffffff" stop-opacity="0"/><stop offset="1" stop-color="#ffffff"/></linearGradient><linearGradient id="${id}lower" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffffff"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient><filter id="${id}labelLift" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="0" stdDeviation="2.8" flood-color="#ffffff" flood-opacity=".95"/></filter>`);
       let continuationInner='';
       if(setupRoll){
@@ -137,7 +148,7 @@
       }else if(bartenderSoft){
         const sliverH=Math.max(12,Math.min(20,rollH*.09)),gap=Math.max(5,Math.min(9,rollH*.03)),topY=rollY-gap-sliverH,bottomY=rollBottom+gap,stackTop=topY,stackBottom=bottomY+sliverH,linerW=Math.max(2,Math.min(4,rollW*.018));
         const fades=`<rect x="${rollX}" y="${topY+sliverH*.35}" width="${rollW}" height="${gap+sliverH*.55}" rx="${capRx}" fill="url(#${id}upper)" pointer-events="none"/><rect x="${rollX}" y="${rollBottom-gap-sliverH*.55}" width="${rollW}" height="${gap+sliverH*.55}" rx="${capRx}" fill="url(#${id}lower)" pointer-events="none"/>`;
-        const slivers=`<rect data-paper-sliver="top" x="${rollX}" y="${topY}" width="${rollW}" height="${sliverH}" rx="${capRx}" fill="white" stroke="#1a1a1a" stroke-width=".85"/><rect data-paper-sliver="bottom" x="${rollX}" y="${bottomY}" width="${rollW}" height="${sliverH}" rx="${capRx}" fill="white" stroke="#1a1a1a" stroke-width=".85"/>`;
+        const slivers=`<rect data-paper-sliver="top" x="${rollX}" y="${topY}" width="${rollW}" height="${sliverH}" rx="${sliverRx}" fill="white" stroke="#1a1a1a" stroke-width=".85"/><rect data-paper-sliver="bottom" x="${rollX}" y="${bottomY}" width="${rollW}" height="${sliverH}" rx="${sliverRx}" fill="white" stroke="#1a1a1a" stroke-width=".85"/>`;
         const sides=`<rect data-paper-liner="left" x="${rollX-linerW}" y="${stackTop}" width="${linerW}" height="${stackBottom-stackTop}" fill="white" stroke="#1a1a1a" stroke-width=".55"/><rect data-paper-liner="right" x="${rollEdge}" y="${stackTop}" width="${linerW}" height="${stackBottom-stackTop}" fill="white" stroke="#1a1a1a" stroke-width=".55"/>`;
         continuationInner=`${sides}${slivers}${fades}`;
       }else{
@@ -145,15 +156,21 @@
         paperSvg.querySelector('defs').insertAdjacentHTML('beforeend',`<linearGradient id="${id}roller" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b8bec6"/><stop offset=".32" stop-color="#eef1f4"/><stop offset=".55" stop-color="#ffffff"/><stop offset="1" stop-color="#8d97a3"/></linearGradient>`);
         const rollers=`<rect data-paper-roller="top" x="${rollX}" y="${stackTop}" width="${rollW}" height="${backingHeight}" rx="${rollerRx}" fill="url(#${id}roller)" stroke="#5f6a74" stroke-width=".65"/><rect data-paper-roller="bottom" x="${rollX}" y="${rollBottom+rollGap}" width="${rollW}" height="${backingHeight}" rx="${rollerRx}" fill="url(#${id}roller)" stroke="#5f6a74" stroke-width=".65"/>`;
         const fades=`<rect x="${rollX}" y="${stackTop+backingHeight*.2}" width="${rollW}" height="${rollGap+backingHeight*.75}" rx="${capRx}" fill="url(#${id}upper)" pointer-events="none"/><rect x="${rollX}" y="${rollBottom-rollGap-backingHeight*.75}" width="${rollW}" height="${rollGap+backingHeight*.75}" rx="${capRx}" fill="url(#${id}lower)" pointer-events="none"/>`;
-        const continuationOutline=paperRx>0?`<rect data-paper-stack-outline="true" x="${rollX}" y="${stackTop}" width="${rollW}" height="${stackHeight}" fill="none" stroke="#111" stroke-width=".95" rx="${paperRx}"/>`:`<path data-paper-stack-outline="true" d="M${rollX} ${stackTop}V${rollY-rollGap}H${rollEdge}V${stackTop}M${rollX} ${stackBottom}V${rollBottom+rollGap}H${rollEdge}V${stackBottom}" fill="none" stroke="#111" stroke-width=".95"/>`;
+        const continuationOutline=paperRx>0&&!pageSetupSingle?`<rect data-paper-stack-outline="true" x="${rollX}" y="${stackTop}" width="${rollW}" height="${stackHeight}" fill="none" stroke="#111" stroke-width=".95" rx="${paperRx}"/>`:`<path data-paper-stack-outline="true" d="M${rollX} ${stackTop}V${rollY-rollGap}H${rollEdge}V${stackTop}M${rollX} ${stackBottom}V${rollBottom+rollGap}H${rollEdge}V${stackBottom}" fill="none" stroke="#111" stroke-width=".95"/>`;
         continuationInner=`${rollers}${fades}${continuationOutline}`;
       }
-      (base||paperSvg.querySelector(':scope > rect')).insertAdjacentHTML('afterend',`<g data-paper-continuation="true" data-paper-style="${setupRoll?'bartender-roll':bartenderSoft?'bartender':'mechanical'}" shape-rendering="geometricPrecision" filter="url(#${id}labelLift)">${continuationInner}</g>`);
-      if(setupRoll&&base){base.setAttribute('fill','#d0d0d0');base.setAttribute('stroke','none');base.removeAttribute('filter');}
+      const continuationFilter=pageSetupSingle?'':' filter="url(#'+id+'labelLift)"';
+      (base||paperSvg.querySelector(':scope > rect')).insertAdjacentHTML('afterend',`<g data-paper-continuation="true" data-paper-style="${setupRoll?'bartender-roll':bartenderSoft?'bartender':'mechanical'}" shape-rendering="geometricPrecision"${continuationFilter}>${continuationInner}</g>`);
+      if(setupRoll&&base){base.setAttribute('fill','#d0d0d0');base.setAttribute('stroke','none');base.removeAttribute('filter');base.removeAttribute('rx');}
       else if(bartenderSoft&&base){base.setAttribute('fill','none');base.setAttribute('stroke','none');}
-      else if(paperRx>0&&base)base.setAttribute('filter',`url(#${id}labelLift)`);
+      else if(paperRx>0&&base&&!pageSetupSingle)base.setAttribute('filter',`url(#${id}labelLift)`);
+      if(pageSetupSingle&&base){base.removeAttribute('rx');paperSvg.querySelector('clipPath rect')?.removeAttribute('rx');}
     }
-    if(pageSetupSingle&&base&&!setupRollMedia)base.style.filter='drop-shadow(0 3px 6px rgba(0,0,0,.35))';
+    if(pageSetupSingle&&base&&!setupRollMedia){
+      // Drop shadow on the full sheet reads as rounded grey when the face is circular; keep the sheet edge crisp.
+      const roundedFace=(itemDesign.label_shape||'rectangle')!=='rectangle';
+      base.style.filter=roundedFace?'none':'drop-shadow(0 3px 6px rgba(0,0,0,.35))';
+    }
     if(pageSetupSingle&&page?.enabled&&(Math.abs(w-itemW)>.01||Math.abs(h-itemH)>.01)){const caption=target.querySelector('small');if(caption)caption.innerHTML=`Page Size: ${fmt(w)} × ${fmt(h)} ${unit}<br>`+caption.innerHTML;}
     if(!workspace){
       const svg=target.querySelector('svg'),content=svg.querySelector(':scope > g[clip-path]');
@@ -173,9 +190,11 @@
         const labelTemplate=itemDesign;
         const labelOutline=pageScope?`<rect x="${lx}" y="${ly}" width="${lw}" height="${lh}" fill="none" stroke="#16a34a" stroke-width="1" stroke-dasharray="3 2"/>`:(inPageSetup&&!labelTemplate.print_border)||section==='Printed Item Shape'?'':(window.LabelPreview?.renderShapeOutline(labelTemplate,lx,ly,lw,lh,!inPageSetup,scale)||`<rect x="${lx}" y="${ly}" width="${lw}" height="${lh}" fill="none" stroke="#111" stroke-width=".8"/>`);
         const cut=shape==='ellipse'?`<ellipse cx="${lx+lw/2}" cy="${ly+lh/2}" rx="${lw/2}" ry="${lh/2}"/>`:shape==='circle'?`<circle cx="${lx+lw/2}" cy="${ly+lh/2}" r="${Math.min(lw,lh)/2}"/>`:`<rect x="${lx}" y="${ly}" width="${lw}" height="${lh}" rx="${shape==='rounded'?radius:0}"/>`,clip=id+'shape'+r+'_'+c;
+        const dieCutGap=inPageSetup&&section!=='Layout'&&shape!=='rectangle';
+        const gapBacking=dieCutGap?`<rect data-preview-gap-backing="true" x="${lx}" y="${ly}" width="${lw}" height="${lh}" fill="#d2d2d2" stroke="none" shape-rendering="crispEdges"/>`:'';
         // Preview face edges use the Layout style, independently of printed borders.
-        cells+=`<defs><clipPath id="${clip}">${cut}</clipPath></defs>${inPageSetup?cellShape:''}<g clip-path="url(#${clip})">${sample}${itemArtwork}${labelOutline}</g>`;
-        if(section==='Printing Order')cells+=`<text data-print-order="${order}" x="${lx+lw/2}" y="${ly+lh/2}" text-anchor="middle" dominant-baseline="middle" font-size="${Math.max(9,Math.min(22,lh/3))}" fill="#159957">${section==='Printing Order'?order:'Aa →'}</text>`;
+        cells+=`<defs><clipPath id="${clip}">${cut}</clipPath></defs>${gapBacking}${inPageSetup?cellShape:''}<g clip-path="url(#${clip})">${sample}${itemArtwork}${labelOutline}</g>`;
+        if(section==='Printing Order')cells+=`<text data-print-order="${order}" x="${lx+lw/2}" y="${ly+lh/2}" text-anchor="middle" dominant-baseline="middle" font-size="${Math.max(9,Math.min(22,lh/3))}" fill="#15803d">${section==='Printing Order'?order:'Aa →'}</text>`;
       }
       const pageDesign=scope==='page'?template:(template.page_template_enabled?template.designs?.page:null);
       const pageArtwork=showArtwork&&section!=='Layout'&&pageDesign?designArtwork(pageDesign,x,y,w*scale,h*scale):'';
@@ -184,7 +203,14 @@
       if(template.separate_sides&&section!=='Layout'){const frontStroke=scope==='front'?'#16a34a':'#94a3b8',backStroke=scope==='back'?'#2563eb':'#94a3b8',frontWidth=scope==='front'?2:1,backWidth=scope==='back'?2:1;const backContent=template.back_rotate_180?'<g transform="rotate(180 22 15)"><rect x="3" y="4" width="10" height="5" rx="1" fill="#2563eb"/><text x="8" y="8" text-anchor="middle" font-size="4" font-weight="700" fill="#fff">B</text><path d="M5 14h29M5 18h23M5 22h30" stroke="#263547" stroke-width="1.5"/><path d="M34 11l4 4-4 4" fill="none" stroke="#2563eb" stroke-width="1.2"/></g>':'<g><rect x="3" y="4" width="10" height="5" rx="1" fill="#2563eb"/><text x="8" y="8" text-anchor="middle" font-size="4" font-weight="700" fill="#fff">B</text><path d="M5 14h29M5 18h23M5 22h30" stroke="#263547" stroke-width="1.5"/></g>';sidesVisual=`<g data-sides-preview="true" transform="translate(8 7)" pointer-events="none"><g><rect x="0" y="0" width="44" height="30" rx="2" fill="#fff" stroke="${frontStroke}" stroke-width="${frontWidth}"/><rect x="3" y="4" width="10" height="5" rx="1" fill="#16a34a"/><text x="8" y="8" text-anchor="middle" font-size="4" font-weight="700" fill="#fff">F</text><path d="M5 14h29M5 18h23M5 22h30" stroke="#263547" stroke-width="1.5"/></g><g transform="translate(47 0)"><rect x="0" y="0" width="44" height="30" rx="2" fill="#fff" stroke="${backStroke}" stroke-width="${backWidth}"/>${backContent}</g>${template.back_rotate_180?'<path d="M86 2a7 7 0 0 1 6 8m0 0-3-2m3 2 2-3" fill="none" stroke="#2563eb" stroke-width="1.5"/>':''}</g>`;}
       content.innerHTML=pageArtwork+cells+pageGuide+sidesVisual;
       if(stockGuideLayers)svg.insertAdjacentHTML('beforeend',`<g data-stock-guides="true">${stockGuideLayers}</g>`);
-      if(!setupRollMedia&&itemDesign.label_shape!=='rectangle'){const backing=svg.querySelector(':scope > rect:nth-of-type(2)');if(backing)backing.setAttribute('fill','#d2d2d2');}
+      if(itemDesign.label_shape!=='rectangle'){
+        const backing=svg.querySelector(':scope > rect:nth-of-type(2)');
+        if(backing){
+          // Grey gap is per die-cut cell (square); sheet outline stays white, roll backing stays square grey strip.
+          backing.setAttribute('fill',inPageSetup?(setupRollMedia?'#d0d0d0':'#ffffff'):'#d2d2d2');
+          backing.removeAttribute('rx');
+        }
+      }
       if(section==='Stock'&&(template.stock?.type||'die-cut')==='die-cut'){
         let cuts='';
         for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
@@ -200,7 +226,7 @@
       const stock=template.stock||{},linerLeft=Math.max(0,Number(stock.liner_left_mm)||0)*scale,linerRight=Math.max(0,Number(stock.liner_right_mm)||0)*scale;
       if(section==='Stock'){svg.insertAdjacentHTML('beforeend',`<g data-stock-type="${escape(stock.type||'die-cut')}"><rect data-liner="left" x="${x-linerLeft}" y="${y}" width="${linerLeft}" height="${h*scale}" fill="#b5c6d8" opacity=".7"/><rect data-liner="right" x="${edge}" y="${y}" width="${linerRight}" height="${h*scale}" fill="#b5c6d8" opacity=".7"/>${stock.type==='black-mark'?`<rect data-black-mark="true" x="${x}" y="${bottom+3}" width="${Math.min(w*scale,30)}" height="5" fill="#111"/>`:stock.type==='continuous'?'<text x="125" y="310" text-anchor="middle" font-size="10">Continuous media ↓</text>':`<path data-stock-gap="true" d="M${x} ${bottom+5}H${edge}" stroke="#07883f" stroke-width="1.8" stroke-dasharray="2.5 1.5"/><path data-gap-dimension="true" d="M${edge+2} ${bottom}V${bottom+7}" fill="none" stroke="#07883f" stroke-width="1.2" marker-start="url(#${id}gapArrow)" marker-end="url(#${id}gapArrow)"/><text data-gap-label="true" x="${edge+5}" y="${bottom+4}" dominant-baseline="middle" fill="#07883f" font-size="6" font-weight="700">Gap</text>`}</g>`);}
       const mode={T:'Tear-off',P:'Peel-off',C:'Cutter',R:'Rewind'}[template.print_mode||'T'];
-      if(section==='Media Handling'){const offset=Number(template.tear_off)||0;const icons={T:'<path d="M110 291h30" stroke-dasharray="3 2"/>',P:'<path d="M110 285h18q12 0 12 12M128 285v13"/>',C:'<path d="m110 283 30 13m-30 0 30-13"/><circle cx="110" cy="283" r="3"/><circle cx="110" cy="296" r="3"/>',R:'<circle cx="125" cy="288" r="9"/><circle cx="125" cy="288" r="3"/><path d="M134 288h10"/>'};svg.insertAdjacentHTML('beforeend',`<g data-media-mode="${escape(mode)}" data-tear-offset="${offset}"><path d="M${x} ${bottom+12+offset*.08}H${edge}" stroke="#159957" stroke-dasharray="3 2"/><g fill="none" stroke="#159957" stroke-width="1.5">${icons[template.print_mode||'T']||icons.T}</g><text x="125" y="310" text-anchor="middle" font-size="11">${mode} · ${offset} steps</text></g>`);}
+      if(section==='Media Handling'){const offset=Number(template.tear_off)||0;const icons={T:'<path d="M110 291h30" stroke-dasharray="3 2"/>',P:'<path d="M110 285h18q12 0 12 12M128 285v13"/>',C:'<path d="m110 283 30 13m-30 0 30-13"/><circle cx="110" cy="283" r="3"/><circle cx="110" cy="296" r="3"/>',R:'<circle cx="125" cy="288" r="9"/><circle cx="125" cy="288" r="3"/><path d="M134 288h10"/>'};svg.insertAdjacentHTML('beforeend',`<g data-media-mode="${escape(mode)}" data-tear-offset="${offset}"><path d="M${x} ${bottom+12+offset*.08}H${edge}" stroke="#15803d" stroke-dasharray="3 2"/><g fill="none" stroke="#15803d" stroke-width="1.5">${icons[template.print_mode||'T']||icons.T}</g><text x="125" y="310" text-anchor="middle" font-size="11">${mode} · ${offset} steps</text></g>`);}
     }
     if(pageSetupSingle){
       // Native Page Setup draws the sheet and its labels without dimension ticks. Stock-type guides stay on the Stock tab.
@@ -270,7 +296,7 @@
     }
   }
   window.PaperPreview={render,renderReferenceRoll,renderSingleSheet};
-  const style=document.createElement('style');style.textContent='#pageSetupDialog .nw-stock-preview linearGradient[id$="background"] stop:first-child{stop-color:#c4d5ec}#pageSetupDialog .nw-stock-preview linearGradient[id$="background"] stop:last-child{stop-color:#8aa2c4}#pageSetupDialog .nw-stock-preview linearGradient[id$="fadeTop"] stop:first-child{stop-color:#c4d5ec}#pageSetupDialog .nw-stock-preview linearGradient[id$="fadeBottom"] stop:last-child{stop-color:#8aa2c4}.modal-preview-layout{display:grid;grid-template-columns:minmax(0,1fr) 338px;align-items:start}.modal-paper-preview{padding:12px;min-width:0;position:sticky;top:0;text-align:center}.modal-paper-preview>svg{width:100%;height:442px;display:block;border:1px solid #88939e}.modal-paper-preview small{display:block;font-size:11px;line-height:1.8;margin-top:9px;color:var(--text)}.margin-dimension{stroke:#252a30;stroke-width:.85;fill:none}.layout-gap-dimension{stroke:#252a30;stroke-width:1.2;fill:none}.margin-dimension-label{fill:#252a30;font:8px "Segoe UI",sans-serif;font-weight:600;paint-order:stroke;stroke:#ededed;stroke-width:2.5;stroke-linejoin:round}#pageSetupDialog>.modal-preview-layout{align-items:stretch;min-width:0;min-height:0;height:100%;overflow:hidden}#pageSetupDialog>.modal-preview-layout>main{box-sizing:border-box;width:100%;height:100%;min-width:0;min-height:0;max-height:none;overflow:auto;overflow-x:hidden;scrollbar-width:none}#pageSetupDialog>.modal-preview-layout>main::-webkit-scrollbar{display:none;width:0;height:0}#pageSetupDialog .modal-paper-preview{box-sizing:border-box;min-height:0;max-height:100%;overflow:auto}#pageSetupDialog main{min-width:0}#stockPreview,#stockSizeNote{display:none!important}#newLabelWizard .nw-body{grid-template-columns:minmax(0,1fr) 338px}#newLabelWizard aside{display:block;background:none;padding:0}#newLabelWizard aside svg{max-height:442px;height:auto;width:100%}#newLabelWizard{width:min(850px,96vw)}@media(max-width:650px){.modal-preview-layout{grid-template-columns:minmax(0,1fr) 234px}.modal-paper-preview{padding:6px}.modal-paper-preview>svg{height:325px}#newLabelWizard .nw-body{grid-template-columns:minmax(0,1fr) 234px}#newLabelWizard aside{display:block}}';document.head.append(style);
+  const style=document.createElement('style');style.textContent='#pageSetupDialog .nw-stock-preview linearGradient[id$="background"] stop:first-child{stop-color:#c4d5ec}#pageSetupDialog .nw-stock-preview linearGradient[id$="background"] stop:last-child{stop-color:#8aa2c4}#pageSetupDialog .nw-stock-preview linearGradient[id$="fadeTop"] stop:first-child{stop-color:#c4d5ec}#pageSetupDialog .nw-stock-preview linearGradient[id$="fadeBottom"] stop:last-child{stop-color:#8aa2c4}.modal-preview-layout{display:grid;grid-template-columns:minmax(0,1fr) 338px;align-items:start}.modal-paper-preview{padding:12px;min-width:0;position:sticky;top:0;text-align:center}.modal-paper-preview>svg{width:100%;height:442px;display:block;border:1px solid #88939e}.modal-paper-preview small{display:block;font-size:11px;line-height:1.8;margin-top:9px;color:var(--text)}.margin-dimension{stroke:#252a30;stroke-width:.85;fill:none}.layout-gap-dimension{stroke:#252a30;stroke-width:1.2;fill:none}.margin-dimension-label{fill:#252a30;font:8px "Segoe UI",sans-serif;font-weight:600;paint-order:stroke;stroke:#ededed;stroke-width:2.5;stroke-linejoin:round}#pageSetupDialog>.modal-preview-layout{align-items:start;min-width:0;min-height:0;height:100%;overflow:hidden}#pageSetupDialog>.modal-preview-layout>main{box-sizing:border-box;width:100%;height:100%;min-width:0;min-height:0;max-height:none;overflow:auto;overflow-x:hidden;scrollbar-width:none;scrollbar-gutter:auto}#pageSetupDialog>.modal-preview-layout>main::-webkit-scrollbar{display:none;width:0;height:0}#pageSetupDialog .modal-paper-preview{box-sizing:border-box;min-height:0;max-height:100%;overflow:hidden;scrollbar-gutter:auto}#pageSetupDialog main{min-width:0}#stockPreview,#stockSizeNote{display:none!important}#newLabelWizard .nw-body{grid-template-columns:minmax(0,1fr) 338px}#newLabelWizard aside{display:block;background:none;padding:0}#newLabelWizard aside svg{max-height:442px;height:auto;width:100%}#newLabelWizard{width:min(850px,96vw)}@media(max-width:650px){.modal-preview-layout{grid-template-columns:minmax(0,1fr) 234px}.modal-paper-preview{padding:6px}.modal-paper-preview>svg{height:325px}#newLabelWizard .nw-body{grid-template-columns:minmax(0,1fr) 234px}#newLabelWizard aside{display:block}}';document.head.append(style);
   function attach(dialog,content,provider,artwork=false){
     if(!content)return;const wrapper=document.createElement('div');wrapper.className='modal-preview-layout';content.before(wrapper);wrapper.append(content);const aside=document.createElement('aside');aside.className='modal-paper-preview';wrapper.append(aside);
     const workspace=dialog.querySelector('header strong')?.textContent==='Preview Settings';
@@ -281,7 +307,9 @@
       // whole form on their earlier input event can refresh stale values and
       // undo the user's click before change is delivered.
       if(designControl){if(event.type==='change')queueMicrotask(update);return;}
-      if(dialog.id==='pageSetupDialog'&&event.target.matches('input:not([type=file]),select')&&event.target.checkValidity()&&typeof readEditorIntoDraft==='function')readEditorIntoDraft();
+      const formField=dialog.id==='pageSetupDialog'&&event.target.matches('input:not([type=file]),select,textarea');
+      if(formField&&event.type==='change'&&event.target.checkValidity()&&typeof readEditorIntoDraft==='function')readEditorIntoDraft();
+      else if(formField&&event.type==='input'&&event.target.checkValidity()&&typeof readPageSetup==='function')readPageSetup({writeDom:false});
       queueMicrotask(update);
     };
     new MutationObserver(update).observe(dialog,{attributes:true,attributeFilter:['open']});dialog.addEventListener('input',changed);dialog.addEventListener('change',changed);dialog.addEventListener('focusin',()=>queueMicrotask(update));dialog.addEventListener('focusout',()=>queueMicrotask(update));dialog.addEventListener('click',()=>queueMicrotask(update),true);

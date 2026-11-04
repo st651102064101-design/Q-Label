@@ -1,11 +1,53 @@
 'use strict';
 
-const APP_NAME = 'Q Label';
-const APP_ID = 'com.qlabel.app';
+const brand = require('../lib/application-brand');
+
+const {
+  APP_NAME,
+  APP_ID,
+  DOCUMENT_ICON_FALLBACKS,
+  APP_ICON_FILES,
+  isRuntimeFallbackTitle,
+  applicationUserModelId,
+} = brand;
 
 function applicationIconPath({ packaged, resourcesPath, sourceRoot }) {
   const path = require('node:path');
-  return packaged ? path.join(resourcesPath, 'qlabel-document.ico') : path.join(sourceRoot, 'build', 'icon.png');
+  const fs = require('node:fs');
+  if (!packaged) return path.join(sourceRoot, 'build', 'icon.png');
+  for (const name of APP_ICON_FILES) {
+    const candidate = path.join(resourcesPath, name);
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  if (process.platform === 'win32' && process.execPath && !brand.isBlockedAssociationExecutable(process.execPath)) {
+    return process.execPath;
+  }
+  return path.join(sourceRoot, 'build', 'icon.png');
+}
+
+function isDocumentTypeIconPath(iconPath) {
+  const base = String(iconPath || '').split(',')[0].trim().toLowerCase();
+  if (!base) return false;
+  return /qlabel-(document|project|worddoc|file-v\d+)\.ico$/i.test(base.replace(/\\/g, '/'));
+}
+
+function desktopShortcutIconPath({ packaged, resourcesPath, sourceRoot, execPath }) {
+  const icon = applicationIconPath({ packaged, resourcesPath, sourceRoot });
+  if (icon && !isDocumentTypeIconPath(icon)) return icon;
+  if (process.platform === 'win32' && execPath && !brand.isBlockedAssociationExecutable(execPath)) return execPath;
+  return icon;
+}
+
+function documentIconPath({ packaged, resourcesPath, sourceRoot }) {
+  const path = require('node:path');
+  const fs = require('node:fs');
+  const roots = packaged
+    ? DOCUMENT_ICON_FALLBACKS.map((name) => path.join(resourcesPath, name))
+    : DOCUMENT_ICON_FALLBACKS.map((name) => path.join(sourceRoot, 'build', name));
+  for (const candidate of roots) {
+    if (candidate && fs.existsSync(candidate)) return candidate;
+  }
+  return null;
 }
 
 function normalizeDisplayVersion(displayVersionLabel) {
@@ -38,30 +80,53 @@ function isDocumentWindowTitle(pageTitle) {
   return normalized.length > suffix.length && normalized.endsWith(suffix);
 }
 
-function configureApplicationIdentity(app, { packaged = false } = {}) {
+function configureApplicationIdentity(app, { packaged = false, displayVersion = '' } = {}) {
   if (!app) return;
   app.setName(APP_NAME);
+  if (typeof app.setAboutPanelOptions === 'function') {
+    app.setAboutPanelOptions({
+      applicationName: APP_NAME,
+      applicationVersion: displayVersion ? String(displayVersion) : undefined,
+    });
+  }
   if (process.platform === 'win32') {
-    app.setAppUserModelId(packaged ? APP_ID : `${APP_ID}.dev`);
+    process.title = APP_NAME;
+    app.setAppUserModelId(applicationUserModelId({ packaged }));
   }
 }
 
+function installMainProcessBranding(app, options = {}) {
+  configureApplicationIdentity(app, options);
+}
+
 function pinBrowserWindowTitle(win, title) {
-  if (!win) return;
+  if (!win || (typeof win.isDestroyed === 'function' && win.isDestroyed())) return;
   const defaultTitle = () => String((typeof title === 'function' ? title() : title) || applicationWindowTitle('')).trim() || APP_NAME;
-  win.setTitle(defaultTitle());
-  win.on('page-title-updated', (event, pageTitle) => {
+  const setSafeTitle = (next) => {
+    if (typeof win.isDestroyed === 'function' && win.isDestroyed()) return;
+    win.setTitle(next);
+  };
+  setSafeTitle(defaultTitle());
+  const onPageTitleUpdated = (event, pageTitle) => {
+    if (typeof win.isDestroyed === 'function' && win.isDestroyed()) return;
     if (isDocumentWindowTitle(pageTitle)) {
-      win.setTitle(pageTitle);
+      setSafeTitle(pageTitle);
       return;
     }
     if (isBrandedWindowTitle(pageTitle)) {
-      win.setTitle(pageTitle);
+      setSafeTitle(pageTitle);
+      return;
+    }
+    if (isRuntimeFallbackTitle(pageTitle)) {
+      event.preventDefault();
+      setSafeTitle(defaultTitle());
       return;
     }
     event.preventDefault();
-    win.setTitle(defaultTitle());
-  });
+    setSafeTitle(defaultTitle());
+  };
+  win.on('page-title-updated', onPageTitleUpdated);
+  win.once?.('closed', () => win.removeListener?.('page-title-updated', onPageTitleUpdated));
 }
 
 function applyWindowTitle(win, pageTitle, fallbackTitle) {
@@ -78,18 +143,30 @@ function defaultTitleFromProvider(fallbackTitle) {
   return String((typeof fallbackTitle === 'function' ? fallbackTitle() : fallbackTitle) || applicationWindowTitle('')).trim() || APP_NAME;
 }
 
-if (typeof module !== 'undefined') {
-  module.exports = {
-    APP_NAME,
-    APP_ID,
-    applicationIconPath,
-    normalizeDisplayVersion,
-    applicationWindowTitle,
-    documentWindowTitle,
-    isBrandedWindowTitle,
-    isDocumentWindowTitle,
-    configureApplicationIdentity,
-    pinBrowserWindowTitle,
-    applyWindowTitle,
-  };
+function registerWindowsFileAssociations(options = {}) {
+  if (process.platform !== 'win32') return { ok: true, skipped: true, reason: 'not-windows' };
+  const association = require('../lib/windows-qlabel-association');
+  return association.registerWindowsQlabelDocumentType({
+    appName: APP_NAME,
+    ...options,
+  });
 }
+
+module.exports = {
+  ...brand,
+  applicationIconPath,
+  desktopShortcutIconPath,
+  isDocumentTypeIconPath,
+  documentIconPath,
+  normalizeDisplayVersion,
+  applicationWindowTitle,
+  documentWindowTitle,
+  isBrandedWindowTitle,
+  isDocumentWindowTitle,
+  isFallbackProcessTitle: isRuntimeFallbackTitle,
+  configureApplicationIdentity,
+  installMainProcessBranding,
+  registerWindowsFileAssociations,
+  pinBrowserWindowTitle,
+  applyWindowTitle,
+};

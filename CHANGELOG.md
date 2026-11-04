@@ -1,3 +1,1363 @@
+## 0.1782 (2026-11-04)
+
+- Wrap text / Auto fit: ใช้ได้ทันทีเมื่อเลือก text หรือ table (ไม่ต้อง Data Edit), ไอคอน SVG ชัดเจน, tooltip อธิบายการทำงาน; barcode ยัง disabled
+
+## 0.1781 (2026-11-04)
+
+- Barcode HRI จัดชิด: แก้เป้าหมายเมื่อ Data Edit ยังเปิด textarea ของ text อื่นอยู่, ปุ่มจัดชิด disabled เมื่อไม่มี HRI/ไม่รองรับ, สถานะ active บนแถบถูกต้อง
+
+## 0.1780 (2026-11-04)
+
+- Barcode HRI: จัดชิดซ้าย/กลาง/ขวาจากแถบ Home ได้ทันที (ไม่ต้องเปิด Data Edit) และ preview อัปเดตทันที
+
+## 0.1779 (2026-11-04)
+
+- จัดชิดขวา/กลางขณะพิมพ์บน canvas (Data Edit): อัปเดต layout ทันที ไม่ต้องกด Esc ก่อน
+
+## 0.1778 (2026-11-04)
+
+- เมนูคลิกขวาบาร์โค้ด: แสดงสี/พื้นหลังและ Fill area ได้โดยไม่ต้องเปิด Data Edit; ไม่แสดง Select (mouse) และ Data Edit
+
+## 0.1777 (2026-11-04)
+
+- ปุ่มจัดแนว (และแถบจัดรูปแบบ Home): ไม่ใช้ border เขียวจาก `.edbar button:hover` — active/hover ใช้ทอง #ca8a04 เท่ากันทุกปุ่ม
+
+## 0.1776 (2026-11-04)
+
+- จัดชิดขวา/กลาง/justify: ข้อความและกรอบเลือกใช้ความกว้าง `text_box_width_mm` ไม่หดตาม ink อย่างเดียว
+
+## 0.1775 (2026-11-04)
+
+- ปุ่ม A↑/A↓ ย้ายออกจาก label ให้สูงเท่า B/U; ปิด border เขียวจาก hover ของ edbar — active ใช้ #ca8a04 เท่ากันทุกปุ่ม
+
+## 0.1774 (2026-11-04)
+
+- ปุ่ม A↑/A↓: ขยับ SVG ลง จัดขนาด 30×30 ให้เท่า B และแก้แถวบนที่ clip เส้น border ด้านบน
+
+## 0.1773 (2026-11-04)
+
+- ไอคอน **Data Edit** เป็นตัว **T** ใน SVG (ปุ่มลัด T) อ่านง่าย ไม่สับสนกับเครื่องมืออื่น
+
+## 0.1772 (2026-11-04)
+
+- ปุ่ม **Select (mouse)** กับ **Data Edit** กลับเป็นชื่อเต็ม + ไอคอนอย่างเดียว (ไม่ย่อเป็น Select/Data) — ลูกศรเลือก vs กล่องข้อความพร้อมเคอร์เซอร์ตัว I
+
+## 0.1771 (2026-11-04)
+
+- ช่อง Line (ความหนาเส้น) แสดงและรับค่าเป็น pt เสมอ ไม่ตามหน่วยเอกสาร (in/mm)
+
+## 0.1770 (2026-11-04)
+
+- เอา Line spacing (↕) และ Text box height (H) ออกจากแถบจัดรูปแบบ Home ลดช่องที่สับสน
+
+## 0.1769 (2026-11-04)
+
+- เปลี่ยนสีข้อความ พื้นหลัง และ White-on-black บนป้ายขณะแก้ Data Edit อัปเดตทันที ไม่ต้องกด Esc ก่อน
+
+## 0.1768 (2026-11-04)
+
+- ปุ่มจัดรูปแบบที่ active แสดงกรอบ #ca8a04 ครบสี่ด้าน ไม่ถูก clip และไม่ซ้อน inset shadow
+
+## 0.1767 (2026-11-04)
+
+- ปุ่ม Select กับ Data Edit บนแถบจัดรูปแบบใช้ไอคอนคนละแบบ (ลูกศร vs กล่องข้อความ) พร้อมป้าย Select / Data และคำอธิบายไทยใน tooltip
+
+## 0.1766 (2026-11-04)
+
+- ลดช่องว่างด้านล่างของกรอบข้อความ และเอาระยะล่างที่ซ้ำกับพื้นหลังออก
+
+## 0.1765 (2026-11-04)
+
+- ล็อกขนาดปุ่มจัดรูปแบบและปุ่มไอคอนเป็นสี่เหลี่ยม 30 × 30 px ทุกสถานะ
+
+## 0.1764 (2026-11-04)
+
+- ลดระยะด้านบนของกรอบข้อความ และกำหนด active control ให้มีขนาดสี่เหลี่ยมเท่ากัน
+
+## 0.1763 (2026-11-04)
+
+- ลดกรอบส่วนเกินเมื่อข้อความมีพื้นหลัง และให้ caret ใช้ความสูงตามหมึกตัวอักษร
+
+## 0.1762 (2026-11-04)
+
+- ปรับปุ่มจัดรูปแบบข้อความที่ active ให้ใช้พื้นหลังและกรอบสีเหลืองเหมือนปุ่มเครื่องมือ active
+
+## 0.1761 (2026-11-04)
+
+- คงตำแหน่งข้อความเดิมเมื่อเปิดพื้นหลัง และขยายพื้นหลังให้เต็มกรอบเลือก
+
+## 0.1760 (2026-11-04)
+
+- ลดช่องว่างด้านบนของกรอบสำหรับข้อความที่ลากมาจากเครื่องมือ Text
+
+## 0.1759 (2026-11-04)
+
+- ให้เมาส์ผ่านช่องแก้ไขข้อความโปร่งใสใน Data Edit เพื่อเปลี่ยนเคอร์เซอร์ตามหมึกตัวอักษร
+
+## 0.1758 (2026-11-04)
+
+- เพิ่มระยะด้านบนของกรอบเลือกข้อความให้มากกว่าด้านล่าง
+
+## 0.1757 (2026-11-04)
+
+- ปรับระยะด้านบนและด้านล่างของกรอบเลือกให้เท่ากัน
+
+## 0.1756 (2026-11-04)
+
+- เพิ่มช่องว่างเหนือและใต้กรอบเลือกข้อความให้เห็นชัดขึ้น
+
+## 0.1755 (2026-11-04)
+
+- ขยายกรอบเลือกขึ้นด้านบน 5 px เพื่อไม่ให้กรอบทับส่วนบนของตัวอักษร
+
+## 0.1754 (2026-11-04)
+
+- เพิ่มช่องว่างด้านบนระหว่างข้อความกับกรอบเลือกประมาณ 5 px
+
+## 0.1753 (2026-11-04)
+
+- ยกเลิกระยะเพิ่มด้านบนของกรอบเลือกข้อความ ให้ชิดขอบตัวอักษร
+
+## 0.1751 (2026-11-04)
+
+- เพิ่มระยะด้านบนระหว่างตัวอักษรกับกรอบเลือกเป็นประมาณ 10 px
+
+## 0.1750 (2026-11-04)
+
+- ปรับกรอบข้อความบรรทัดเดียวและพื้นหลังให้ชิดขอบตัวอักษรมากขึ้น
+
+## v0.1749 — 2026-11-04
+
+- Data Edit: จุดเริ่มพิมพ์ตรงตำแหน่งคลิกทั้งข้อความชิดซ้าย กึ่งกลาง และชิดขวา; ลดช่องว่างขอบซ้ายระหว่างข้อความกับพื้นหลัง
+- ตรวจ Ctrl+B/I/U และปุ่มตัวหนาขณะคลุมข้อความทั้งวัตถุ; การจัดรูปแบบเฉพาะบางส่วนยังไม่รองรับ
+- ทดสอบ Electron และ unit เฉพาะส่วน; ชุดทดสอบรวมกำลังดำเนินการ
+
+## v0.1748 — 2026-11-04
+
+- Data Edit แสดงเคอร์เซอร์ตัว I บนวัตถุและพื้นที่ทำงานรอบกระดาษ
+- Ctrl+B/I/U และปุ่มตัวหนาแสดงผลทันทีระหว่างคลุมข้อความทั้งวัตถุ; ยังไม่ได้ตรวจการจัดรูปแบบเฉพาะบางส่วน
+- ทดสอบเมาส์และคีย์บอร์ดใน Electron; ชุดทดสอบรวมกำลังดำเนินการ
+
+## v0.1747 — 2026-11-04
+
+- เมื่อเลือก Data Edit เมาส์แสดงรูปตัว I บนพื้นที่ทำงานรอบกระดาษ และคืนค่าตามเดิมเมื่อเปลี่ยนเครื่องมือ
+- ตรวจ cursor ใน Electron และทดสอบเฉพาะส่วน; ชุดทดสอบรวมกำลังดำเนินการ
+
+## v0.1746 — 2026-11-04
+
+- แก้ Ctrl+Z หลังพิมพ์ทับข้อความใหม่ ไม่แสดงคำเริ่มต้น Text ค้าง; ข้อความเดิมที่มีอยู่ก่อนยังย้อนกลับได้
+- ตรวจด้วยเมาส์และคีย์บอร์ดใน Electron; ชุดทดสอบรวมกำลังดำเนินการ
+
+## v0.1745 — 2026-11-04
+
+- ซ่อนเครื่องหมายสีแดงเตือนวัตถุล้นขอบกระดาษระหว่างพิมพ์ใน Data Edit และแสดงอีกครั้งหลังแก้ไข
+- ทดสอบการแสดงผลและพิมพ์เฉพาะส่วน; ชุดทดสอบรวมกำลังดำเนินการ
+
+## v0.1744 — 2026-11-04
+
+- แก้ไขข้อความบน canvas + Ctrl+Z: ปิด inline editor โดยไม่ commit ข้อความค้าง — ไม่เหลือข้อความสีฟ้า/selection หลัง Undo/Redo
+- `renderer.js`, test
+
+## v0.1743 — 2026-11-04
+
+- แก้ไขข้อความบน canvas: ซ่อนจุด/เส้นไม้บรรทัดสีแดง (#dc2626) หน้า caret — ไม่แสดง ruler pointer ระหว่างพิมพ์; ปิด native caret ซ้ำ (เหลือแค่ canvas caret |)
+- `renderer.js`, `formatting-toolbar.js`, tests
+
+## v0.1741 — 2026-11-04
+
+- Color popup **None** สำหรับสีข้อความ: กลับเป็นดำ `#111111` (default); แสดงปุ่ม None บน Text color; เส้น/กรอบวัตถุยังใช้ None = erase เหมือนเดิม
+- `formatting-toolbar.js`, tests
+
+## v0.1740 — 2026-11-04
+
+- Data Edit คลิกกระดาษแล้วพิมพ์: จัด **จุดเริ่มตัวอักษร** (ไม่ใช่แค่ caret) ให้ตรงคลิก; พื้นหลัง/กรอบ live ใช้ `textInkFrameLabelMm` ไม่มี padding ซ้าย
+- `preview.js`, `renderer.js`, tests
+
+## v0.1739 — 2026-11-04
+
+- Data Edit คลิกกระดาษ: จัด caret `|` ให้ตรงพิกัดคลิก (nudge จากตำแหน่ง caret จริง; ไม่ใช้ baseline ของ placeholder “Text” ระหว่างพิมพ์)
+- `renderer.js`, tests
+
+## v0.1738 — 2026-11-04
+
+- Ribbon ขนาดฟอนต์: ปุ่ม SVG เพิ่ม/ลด pt (A + ลูกศร) หลังช่อง Font size — ทำงานเหมือน Ctrl+Shift+&gt; / &lt;
+- `formatting-toolbar.js`, tests
+
+## v0.1737 — 2026-11-04
+
+- Data Edit คลิกกระดาษ: ปรับ `x_mm`/`y_mm` ให้จุดเริ่ม ink (`textInkOriginLabelMm`) ตรงตำแหน่งคลิก — caret `|` อยู่ใต้เมาส์
+- `renderer.js`, `data-edit-tool.js`, tests
+
+## v0.1736 — 2026-11-04
+
+- Fit page: ซูมและจัดกึ่งกลางตามพื้นที่ workspace หลังหัก ruler / sidebar / scrollbar (`previewContentViewport`) ไม่ใช่กึ่งกลาง `#previewFrame` ทั้งก้อน
+- `renderer.js`, tests
+
+## v0.1735 — 2026-11-04
+
+- Color popup: ปุ่ม **None** ใช้งานได้ — จับ `pointerdown` ก่อนปิด popup; ตรวจ outside click ด้วย `composedPath`; modal stack ไม่กินคลิกใน `.color-picker-panel`
+- `color-picker.js`, `modal-windows.js`, tests
+
+## v0.1734 — 2026-11-03
+
+- Data Edit คลิกกระดาษแล้วพิมพ์: จัด textarea แนวตั้งจาก `textInkOriginLabelMm.y` + ยกขึ้นเล็กน้อย (`textBackgroundEditPaperLiftMm`)
+- `preview.js`, `renderer.js`, tests
+
+## v0.1733 — 2026-11-03
+
+- Data Edit คลิกกระดาษแล้วพิมพ์: จัด textarea แนวนอนให้ตรงจุดเริ่ม ink บน SVG (`textInkOriginLabelMm`) ไม่ชิดซ้ายเกินพื้นหลัง
+- `preview.js`, `renderer.js`, tests
+
+## v0.1732 — 2026-11-03
+
+- Ctrl+A บน canvas: เลือกข้อความทั้งหมดพร้อมไฮไลต์ฟ้าเมื่อเลือกหลาย text object (เช่น Text 1 + Text 2) หรือกำลังแก้ใน `#canvasTextEditor`; มิฉะนั้นยัง select all objects
+- `renderer.js`, `test/canvas-text-selection-dismiss.test.js`
+
+## v0.1731 — 2026-11-03
+
+- Data Edit คลิกกระดาษแล้วพิมพ์: อนุญาตตัว `a` เป็นตัวอักษรแรก ไม่สลับกลับ Select
+- `renderer.js`, tests
+
+## v0.1730 — 2026-11-03
+
+- Data Edit พิมพ์บนกระดาษ: จัด textarea ให้อยู่ในกรอบชมพู (hanging baseline + ink clip ไม่ลบ ascent ทั้งก้อน)
+- `renderer.js`
+
+## v0.1729 — 2026-11-03
+
+- Data Edit คลิกกระดาษแล้วพิมพ์: จัดข้อความในพื้นหลังชมพูให้ตรงกับตอนกด Esc (ใช้ view frame + ink nudge ไม่ anchor ที่ placeholder Text)
+- `renderer.js`, tests
+
+## v0.1728 — 2026-11-03
+
+- แก้พื้นหลังข้อความ (ชมพู/สี fill): สร้าง rect บน SVG ตอนเลือกสีครั้งแรก และ overlay ตอนแก้ข้อความใช้พิกัด label ถูกต้อง
+- `renderer.js`, `formatting-toolbar.js`, tests
+
+## v0.1727 — 2026-11-03
+
+- เปลี่ยนชื่อโปรเจกต์: ถ้าชื่อซ้ำใน Documents ใช้ suffix แบบ Windows เช่น `new-label-1 (1)` แทน error
+- `main.js`, `project-storage.js`, tests
+
+## v0.1726 — 2026-11-03
+
+- แก้ Project Home: เปลี่ยนชื่อโปรเจกต์ไม่สร้างรายการซ้ำ (0×0) และลบแล้วไม่หายทั้งคู่ — sync path ใน recent หลัง rename
+- `main.js`, `renderer.js`, `project-storage.js`, tests
+
+## v0.1725 — 2026-11-03
+
+- แก้ไขข้อความ: พื้นหลังชมพูอยู่บน SVG ไม่ทับจุดมุม/กรอบเขียว (textarea โปร่งใส)
+- `renderer.js`, tests
+
+## v0.1724 — 2026-11-03
+
+- เมนู Label actions → Home: ลบกรอบ `-` ว่างเหนือ Select/Data Edit เมื่อปุ่มจัดแนวถูกปิด
+- `object-context-menu.js`, tests
+
+## v0.1723 — 2026-11-03
+
+- แก้ไขข้อความบน canvas: คืนพื้นหลังชมพู (กรอบ ink ภายใน) โดยไม่ทับจุดมุม/กรอบเขียว
+- `renderer.js`, `formatting-toolbar.js`, tests
+
+## v0.1722 — 2026-11-03
+
+- โหมดดู: ข้อความในพื้นหลังชมพู — ลงนิดเดียว
+- `preview.js`, tests
+
+## v0.1721 — 2026-11-03
+
+- โหมดดู: ข้อความในพื้นหลังชมพู — ชิดซ้ายอีกนิด
+- `preview.js`, tests
+
+## v0.1720 — 2026-11-03
+
+- โหมดดู: จูน `dx` กลางทาง — ชิดซ้ายนิดหน่อย ไม่ชิดขวาเกิน v0.1719 และไม่ชิดซ้ายเท่า v0.1718
+- `preview.js`, tests
+
+## v0.1719 — 2026-11-03
+
+- โหมดดู: ข้อความในพื้นหลังชมพู — ชิดขวานิดหน่อย
+- `preview.js`, tests
+
+## v0.1718 — 2026-11-03
+
+- โหมดดู: ข้อความในพื้นหลังชมพู — ลงอีกนิด
+- `preview.js`, tests
+
+## v0.1717 — 2026-11-03
+
+- โหมดดู: ข้อความในพื้นหลังชมพู — ชิดซ้ายนิดหน่อย
+- `preview.js`, tests
+
+## v0.1716 — 2026-11-03
+
+- โหมดดู: ข้อความในพื้นหลังชมพู — ลงอีกนิด
+- `preview.js`, tests
+
+## v0.1715 — 2026-11-03
+
+- โหมดดู: ข้อความในพื้นหลังชมพู — ลงและชิดซ้ายนิดหน่อย
+- `preview.js`, tests
+
+## v0.1714 — 2026-11-03
+
+- โหมดดู: ข้อความในพื้นหลังชมพู — ขยับลงนิดหน่อย
+- `preview.js`, tests
+
+## v0.1713 — 2026-11-03
+
+- โหมดดู: ขยับข้อความซ้ายในพื้นหลังชมพู ไม่ให้ล้นขวา (`textBackgroundViewInkNudgeMm`)
+- `preview.js`, tests
+
+## v0.1712 — 2026-11-03
+
+- โหมดดู: nudge ข้อความขวา/ขึ้น (รวมบรรทัดเดียวที่เปิด text wrap) + จูนค่าเพิ่ม
+- `preview.js`, tests
+
+## v0.1711 — 2026-11-03
+
+- โหมดดู (ไม่มี `|`): ข้อความในพื้นหลังชมพู — ขยับขวาและขึ้นอีกนิด (`textBackgroundViewInkNudgeMm`)
+- `preview.js`, tests
+
+## v0.1710 — 2026-11-03
+
+- ไอคอน ribbon Settings ใหม่ (สไลเดอร์ 3 แถบ) แทนฟันเฟืองเดิม — `data-icon-rev="1710"`
+- `ribbon-color-icons.js`, tests
+
+## v0.1709 — 2026-11-03
+
+- โหมดดู (ไม่มีเคอร์เซอร์): จูนตำแหน่งข้อความในพื้นหลังชมพู — ขวาและขึ้นเล็กน้อยเทียบ v0.1707
+- `preview.js`, tests
+
+## v0.1708 — 2026-11-03
+
+- ซูม canvas: toolbar ลอย (lock/duplicate/delete, rotate/move) และ handle คงขนาดบนจอ — รีเฟรช overlay ตาม zoom
+- `renderer.js`, tests
+
+## v0.1707 — 2026-11-03
+
+- โหมดดู (ไม่แก้ไข): ขยับตัวอักษรในพื้นหลังชมพูลงและซ้ายมากขึ้น (`textBackgroundViewInkNudgeMm` รวม zebra text)
+- `preview.js`, tests
+
+## v0.1706 — 2026-11-03
+
+- Settings: padding viewBox 2.5, เลื่อนฟันเฟืองขวาเล็กน้อย, `overflow:visible` บน ribbon SVG, อัปเดตไอคอนเมื่อ `data-icon-rev` เปลี่ยน
+- `ribbon-color-icons.js`, tests
+
+## v0.1705 — 2026-11-03
+
+- ไอคอน Settings: viewBox มี padding (`SPad`) ไม่ให้ฟันเฟืองถูก clip ด้านซ้าย
+- `ribbon-color-icons.js`, tests
+
+## v0.1704 — 2026-11-03
+
+- โหมดดู (ไม่แก้ไข): ข้อความมีพื้นหลังชมพู — ขยับลงและซ้ายเล็กน้อยให้อยู่กลางกรอบ (`textBackgroundViewInkNudgeMm`)
+- `preview.js`, tests
+
+## v0.1703 — 2026-11-03
+
+- ไอคอน ribbon Settings: ฟันเฟืองไม่ถูก clip มุมบนขวา (เอา transform scale ออก ใช้ geometry เดียวกับแท็บ Tools)
+- `ribbon-color-icons.js`, tests
+
+## v0.1702 — 2026-11-03
+
+- ย้อน v0.1700: `textShowsBackground` กลับใช้ `length>0` เหมือนเดิม (ไม่ซ่อนพื้นหลังชมพูด้วย `textHasInk`)
+- `preview.js`, `renderer.js`, tests
+
+## v0.1701 — 2026-11-03
+
+- Hover ปุ่ม toolbar (ล็อก/คัดลอก/ลบ) และหมุน/ย้าย: กรอบเขียวครบสี่ด้าน (`non-scaling-stroke`)
+- `line-controls.js`, `renderer.js`, tests
+
+## v0.1699 — 2026-11-03
+
+- พื้นหลังข้อความ: padding บน–ล่างเท่าซ้าย–ขวา (chrome) ให้ตรง hover/selection
+- `preview.js`, `renderer.js`, tests
+
+## v0.1698 — 2026-11-03
+
+- พื้นหลังชมพูกว้างเท่ากรอบเลือก (รวม chrome แนวนอน); อัปเดตทุกครั้งที่พิมพ์
+- `preview.js`, `renderer.js`, tests
+
+## v0.1697 — 2026-11-03
+
+- กด Esc ตอนแก้ไขข้อความบนคanvas บันทึกค่าที่พิมพ์ (ไม่ย้อนกลับ)
+- `renderer.js`, tests
+
+## v0.1696 — 2026-11-03
+
+- ปรับยกข้อความตอนแก้ไขลงอีกเล็กน้อย: ink.yAdj×0.42 + 8.5% em
+- `preview.js`, tests
+
+## v0.1695 — 2026-11-03
+
+- ปรับยกข้อความตอนแก้ไขลงเล็กน้อย (ระหว่าง v0.1693–v0.1694): ink.yAdj×0.55 + 11% em
+- `preview.js`, tests
+
+## v0.1694 — 2026-11-03
+
+- ยกข้อความตอนแก้ไข (|) ขึ้นอีก: lift รวม ink.yAdj + 18% em
+- `preview.js`, tests
+
+## v0.1693 — 2026-11-03
+
+- ยกข้อความขึ้นเล็กน้อยตอนแก้ไข (|): ลด paddingTop ด้วย `textBackgroundEditPaddingTopLiftMm`
+- `preview.js`, `renderer.js`, tests
+
+## v0.1692 — 2026-11-03
+
+- ลด padding บนพื้นหลัง: ใช้สมดุลกับล่าง (bottomInnerPad + ink yAdj) เอา top bias/extra ออก
+- `preview.js`, `renderer.js`, tests
+
+## v0.1691 — 2026-11-03
+
+- แก้ตอนแก้ไขข้อความไม่ให้ตกลง: ลบ inset paddingTop; anchor ลบ `bgInkDy` ที่ SVG ใช้เฉพาะตอนแสดงผล
+- `renderer.js`, `preview.js`, tests
+
+## v0.1690 — 2026-11-03
+
+- เพิ่ม padding บนพื้นหลังข้อความ: 30% em + extra 8% + สมดุลกับล่าง 1.15×; inset ตอนแก้ไข
+- `preview.js`, `renderer.js`, tests
+
+## v0.1689 — 2026-11-03
+
+- จัดตำแหน่งข้อความ SVG ตอนไม่แก้ไขให้ตรงกับ textarea ตอนแก้ไข (พื้นหลังชมพู): `textBackgroundInlineInkDyMm`
+- `preview.js`, tests
+
+## v0.1688 — 2026-11-03
+
+- Padding บน: 22% em + สมดุลกับช่องล่าง (ink yAdj)
+- `preview.js`, `renderer.js`, tests
+
+## v0.1687 — 2026-11-03
+
+- Caret สูงเต็มพื้นหลังชมพูเมื่อมี text background (single-line)
+- `renderer.js`, tests
+
+## v0.1686 — 2026-11-03
+
+- พื้นหลัง/กรอบ: เพิ่ม padding บน 14% em + bias จัดกรอบ
+- `preview.js`, `renderer.js`, tests
+
+## v0.1685 — 2026-11-03
+
+- กรอบเขียว: ความสูงและ y ตรงพื้นชมพู; เว้นช่องเฉพาะซ้าย–ขวา
+- `renderer.js`
+
+## v0.1684 — 2026-11-03
+
+- แก้พื้นชมพูหลุดลงมา: ไม่ sync absolute ลง rect ใน `<g translate>`; พิกัด local+scale
+- `preview.js`, `renderer.js`, tests
+
+## v0.1683 — 2026-11-03
+
+- กรอบเขียวขยายรอบพื้นหลังชมพู ~7.5% em (ช่องว่างสี่ด้านเหมือนอ้างอิง)
+- `renderer.js`, tests
+
+## v0.1682 — 2026-11-03
+
+- พื้นหลังชมพูล็อก y/h กับกรอบเขียว; textarea แก้ไขไม่เลื่อนหลุดกรอบ
+- `preview.js`, `renderer.js`, tests
+
+## v0.1681 — 2026-11-03
+
+- แก้ไขข้อความ: ความสูงพื้นหลัง = กรอบเขียว (fitTextSelectionBounds) ทั้งตอนแก้และไม่แก้
+- `renderer.js`, `preview.js`, tests
+
+## v0.1680 — 2026-11-03
+
+- พื้นหลัง/กรอบ: ขยายด้านบน (SVG bbox, outline, slack) ให้ padding บน–ล่างสมดุล
+- `preview.js`, `renderer.js`
+
+## v0.1679 — 2026-11-03
+
+- กรอบ/พื้นหลัง: จัดจาก font line box (hanging) ให้ padding บน–ล่างเท่ากัน
+- `preview.js`, `renderer.js`, tests
+
+## v0.1678 — 2026-11-03
+
+- กรอบ/พื้นหลังข้อความ: padding บน–ล่างมากขึ้น (≥1.28× em, จัด ink กึ่งกลาง)
+- `preview.js`, `renderer.js`, tests
+
+## v0.1677 — 2026-11-03
+
+- กรอบเขียว + พื้นหลัง: padding บน–ล่าง 22% ของความสูงฟอนต์ (ตรงภาพอ้างอิง)
+- `preview.js`, `renderer.js`, tests
+
+## v0.1676 — 2026-11-03
+
+- พื้นหลังชมพู = กรอบเขียว (layout `l.h` แนวตั้ง + ink span แนวนอน); แก้ textarea clip ตอนแก้ข้อความ
+- `preview.js`, `renderer.js`, `test/preview-text-italic.test.js`
+
+## v0.1675 — 2026-11-03
+
+- กรอบเลือกข้อความ: สูงตาม layout (มีช่องว่างบน–ล่าง) กว้างตาม ink
+- `renderer.js`, `test/text-paragraph-align.test.js`
+
+## v0.1674 — 2026-11-03
+
+- พื้นหลังข้อความบรรทัดเดียว: กว้าง/สูงตาม ink span ไม่ใช้ text box 30mm
+- `preview.js`, `test/preview-text-italic.test.js`
+
+## v0.1673 — 2026-11-03
+
+- ข้อความในกรอบเขียว: พื้นที่ว่าง/พื้นหลัง = cursor move + double-click เปิด Properties; เฉพาะคลิก glyph = |
+- `renderer.js`, `test/canvas-text-caret.test.js`
+
+## v0.1672 — 2026-11-03
+
+- พื้นหลังข้อความ: ขยายซ้าย/ขวาตาม ink bearing (แก้ ด แหว่งมุมหน้า)
+- `preview.js`, `test/preview-text-italic.test.js`
+
+## v0.1671 — 2026-11-03
+
+- Select mode: คลิกบนตัวอักษรเปิด |; นอก ink แสดง cursor move; ใช้ SVG char hit รองรับสีตัวอักษรอ่อน
+- `renderer.js`, `canvas-home-tools.js`, `formatting-toolbar.js`, `test/canvas-text-caret.test.js`
+
+## v0.1670 — 2026-11-03
+
+- กรอบเลือกข้อความบรรทัดเดียว: ชิด ink ด้านล่าง (ไม่เหลือช่องว่างใต้พื้นหลัง)
+- `renderer.js`, `test/text-paragraph-align.test.js`
+
+## v0.1669 — 2026-11-03
+
+- Caret แก้ข้อความบนกระดาษ: สีคงที่ (#111) ไม่ตามสีตัวอักษร
+- `renderer.js`, `test/canvas-text-caret.test.js`
+
+## v0.1668 — 2026-11-03
+
+- พื้นหลังข้อความบนกระดาษ: ความสูงตาม ink (ไม่เหลือช่องว่างใต้ตัวอักษร) ให้ตรงกับตอนแก้ใน Data Edit
+- `preview.js`, `test/preview-text-italic.test.js`
+
+## v0.1667 — 2026-11-03
+
+- พื้นหลังข้อความ: ไม่แสดงเมื่อว่าง (มีแค่ caret); แสดงเมื่อมีอักขระรวม space
+- `preview.js`, `renderer.js`, `test/preview-text-italic.test.js`
+
+## v0.1666 — 2026-11-03
+
+- ลบข้อความหมดแล้วพื้นหลัง (ชมพู) หาย: SVG วาด bg เมื่อมี ink เท่านั้น; Data Edit ลบ object ว่าง; textarea ปิดสีทันที
+- `preview.js`, `renderer.js`, `test/preview-text-italic.test.js`
+
+## v0.1665 — 2026-11-03
+
+- พื้นหลังข้อความใน Data Edit: ไม่วาดจาก placeholder "Text" บน SVG ซ้อน textarea (แก้ความสูงชมพูไม่เท่ากันต้นบรรทัด)
+- `renderer.js`, `test/preview-text-italic.test.js`
+
+## v0.1664 — 2026-11-03
+
+- Data Edit คลิกกระดาษ: ไม่ให้ `drawEditorCanvas` ปิด inline editor ตอนมี text background ใน draft (caret | หายทันที)
+- `renderer.js`, `test/canvas-text-selection-dismiss.test.js`
+
+## v0.1663 — 2026-11-03
+
+- Data Edit คลิกกระดาษ: โฟกัส editor หลัง pointerdown อีกครั้ง (rAF/microtask) เพื่อให้เส้น caret | แสดงเสมอ
+- `renderer.js`, `data-edit-tool.js`
+
+## v0.1662 — 2026-11-03
+
+- Data Edit คลิกกระดาษ: แสดงเส้น caret (|) ด้วย canvas caret; วางข้อความใช้จุดคลิกแบบ clamp บนแผ่นออกแบบ
+- `renderer.js`, `data-edit-tool.js`, `test/canvas-text-caret.test.js`
+
+## v0.1650 — 2026-11-03
+
+- ซ่อนจุดปรับขนาดที่มุมเมื่อใช้ Data Edit; กลับมาแสดงเมื่อใช้ Select
+- ตรวจเมาส์จริงและการพิมพ์ภาษาไทย; ชุดทดสอบรวมกำลังดำเนินการ
+
+## v0.1661 — 2026-11-03
+
+- พื้นหลังข้อความ: กว้าง/สูงตาม ink จริง (รวม wrap ที่ล้นกล่อง); Data Edit redraw พื้นหลัง SVG ระหว่างพิมพ์
+- `preview.js`, `renderer.js`, `formatting-toolbar.js`, `test/preview-text-italic.test.js`
+
+## v0.1660 — 2026-11-03
+
+- พื้นหลังข้อความว่าง: ไม่กินความกว้าง W ทั้งกล่อง; Data Edit ใช้พื้นหลังบน textarea ตาม caret
+- `preview.js`, `renderer.js`, `test/preview-text-italic.test.js`
+
+## v0.1659 — 2026-11-03
+
+- พื้นหลังข้อความ (fill): กว้างตามความยาวข้อความเมื่อไม่ wrap; ไม่ล็อกที่ W ใน ribbon
+- `preview.js`, `formatting-toolbar.js`, `renderer.js`, `test/preview-text-italic.test.js`
+
+## v0.1658 — 2026-11-03
+
+- Italic/B/I บน label: ใช้ formatted layout + skew เมื่อฟอนต์ไม่มี italic (เช่น TH SarabunIT); inline editor ใช้ oblique
+- จำ font/size ต่อเนื่อง; บังคับ text_wrap+font เมื่อตั้งสไตล์; sync Data Edit ตอนเปิด editor
+- `preview.js`, `renderer.js`, `formatting-toolbar.js`, `test/preview-text-italic.test.js`
+
+## v0.1657 — 2026-11-03
+
+- Data Edit พิมพ์ข้อความ: inline editor ใช้ bold/italic จาก element; จำ font/size/สไตล์ล่าสุด (localStorage) สำหรับ text ถัดไป
+- `formatting-toolbar.js`, `renderer.js`, `test/canvas-text-selection-dismiss.test.js`
+
+## v0.1656 — 2026-11-03
+
+- Select (mouse): ปิด font และเครื่องมือจัดรูปแบบข้อความ — ใช้ได้เฉพาะ Data Edit / inline text editor
+- `formatting-toolbar.js`, `font-family-picker.js`, `test/canvas-home-tools.test.js`
+
+## v0.1655 — 2026-11-03
+
+- Ribbon ตัวเลข (เช่น font size pt): จำนวนเต็มไม่แสดง `.0`
+- `formatting-toolbar.js`, `test/canvas-home-tools.test.js`
+
+## v0.1654 — 2026-11-03
+
+- Data Edit: แถบจัดรูปแบบข้อความ (font, B/I/U, align) เปิดใช้ทันทีเมื่อเลือก Data Edit; ค่า default ใช้กับ text ที่วางบนกระดาษ
+- `formatting-toolbar.js`, `renderer.js`, `test/canvas-home-tools.test.js`
+
+## v0.1653 — 2026-11-03
+
+- Data Edit: ล้าง selection/handle บนกระดาษ; ปิด disable เครื่องมือ object (W/H, align, duplicate) จนกว่าจะพิมพ์ใน editor
+- `canvas-home-tools.js`, `renderer.js`, `formatting-toolbar.js`, `ribbon.js`, `test/canvas-home-tools.test.js`
+
+## v0.1652 — 2026-11-03
+
+- จำสถานะ workspace ที่ user ซ่อน/ยุบ: **navbar**, **insert sidebar**, **ruler**, scrollbars preview → `settings.json`
+- `workspace-layout-persistence.js` คืนค่าหลังโหลด settings (แก้ bind ก่อน settings โหลด)
+- `test/workspace-layout-persistence.test.js`
+
+## v0.1651 — 2026-11-03
+
+- Data Edit: หลังพิมพ์แล้วคลิกจุดอื่นบนกระดาษ เปิด editor ใหม่ทันที (commit ก่อนแล้วค่อยวาง caret)
+- `renderer.js`, `test/canvas-text-selection-dismiss.test.js`
+
+## v0.1649 — 2026-11-03
+
+- Hotkey ใช้ **ตำแหน่งปุ่มบนคีย์บอร์ด (event.code)** แทนตัวอักษร IME — **T/A** และ Ctrl+… ทำงานแม้ลืมสลับ EN/TH
+- `keyboard-physical-key.js`, `canvas-home-tools.js`, `renderer.js`, `editor-word-hotkeys.js`, `ribbon-keytips.js`, `test/keyboard-physical-key.test.js`
+
+## v0.1648 — 2026-11-03
+
+- ปุ่มลัด **A** กลับ **Select (mouse)** เมื่อ Data Edit เปิดอยู่แต่ยังไม่คลิกกระดาษ หรือยังไม่ได้พิมพ์ใน editor บน canvas
+- `canvas-home-tools.js`, `renderer.js`, `formatting-toolbar.js`, `test/canvas-home-tools.test.js`
+
+## v0.1647 — 2026-11-03
+
+- ลดการวาดซ้ำและการรอรอบแสดงผลเมื่อวางเคอร์เซอร์ Data Edit
+- ทดสอบเมาส์จริงย้ายเคอร์เซอร์และพิมพ์; เวลาขึ้นอยู่กับความเร็วเครื่องและจำนวนวัตถุ
+
+## v0.1646 — 2026-11-03
+
+- ปุ่มลัด **T** เปิดเครื่องมือ Data Edit (เมื่อมีเอกสารเปิดอยู่ ไม่รบกวนตอนพิมพ์ในช่อง input)
+- `canvas-home-tools.js`, `formatting-toolbar.js`, `test/canvas-home-tools.test.js`
+
+## v0.1645 — 2026-11-03
+
+- **Select (mouse):** บนกระดาษใช้ cursor ลูกศร (default) ไม่เป็น I-beam/move จาก hover ข้อความ
+- `canvas-home-tools.js`, `renderer.js`, `formatting-toolbar.js`, `test/canvas-home-tools.test.js`
+
+## v0.1644 — 2026-11-03
+
+- Data Edit: คลิกกระดาษใหม่ขณะยังไม่พิมพ์เพื่อย้ายเคอร์เซอร์ได้ต่อเนื่อง ไม่ทิ้งข้อความว่าง
+- ตรวจเมาส์จริงหลายตำแหน่ง การพิมพ์ไทยและข้อความหลายบรรทัด; ชุดทดสอบรวมกำลังดำเนินการ
+
+## v0.1643 — 2026-11-03
+
+- ดับเบิลคลิกขณะกำลังแก้ข้อความเพื่อเลือกคำแทนเปิด Properties; ดับเบิลคลิกบาร์โค้ดยังคงเปิด Properties
+- ทดสอบ Electron ด้วยเมาส์จริงและ unit เฉพาะส่วน; ชุดทดสอบรวมกำลังดำเนินการ
+
+## v0.1642 — 2026-11-03
+
+- ปรับพื้นหลังปุ่ม Select และ Data Edit ให้เป็นสี่เหลี่ยมจัตุรัสและจัดไอคอนกึ่งกลาง
+- **ตัวเลข (pt/W/H ฯลฯ):** คลิกค้างลูกศรขึ้น/ลง ปรับค่าต่อเนื่อง — `number-spinner-hold.js`
+- ทดสอบการเลือกเครื่องมือเฉพาะส่วนผ่าน; ยังไม่ได้ตรวจภาพในหน้าต่างจริง
+
+## v0.1641 — 2026-11-03
+
+- ปรับช่องเลือกฟอนต์ให้กว้าง 190 px แสดงชื่อและลูกศรชัดเจน พร้อมช่องขนาดฟอนต์ข้างกัน
+- ตรวจชุดทดสอบตัวเลือกฟอนต์ผ่าน; ขนาดหน้าจอจริงรอตรวจเพิ่มเติม
+
+## v0.1640 — 2026-11-03
+
+- **Dropdown ฟอนต์:** กว้าง ~2× ช่องเลือก (อย่างน้อย 420px) แสดงชื่อฟอนต์ยาวได้ครบขึ้น
+- `gui/font-family-picker.js`
+
+## v0.1639 — 2026-11-03
+
+- **ช่องฟอนต์:** กว้างคงที่ 210px ตั้งแต่สร้าง toolbar (ไม่หดตามชื่อฟอนต์สั้น เช่น Arial)
+- `formatting-toolbar.js`, `font-family-picker.js`
+
+## v0.1638 — 2026-11-03
+
+- **เมนูฟอนต์:** ชิดซ้ายกับปุ่ม + รายการ/search ชิดซ้าย; ไม่ scroll แนวนอน
+- `gui/font-family-picker.js`
+
+## v0.1637 — 2026-11-03
+
+- **แถบฟอนต์:** label กว้างคงที่ ~210px (ไม่หดตามคำว่า Arial); ตัวอักษร 13px สูงเท่า field อื่น
+- `gui/font-family-picker.js`, `formatting-toolbar.js`
+
+## v0.1636 — 2026-11-03
+
+- **แถบฟอนต์:** ความกว้าง ~188px ใกล้ BarTender (เช่น Zebra Triumvirate); dropdown list ไม่กว้างเกินไป
+- `gui/font-family-picker.js`, `formatting-toolbar.js`
+
+## v0.1635 — 2026-11-03
+
+- **เลือกฟอนต์:** แถบกว้าง ~300px; แก้ข้อความใน list สั่น (ไม่ rebuild ตอน preview; เอา content-visibility/lazy observer ออก; ความสูงแถวคงที่)
+- `gui/font-family-picker.js`, `formatting-toolbar.js`
+
+## v0.1634 — 2026-11-03
+
+- **เลือกฟอนต์:** dropdown ใหญ่ขึ้น (16px) เปิดเร็วขึ้น — ไม่ preview ทุกฟอนต์ใน `<select>`; แสดง preview เฉพาะรายการที่มองเห็น + ช่องค้นหา
+- `gui/font-family-picker.js`, `test/font-family-catalog.test.js`
+
+## v0.1633 — 2026-11-03
+
+- **ซ่อน/แสดง ribbon (fix):** slide แบบ sidebar (`translateY(-100%)`); ซิงค์ collapse หลัง `ribbon.js` โหลด
+- `gui/navbar-collapse.js`, `ribbon.js`, `index.html`
+
+## v0.1632 — 2026-11-03
+
+- ภาพขาวดำบนหน้าออกแบบใช้ความละเอียดต้นฉบับพร้อมเกลี่ยขอบ แก้ขอบเป็นขั้นจากการลดภาพเหลือ 96 DPI; ข้อมูลพิมพ์เดิมคงอยู่
+- ตรวจ Electron: ความละเอียด/alpha/ข้อมูลต้นฉบับผ่าน; ความคมยังจำกัดตามไฟล์ต้นฉบับ
+- **ซ่อน/แสดง ribbon:** transition แบบ sidebar (slide + fade); sidebar ขยับตามความสูง navbar นุ่มขึ้น
+- `gui/ribbon.js`, `navbar-collapse.js`, `index.html`, `table-tools.js`, `test/navbar-collapse.test.js`
+
+## v0.1631 — 2026-11-03
+
+- **ซ่อน ruler (fix):** ปุ่ม sidebar chevron อยู่ชิดขอบซ้าย (ไม่เลื่อนไปกลางแถบ hover 40px จนมองไม่เห็น)
+- `gui/insert-sidebar-collapse.js`
+
+## v0.1630 — 2026-11-03
+
+- **ซ่อน ruler:** navbar/sidebar chevron ยังมองเห็นได้ (ไม่ hover-only) และปุ่ม **Rulers without numbers** ไม่ถูก disable
+- `test/ruler-layout-insets.test.js`
+
+## v0.1629 — 2026-11-03
+
+- **ซ่อนไม้บรรทัด:** ปุ่ม chevron / sidebar / zoom ชิดขอบมากขึ้น และแถบ navbar chevron ชิดด้านบนของ canvas (ไม่เว้นช่อง ruler)
+- `gui/ruler-visibility.js`, `navbar-collapse.js`, `insert-sidebar-collapse.js`, `index.html`
+- `test/ruler-layout-insets.test.js`, `test/navbar-collapse.test.js`
+
+## v0.1628 — 2026-11-03
+
+- **Data Edit + คลิกข้อความ:** ไม่โฟกัส `#previewFrame` ทับ inline editor อีกต่อไป → เห็น caret (|) ท้ายข้อความและพิมพ์ได้
+- `test/data-edit-tool.test.js`, `test/canvas-text-selection-dismiss.test.js`
+
+## v0.1627 — 2026-11-03
+
+- **จำขนาดหน้าต่าง (fix):** `flushAllStateOnExit` ไม่เขียนทับ `windowMaximized` อีกต่อไป; main process เป็นเจ้าของ window state ผ่าน `__windowStateFromMain`
+- `test/window-state.test.js`
+
+## v0.1626 — 2026-11-03
+
+- **จำขนาดหน้าต่าง:** บันทึก maximized / windowed / fullscreen ลง `settings.json` ตอน resize, maximize และก่อนปิด; เปิดครั้งถัดไปคืนสถานะก่อน `show()`
+- `lib/window-state.js`, `test/window-state.test.js`
+
+## v0.1625 — 2026-11-03
+
+- **Data Edit + คลิกข้อความ:** แสดงข้อความใน inline editor พร้อม **caret (|)** ตำแหน่งตามคลิก (ไม่เปิด editor ว่างแล้วบังคับ caret ที่ 0)
+- `test/canvas-text-selection-dismiss.test.js`
+
+## v0.1624 — 2026-11-03
+
+- **Data Edit + Esc:** ระหว่างพิมพ์ inline text/barcode กด **Esc** → commit/ปิด editor แล้วกลับ **Select (เมาส์)** ทันที; คลิกเปลี่ยนช่องโดยไม่กด Esc ยังอยู่ Data Edit
+- `test/canvas-home-tools.test.js`, `test/canvas-text-selection-dismiss.test.js`
+
+## v0.1623 — 2026-11-03
+
+- **Data Edit:** ปุ่ม Data Edit ยัง active หลัง commit/blur แต่ละช่อง — ออกจากโหมดด้วย **Esc** เมื่อไม่มี inline editor (ไม่สลับกลับ Select อัตโนมัติ)
+- `test/canvas-home-tools.test.js`, `test/canvas-text-selection-dismiss.test.js`
+
+## v0.1622 — 2026-11-03
+
+- Home formatting: ปุ่ม **Align left / Center / Align right** อยู่แถวเดียวกันในกลุ่ม `.format-align-group` (แก้ Center หลุดไปแถวล่าง)
+- `test/formatting-capabilities.test.js`
+
+## v0.1621 — 2026-11-03
+
+- Home ribbon: แสดง scrollbar แนวนอนเมื่อหน้าต่างแคบ — ไม่ซ่อน overflow ของ `#ribbon-home`; กลุ่ม formatting ไม่หดจน Redo/Clipboard หลุดจอ
+- `test/ribbon-availability.test.js`
+
+## v0.1620 — 2026-11-03
+
+- แก้ highlight ข้อความหายเมื่อเปลี่ยน font/ขนาดจาก ribbon: ไม่ปิด canvas editor ตอน blur ไปที่ formatting toolbar; overlay คงอยู่ตราบยังมี selection
+- `test/canvas-text-selection-dismiss.test.js`
+
+## v0.1619 — 2026-11-03
+
+- แก้ Picture → **Insert from Scanner or Camera…** กดไม่ได้/ยังเทา: โหลด `tool-menus.js` + `picture-scanner-camera.js` จาก `index.html` ทันที (ไม่รอ defer ชุดหลัง); fallback โหลดสคริปต์ตอนคลิก
+- `test/tool-menus-runtime.js`
+
+## v0.1618 — 2026-11-03
+
+- แก้เปลี่ยน font / ขนาด font ไม่ได้ขณะ Ctrl+A ไฮไลต์ข้อความบน canvas: ไม่ block pointer ที่ ribbon font controls; อัปเดตขนาด editor จาก screen scale ล่าสุด
+- `test/canvas-text-selection-dismiss.test.js`
+
+## v0.1617 — 2026-11-03
+
+- Picture → **Insert from Scanner or Camera…**: modal **Scanner and Camera Setup** (เลือก Video Device, Always use / Confirm each time) แล้ว **Acquire Image** จากกล้อง/เอกสารแคม; แทรกเป็น Picture บน label
+- `picture-scanner-camera.js`, อนุญาต `media` ใน Electron; `test/picture-scanner-camera.test.js`
+- ข้อจำกัด: ใช้ video devices (webcam/document camera) — TWAIN flatbed แบบ native BarTender ยังไม่รองรับ
+
+## v0.1616 — 2026-11-03
+
+- Symbols dropdown: คลิกหรือลากสัญลักษณ์ในเมนู ribbon ไม่เปิด modal — คลิกแทรกที่ตำแหน่งเริ่มต้น, ลากวางบน label; **More Symbols…** เปิด picker เต็มจอ
+- `test/tis-symbols-ribbon-menu.test.js`
+
+## v0.1615 — 2026-11-03
+
+- แก้ไขขณะ highlight ข้อความบน canvas แล้วเปลี่ยน font/ขนาด/ตัวหนา/เอียง: ไม่ blur ปิด editor, คง selection สีฟ้า, คลิก ribbon ไม่ถือว่าคลิกนอก object
+- `CanvasTextEditor` อัปเดต typography บน `#canvasTextEditor` โดยไม่ redraw canvas ทั้งแผ่น (format keys)
+- `test/canvas-text-selection-dismiss.test.js`
+
+## v0.1614 — 2026-11-03
+
+- แก้ Align text left/right ไม่ทำงาน: รองรับ `native_text_layout` (TopCenter ฯลฯ) แปลง `x_mm` เป็นจุด anchor ถูกต้อง; zebra text ใช้ `text-anchor`; กล่อง formatted ใช้ `text_box_width_mm` ชัดเจน
+- `test/text-paragraph-align.test.js`: native TopCenter snap ซ้าย/ขวา
+
+## v0.1613 — 2026-11-03
+
+- Align text left/center/right: จัดกล่องข้อความ (`text_box_width_mm` + `x_mm`) ให้อยู่ในกระดาษ — ชิดซ้าย/ขว/กึ่งกลางตาม BarTender; ไม่ล้นขอบขวา
+- กรอบ selection ของ text ที่มี formatted box ใช้ความกว้าง layout จริง ไม่หดเป็น ink bounds อย่างเดียว
+- `text-paragraph-layout.js`, `test/text-paragraph-align.test.js`
+
+## v0.1612 — 2026-11-03
+
+- Ctrl+A / เลือกข้อความใน canvas text editor: ไฮไลต์ฟ้าอ่อน (`#b3d7ff`) แบบ BarTender; overlay `#canvasTextSelection` สำหรับบรรทัดเดียว, `::selection` สำหรับหลายบรรทัด
+- Ctrl+A บน canvas: ถ้าเลือก text object เดียว → เข้าแก้ไขและ select all; มิฉะนั้น select all objects
+- `test/canvas-text-selection-dismiss.test.js`
+
+## v0.1611 — 2026-11-03
+
+- Picture/SVG บน label: clip artwork ให้อยู่ในกรอบ object (`width_mm` × `height_mm`) รวมตอนหมุน — ไม่ล้นกรอบ selection
+- `test/label-content-clip.test.js`: picture rotated + `overflow="hidden"`
+
+## v0.1610 — 2026-11-03
+
+- คลิป artwork บน label (เช่น banner/box สีแดง) ให้อยู่ในกรอบกระดาษตาม `label_shape` และมุมโค้ง — ไม่ล้นออกนอกพื้นที่ขาว/เทา
+- `test/label-content-clip.test.js`; อัปเดต runtime-ui ให้คาดหวัง `#label-content-clip`
+
+## v0.1609 — 2026-11-03
+
+- Symbol picker: ลากวางด้วย pointer (ghost ขาวดำ) ทำงานใน Electron แม้ dialog Symbol เปิดอยู่; กริดเป็น div ลาก HTML5 ได้; วางแล้วปิด dialog
+- `renderer.js`: `dispatchLabelInsertDrop` สำหรับวางจากพิกัดหน้าจอ
+
+## v0.1608 — 2026-11-03
+
+- Symbol picker และเมนู Symbols: ลากสัญลักษณ์จากกริด/รายการล่าสุดไปวางบน label ได้โดยตรง (HTML5 drag) ไม่ถูก sidebar click-placement แทรก; คลิกเลือกในกริดแล้วกด Insert ตามเดิม; วางสำเร็จแล้วปิด dialog Symbol
+- ทดสอบ: `test/tis-symbols-ribbon-menu.test.js` — `attachSymbolCard`, `armInsertDrag`, ไม่ hijack `.tis-symbol-card` ใน renderer
+
+## v0.1607 — 2026-11-03
+
+- Symbols: เมนูและ canvas เป็น **ขาวดำ** เท่านั้น (grayscale ใน picker, `picture_ink_preview` ตอนลากวาง/insert — ไม่เก็บ color PNG)
+
+## v0.1606 — 2026-11-03
+
+- Symbols (TIS / Halal / นำเข้า): แสดงสีจริงบน label และใน picker — เก็บ `color_image_data` สำหรับ design; print ยังใช้ monochrome bitmap
+
+## v0.1605 — 2026-11-03
+
+- Data Edit: ไม่เลือก object ซ้ำหลังคลิกแก้ข้อความ — ซ่อนกรอบเขียวและจุดมุม 4 จุดระหว่างพิมพ์
+
+## v0.1604 — 2026-11-03
+
+- **Data Edit** เมื่อคลิกเปิดใช้งาน แสดงไฮไลต์เหลืองแบบเดียวกับเครื่องมือ Select (mouse)
+
+## v0.1603 — 2026-11-03
+
+- ปุ่ม **Select** (เคอร์เซอร์เมาส์) บนแถบ Home — ไฮไลต์เหลืองเมื่อใช้งาน; หลังพิมพ์ใน Data Edit แล้วกด Esc หรือคลิกออก ระบบปิด Data Edit กลับเคอร์เซอร์เมาส์และเปิดเครื่องมือ Select
+
+## v0.1602 — 2026-11-03
+
+- Data Edit เท่านั้น: เปิดแก้ข้อความช่องว่าง ไม่โชว์ข้อความเดิม/กรอบเขียวระหว่างพิมพ์ — Esc commit แล้วเอา selection ออก (โหมดแก้ข้อความปกติไม่เปลี่ยน)
+
+## v0.1601 — 2026-11-03
+
+- Ribbon KeyTips (ป้าย Alt สีเหลือง) แสดงเฉพาะตอนกด Alt ค้าง — ปล่อย Alt แล้วซ่อนทันที
+
+## v0.1600 — 2026-11-03
+
+- Data Edit: ระหว่างพิมพ์ไม่โชว์ข้อความเดิมในช่องและซ่อนกรอบ/เครื่องมือเขียว — กด Esc หรือคลิกออกแล้ว commit ข้อความและเอา selection ออก
+
+## v0.1599 — 2026-11-03
+
+- Data Edit: กด Esc หรือคลิกที่อื่นหลังพิมพ์แล้ว **เก็บข้อความ** — ไม่ rollback/ลบ object ที่มีข้อความ
+
+## v0.1598 — 2026-11-03
+
+- แถวบนเครื่องมือจัดรูปแบบชิดซ้าย (Align, W, Vertical ต่อท้ายแถวเดียวกัน ไม่เว้นช่องขวา)
+
+## v0.1597 — 2026-11-03
+
+- ยุบ ribbon แล้วยังเห็นแถบ Quick Access (Q LABEL, Undo, Search) — ซ่อนเฉพาะแท็บและแผงเครื่องมือ
+
+## v0.1596 — 2026-11-03
+
+- แถบ Home: จัดเครื่องมือจัดรูปแบบเป็น grid — แถวบนขวา (Align, W, Vertical) ใช้พื้นที่ว่าง ลด scrollbar แนวนอน
+
+## v0.1595 — 2026-11-03
+
+- Hover บนไม้บรรทัดแนวนอน (ตัวเลข/ขีด) แสดงปุ่มยุบ ribbon ได้ — ยังไม่โชว์เมื่อ hover ต่ำกว่าแถบ chevron หรือเหนือไม้บรรทัด
+
+## v0.1594 — 2026-11-03
+
+- โซน hover ปุ่มยุบ ribbon จำกัดความสูงแถบใต้ไม้บรรทัดเท่านั้น — hover บน canvas ด้านล่างไม่โชว์ chevron
+
+## v0.1593 — 2026-11-03
+
+- โซน hover แถบเทาใต้ไม้บรรทัดกว้างเต็ม preview — แสดงปุ่มยุบ ribbon ทันที (ไม่จำกัดแค่กลางจอ)
+
+## v0.1592 — 2026-11-03
+
+- ปุ่มยุบ ribbon (chevron) โผล่เมื่อ hover ทั้งแถบ ribbon (quick access + แท็บ + เครื่องมือ) ไม่จำกัดแค่แถบใต้ไม้บรรทัด
+
+## v0.1591 — 2026-11-03
+
+- ไอคอน Q LABEL (`qlabel-icon.svg`) ใช้ gradient เขียวล้วน ไม่ไล่ไปม่วง/น้ำเงิน
+
+## v0.1590 — 2026-11-03
+
+- พื้นหลังตัวเลขไม้บรรทัดแนวนอนกลับมาเป็นแถบแคบกลางแถบ ไม่ทับเส้นขอบแนวนอนบน–ล่าง
+
+## v0.1589 — 2026-11-03
+
+- ตัวเลขไม้บรรทัดแนวนอน (0,1,2,…) ไม่ทาพื้นหลังทับเส้น tick แล้ว — แสดงเฉพาะตัวเลขสีเขียวบนแถบไม้บรรทัด
+
+## v0.1588 — 2026-11-03
+
+- ลดระยะ chevron ยุบ ribbon ใต้ไม้บรรทัดแนวนอนเหลือ 6px ใต้ขอบไม้ (ไม่ใช้ THICKNESS+6 ซ้ำ)
+
+## v0.1587 — 2026-11-03
+
+- ปุ่มยุบ ribbon อยู่ห่างจากไม้บรรทัดแนวนอน `RulerLabels.THICKNESS + 6` เหมือน chevron sidebar
+- โซน hover อยู่แถบกลางใต้ไม้บรรทัด (ไม่รวมตัวเลขบนไม้บรรทัด)
+
+## v0.1586 — 2026-11-03
+
+- แก้ ribbon ไม่ยุบหลังกด chevron: `measureNavBar` ไม่บังคับ `opacity:1` ทับ `is-navbar-collapsed` อีกต่อไป
+
+## v0.1585 — 2026-11-03
+
+- ปุ่ม View → Workspace: **Rulers with numbers** / **Rulers without numbers** สลับป้ายพิกัดบนไม้บรรทัด (เช่น 3.28 in)
+- โมดูล `ruler-coordinates.js` ใช้ร่วมกับ Preview Settings และจำ `showRulerCoordinates`
+
+## v0.1584 — 2026-11-03
+
+- ปุ่ม chevron กลางใต้ไม้บรรทัดแนวนอน ซ่อน/แสดง ribbon (navbar) แบบเดียวกับ Insert sidebar — โผล่เฉพาะเมื่อ hover แถบกลางใต้ไม้บรรทัด
+- จำสถานะ `navbarCollapsed` และตั้ง `--visible-navbar-height` เป็น 0 เมื่อยุบ
+
+## v0.1583 — 2026-11-03
+
+- ลบแถบสถานะเครื่องพิมพ์ด้านล่าง canvas (`#designStatusBar`) และ logic `--insert-sidebar-inset` ที่เกี่ยวข้อง
+
+## v0.1582 — 2026-11-03
+
+- ปุ่มเปิด Insert sidebar (`>`) ซ่อนเมื่อ sidebar ยุบ แสดงเฉพาะเมื่อ hover แถบไม้บรรทัดแนวตั้ง (และบนปุ่ม)
+- แถบสถานะเครื่องพิมพ์เมื่อยุบ sidebar ไม่จองที่ว่างจนกว่าจะโชว์ปุ่มเปิด
+
+## v0.1581 — 2026-11-03
+
+- ขอบเขียว chevron ใช้ `data-chevron-hover` จากตำแหน่งเมาส์จริง แก้ `:hover` ค้างใน Chromium ขณะชี้ sidebar
+- ติดตาม pointer ทั้งเอกสารและ blur หลังยุบ/เปิด sidebar
+
+## v0.1580 — 2026-11-03
+
+- ขอบเขียวบนปุ่มยุบ/เปิด Insert sidebar แสดงเฉพาะตอน hover ไม่ค้างหลังคลิกหรือ focus
+- คลิกที่อื่นจะ blur ปุ่ม chevron เพื่อไม่ให้โฟกัสค้าง
+
+## v0.1579 — 2026-11-03
+
+- ปุ่มเปิด Insert sidebar (chevron ขวา) วางหลังไม้บรรทัดแนวตั้ง ไม่ทับเส้นวัด
+- แถบสถานะเครื่องพิมพ์เมื่อ sidebar ยุบ รวมระยะไม้บรรทัด + ปุ่มเปิด
+
+## v0.1578 — 2026-11-03
+
+- แถบสถานะเครื่องพิมพ์ด้านล่างเลื่อนตามความกว้าง Insert sidebar เมื่อเปิดอยู่ และชิดขวาปุ่มเปิด sidebar เมื่อยุบแล้ว ไม่ถูกทับ
+- ทดสอบ `--insert-sidebar-inset` ใน `insert-sidebar-collapse.test.js`
+
+## v0.1577 — 2026-11-03
+
+- แสดง SVG chevron ซ้ายเมื่อชี้เมาส์ใน sidebar หรือบนปุ่มยุบ (เลื่อนขวาพ้นไม้บรรทัดแนวตั้ง) กดเพื่อซ่อน และมี chevron ขวาสำหรับเปิดกลับ
+- ปุ่มยุบ/เปิดเป็นกล่องขาวมุมโค้ง เงาอ่อน และขอบเขียวเมื่อ hover ตาม reference UI
+- คงตำแหน่งหลังเปิดกลับ รองรับคีย์บอร์ด และจำสถานะเดิม
+- ทดสอบเฉพาะส่วนและเมาส์จริงผ่าน; ชุดทดสอบรวม 1693/1693 ผ่าน (0 ไม่ผ่าน) และเช็คเดิมทั้งสามชุดผ่าน รายละเอียดใน docs/rea-sidebar-hover-2026-11-03.md
+
+## v0.1576 — 2026-11-03
+
+- SQL Server/Azure: ค้นหารายชื่อฐานข้อมูลล่วงหน้าตามข้อมูลเชื่อมต่อ ยกเลิกคำขอเก่าอัตโนมัติ และกรอกชื่อฐานข้อมูลเองได้ระหว่างค้นหา
+- ถามชื่อผู้ใช้/รหัสผ่านใหม่เมื่อต้องใช้ โดยไม่บันทึกรหัสผ่านลงฉลาก; ตั้งค่า TLS แยกแต่ละการเชื่อมต่อและรักษาค่าเริ่มต้นไดรเวอร์
+- รักษาข้อมูลฉลาก ตารางที่เลือก การผูกฟิลด์ และ Undo/Redo เมื่อรีเฟรชหรือบันทึกไม่สำเร็จ; คืนช่องทางฐานข้อมูลเดิมใน preload ครบถ้วน
+- รวมการปรับหน้าจอล่าสุดถึง v0.1575 และแก้วันเดือนปีรูปแบบเก่าให้ใช้งานได้ทั้งหน้าจอและข้อมูลพิมพ์
+- ทดสอบฐานข้อมูล SQL Server/ODBC17 ด้วยฐานข้อมูลแยก; ยังไม่ยืนยัน SQL-auth/Azure จริง, ODBC18 และเครื่องพิมพ์จริง ตัวเชื่อมประเภทอื่นยังอยู่ในแผนเดิม
+
+## v0.1576 — 2026-11-03
+
+- ปุ่มยุบ Insert sidebar ขยับขวาพ้นไม้บรรทัดแนวตั้ง; สไตล์กล่องขาวมุมโค้งและขอบเขียวเมื่อ hover ตาม ribbon controls
+
+## v0.1575 — 2026-11-03
+
+- Data Edit: ยกเลิกการวางข้อความใหม่บนกระดาษ (Escape หรือคลิกกระดาษว่าง) จะลบ object draft แทนการค้าง placeholder “Text” ที่หายไป
+
+## v0.1574 — 2026-11-03
+
+- Ribbon KeyTips (กด Alt) ไม่แสดงบนหน้าเลือกโปรเจ็กต์ Project Home; กลับจาก editor แล้วปิด overlay ที่ค้าง
+
+## v0.1573 — 2026-11-03
+
+- Data Edit และปุ่มจัดรูปแบบใน Ribbon ไม่ค้างขอบเขียวหลังคลิกแล้วไปทำงานบน canvas; Data Sources sidebar ปล่อย focus เมื่อคลิกนอกแถว
+
+## v0.1572 — 2026-11-03
+
+- แก้ Barcode Properties เปิดไม่ได้จากเมนูคลิกขวาและดับเบิลคลิก เนื่องจากตัววาดไอคอน Symbology อ้างตัวแปร root ที่ไม่มีอยู่
+- ทดสอบเมาส์จริงทั้งบนแท่งบาร์โค้ดและตัวเลข HRI รวมถึงการเปิด Properties จากเมนู; ไม่มีการทดสอบเครื่องพิมพ์จริง
+- การทดสอบเฉพาะงานผ่าน 13 รายการ; ชุดรวมยังไม่ผ่าน 80 รายการในส่วนอื่นและ legacy data-sources ดู `docs/rea-barcode-properties-open-2026-11-03.md`
+- Design canvas SVG/artwork ใช้ scaling แบบ smooth; `pixelated` เฉพาะ canvas raster และ bitmap บาร์โค้ดที่ระบุไว้
+
+## v0.1571 — 2026-11-02
+
+- Fix main-process crash when the editor window reloads or closes while a pinned title handler still receives `page-title-updated`.
+
+## v0.1570 — 2026-11-02
+
+- Barcode Properties: load the properties dialog with critical editor scripts, restore/focus an already-open dialog, delegate double-click on the preview frame, and defer context-menu Properties until after the menu closes.
+
+## v0.1569 — 2026-11-02
+
+- Barcode double-click on human-readable text no longer steals the gesture for inline edit; second tap opens Barcode Properties, single click still edits after a short wait.
+
+## v0.1568 — 2026-11-02
+
+- เครื่องมือ I-beam คลิกตำแหน่งบนกระดาษแล้วพิมพ์ได้ทันที และคลิกจุดใหม่เพื่อพิมพ์ข้อความถัดไป
+- Enter ขึ้นบรรทัดใหม่, Ctrl+Enter จบการพิมพ์ และ Escape ย้อนข้อความเดิม; รองรับภาษาไทยและ IME
+- แก้ข้อความหลายบรรทัดให้แสดงจริงและคงบรรทัดเมื่ออ่านกลับจากคุณสมบัติ; ยังไม่ได้ทดสอบเครื่องพิมพ์จริง
+- การทดสอบเฉพาะงานและ Electron ผ่าน; ชุดรวมยังมี 80 unit failures และ legacy data-sources ไม่ผ่าน ดูรายงานใน `docs/rea-canvas-click-type-2026-11-02.md`
+
+## v0.1567 — 2026-11-02
+
+- Barcode double-click always opens Barcode Properties (including over human-readable text); pointer-up double-tap detection backs up native `dblclick` on SVG hits.
+
+## v0.1566 — 2026-11-02
+
+- Barcode canvas interaction: defer move drag until the pointer moves so double-click works; double-click on human-readable text edits data, otherwise opens Barcode Properties.
+
+## v0.1565 — 2026-11-02
+
+- Data Sources sidebar selection uses background highlight only; green outline/border removed on click, focus, and hover when moving between rows.
+
+## v0.1564 — 2026-11-02
+
+- Data Sources sidebar: left-click highlights the active category or field row without reopening flat-category dialogs; selection survives sidebar re-render and follows canvas object selection in Object Values.
+
+## v0.1563 — 2026-11-02
+
+- Template browser shape filters (Horizontal, Vertical, Square, Ellipse): item icons used white strokes on white tiles; packaged SVGs now use dark ink so orientation icons show in the filter dialog.
+
+## v0.1562 — 2026-11-02
+
+- Text preview: single-line objects without auto-fit now shrink to their text box so draft headlines such as “DANGER” no longer paint outside the label; draft import uses a wider bold-uppercase width estimate.
+
+## v0.1561 — 2026-11-02
+
+- SVG canvas preview: render whenever `svg_data` is present (not only design-sheet flags), fall back to an embedded SVG data URL when nested markup is empty, and keep SVG objects off picture ink-preview / remove-background raster paths.
+
+## v0.1560 — 2026-11-02
+
+- Picture Remove background / Transparent background: force ink-only canvas preview (`picture_ink_preview`) so stored color PNG layers no longer paint a white box; library draft picture imports default to ink preview.
+
+## v0.1559 — 2026-11-02
+
+- Canvas text entry: Data Edit mode clicks the label directly again; new and empty text objects open the inline editor using layout fallback bounds after render.
+
+## v0.1558 — 2026-11-02
+
+- Library picture objects: strip connected white surround from exported PNG assets so transparent backgrounds show the label cover color instead of a white box; Remove background also drops stored color PNG so the editor uses ink-only preview.
+
+## v0.1557 — 2026-11-02
+
+- Canvas SVG pictures: render imported SVG as nested vector artwork on the design sheet (sharp at any size); skip Picture Color PNG overlay for SVG imports so resize no longer shows blocky or wrong composite marks.
+
+## v0.1556 — 2026-11-02
+
+- Data Sources sidebar: use the default arrow cursor on category headers and field rows (no pointer/grab hand on hover); drag still works.
+
+## v0.1555 — 2026-11-02
+
+- Data Sources sidebar: Embedded Data (and Serial Number) field rows list only under Object Values; the Embedded Data header stays a flat drag row with no expanding dropdown.
+
+## v0.1554 — 2026-11-02
+
+- Data Sources sidebar: restore flat drag rows for Embedded Data, Time, Date, and Serial Number; keep child field rows visible when present; click/double-click on flat headers does nothing (configure on drop only for Time/Date).
+
+## v0.1553 — 2026-11-02
+
+- Print dialog: drop dialog-level `scrollbar-gutter: stable` so the titlebar close control sits flush on the right; scrolling stays on `.pd-body` only.
+
+## v0.1552 — 2026-11-02
+
+- Data Sources sidebar: restore reliable drag from flat category headers and field rows by arming insert payload at dragstart (including Time/Date preview ghost) and fixing grab/touch-action styling.
+
+## v0.1551 — 2026-11-02
+
+- Object Values tree: show type icons for date/time/serial data fields and for canvas objects including SVG graphics; list SVG image objects in the tree.
+
+## v0.1550 — 2026-11-02
+
+- Data Edit tool: turning the tool on shows the I-beam placement ghost that follows the mouse; clicking the label inserts text and opens inline editing; Escape cancels placement and turns the tool off.
+
+## v0.1519 — 2026-11-02
+
+- Template page strip: replace the add-page “+” text with an SVG plus icon that fades in on hover/focus (always visible on touch).
+
+## v0.1518 — 2026-11-02
+
+- Editor rulers: clip to the viewport and scrollbar gutters only (not the paper bottom), extend horizontal ticks and off-paper tone through the top-right, restore bottom-left and top-right intersection squares, and keep the left ruler white strip through the full label height.
+
+## v0.1517 — 2026-11-02
+
+- Data Sources sidebar: flat categories (Embedded Data, Time, Date, Serial Number, …) drag onto the label to create and place the field; child field rows use drag-only (no click-to-place hijack).
+
+## v0.1516 — 2026-11-02
+
+- Editor rulers: measure the label face through the SVG screen transform (fixes a short white left strip at zoom/pan); restore top-right and bottom-left intersection corners above the scrollbars; extend the fixed left ruler through the scrollbar gutter with off-paper tone below the paper.
+
+## v0.1515 — 2026-11-02
+
+- Data Edit (I-beam): clicking blank paper opens inline text edit with the blinking insertion caret at the click; empty or zero-width glyph bounds still anchor the editor from the selection hit rect.
+
+## v0.1514 — 2026-11-02
+
+- Barcode symbology changes re-encode and sync label width/height to the new symbol (physical size from X dimension when available); catalog render height follows the full bitmap aspect so embedded HRI is not vertically squashed.
+
+## v0.1513 — 2026-11-02
+
+- Barcode symbology picker: show per-type barcode SVG icons (shared `barcode-type-icons.js`) instead of the generic green plus from action-button styling; symbology list scrolls with `overflow-y: auto`.
+
+## v0.1512 — 2026-11-02
+
+- Editor rulers: fix the vertical ruler (undefined `sr.height` broke `drawPreviewRuler`); restore the full-width top strip with off-paper tone to the right of the label while ticks still end at the paper edge.
+
+## v0.1511 — 2026-11-02
+
+- Print dialog: drop the always-on vertical scrollbar gutter (`scrollbar-gutter: auto`, thin scrollbars only when content overflows); dialog shell uses `overflow: hidden` so the body no longer leaves empty right padding.
+
+## v0.1510 — 2026-11-02
+
+- Editor paper snaps to device pixels for a sharper edge; ruler ticks use the same snapped paper box as pointer readouts (no backdrop blur on rulers).
+
+## v0.1509 — 2026-11-02
+
+- Align/distribute floating toolbar and ribbon icons use the same colorful guides (red/orange), blue and orange shapes, and purple spacing arrows so each action reads at a glance.
+
+## v0.1508 — 2026-11-02
+
+- Editor rulers stop at the measured paper width and height instead of continuing across the workspace; the vertical strip height follows the paper bottom when the page fits in view.
+
+## v0.1507 — 2026-11-02
+
+- Data Sources sidebar: Database, Table, Data Entry, Named, Libraries, Global, Object Values, Print Job, and Printer Code Template categories always show an expand/collapse chevron (empty lists show `[none]`), matching BarTender’s tree.
+
+## v0.1506 — 2026-11-02
+
+- Settings modal: Cursor-style sidebar (Connection, Appearance, Printing, Editor, General) shows one category at a time; fields use full content width with tighter horizontal padding.
+
+## v0.1505 — 2026-11-02
+
+- Data Sources category headers (e.g. Global Data Fields) no longer drag onto the canvas; only field rows remain draggable. Global Data Fields shows `[none]` when no globals are available.
+
+## v0.1504 — 2026-11-02
+
+- Editor preview refreshes Clock / Time / Date data sources every second, including while dragging text objects on the canvas.
+
+## v0.1503 — 2026-11-02
+
+- Catalog EAN-13 (and other symbologies with BWIPP `guardwhitespace`) no longer draw `<` / `>` quiet-zone markers beside the bars in the editor preview bitmap.
+
+## v0.1502 — 2026-11-02
+
+- Data Sources sidebar: every field row (including Print Job catalog, library, and global entries) and most category headers can be dragged onto the label; drop creates or binds the source and inserts text.
+
+## v0.1501 — 2026-11-02
+
+- Page Setup: Predefined Stocks, RFID Antenna, and Magnetic Stripe sub-tabs stay on the Stock tab only (fixed `#setupStock[hidden]` vs flex layout).
+
+## v0.1500 — 2026-11-02
+
+- Paper corner-radius drag: the **Original** guide and snap target use the Page Setup Shape design value (`corner_radius_design_mm`), not the radius at drag start; the guide line is positioned for that mm value.
+
+## v0.1499 — 2026-11-02
+
+- Page Setup and other edit dialogs no longer rewrite inputs on every keystroke; values commit on change and floating canvas editors blur when a modal opens.
+
+## v0.1498 — 2026-11-02
+
+- Corner-radius drag shows a vertical guide at the original value, snaps when the pointer returns there, and labels **Original** plus delta in the tooltip.
+
+## v0.1497 — 2026-11-02
+
+- Data Edit: clicking blank label paper opens inline text entry again (uses shared editor APIs on `window`).
+
+## v0.1496 — 2026-11-02
+
+- Paper / object corner-radius drag works again: live preview while dragging without destroying the control; full canvas refresh on release.
+
+## v0.1495 — 2026-11-02
+
+- Paper corner tool: corner SVG stays visible; green ring outline and mm tooltip appear only on hover (or while dragging).
+
+## v0.1494 — 2026-11-02
+
+- Label paper corner-radius control (top-left SVG tool and mm readout) is always visible again, not hover-only.
+
+## v0.1493 — 2026-11-02
+
+- Revert application UI accent from indigo back to **green** (`--accent` #16a34a): ribbon, Label templates, wizards, selection, rulers, dialogs, and app icon gradient.
+
+## v0.1492 — 2026-11-02
+
+- Template library **Add a filter**: each standards, industry, and shape tile uses its own packaged Q LABEL SVG under `assets/template-browser/item-icons/` (no shared placeholder tile, no vendor CDN icons).
+
+## v0.1491 — 2026-11-02
+
+- Barcode Properties: changing symbology with empty or missing data no longer shows the misleading “maximum 10,000 characters” error; the editor fills symbology-appropriate sample text and preview encode tries those samples before failing.
+
+## v0.1490 — 2026-11-02
+
+- **ไอคอน `.qlabel` (Explorer):** ออกแบบใหม่ทั้ง geometry — ป้าย label เอียง, chamfer มุม, รู hang, เส้นทแยง, barcode, Q ใน hex **indigo** (ไม่ใช่ Word + badge เขียว + 4 เส้นแนวนอน)
+- ลงทะเบียน `qlabel-file-v1490.ico`; อัปเดต `qlabel-project.svg` / `qlabel-document.svg`
+
+## v0.1489 — 2026-11-02
+
+- **Label templates:** ไอคอน Add Filter ใช้ SVG ในแพ็ก (`assets/template-browser/`) ไม่ดึง FilterIcons/IndustryIcons จาก bartendercloud ใน UI
+- Filter JSON โหลดจาก local เท่านั้น; thumbnail ใช้ `template-library-media.js`
+- ขยาย `docs/qlabel-brand-differentiation-2026-11-02.md` (สรุปไทย + ตารางสี/ชื่อหน้า + นโยบายไอคอน `.qlabel` เขียว vs แอป indigo)
+
+## v0.1488 — 2026-11-02
+
+- **Brand differentiation:** เปลี่ยนชื่อ dialog เป็น **Label templates** + คำอธิบาย Q LABEL library; Page Setup stock เป็น **Manufacturer catalog**; wizard notice ไม่เลียน subscription BarTender
+- Legacy IPC เปิดเว็บ catalog ของบริษัทที่สามถูกแทนด้วยข้อความชี้ไป dialog ในแอป (`docs/qlabel-brand-differentiation-2026-11-02.md`)
+- `lib/qlabel-brand-ui.js` + `gui/qlabel-brand-ui.js` เป็นที่เก็บข้อความ UI ที่ user เห็น
+
+## v0.1487 — 2026-11-02
+
+- **Brand / UI (ทุกหน้า):** เปลี่ยน accent จากเขียวแบบ BarTender เป็น **indigo** (`--accent` #4f46e5) ทั้ง ribbon, dialog, Template Manager, selection, ruler — แยก trade dress ของ Q LABEL; สถานะสำเร็จใช้ `--ok` เขียวอ่อนแยกต่างหาก
+- Template Manager: หัวข้อการ์ดเป็นสีข้อความปกติ (ไม่ใช่เขียว/ชื่อฟิลด์สี brand)
+- ไอคอนแอป `build/icon.svg` / `icon.png` อัปเดตเป็น gradient indigo
+
+## v0.1486 — 2026-11-02
+
+- **Design canvas:** ไม่แสดงป้ายชื่อ data source สีเขียว (fill + ข้อความ) บน object อีกต่อไป — เปิดได้เฉพาะเมื่อ `show_data_source_names: true` ใน template
+
+## v0.1485 — 2026-11-02
+
+- **Database Fields menu:** รายการ context menu แบบแถบธรรมดา (ไม่มีกรอบเขียวแบบปุ่มจาก `action-button-ui`)
+
+## v0.1484 — 2026-11-02
+
+- **Print Job Fields:** รายการย่อยเยื้องขวา **+17px** (คอลัมน์ chevron) ให้ไอคอนตรงแนวหัวกลุ่มที่มี dropdown
+
+## v0.1483 — 2026-11-02
+
+- **Data Edit:** ปิดกรอบ/พื้นเขียวเมื่อเปิดเครื่องมือ (เหลือแค่ไอคอน I-beam)
+
+## v0.1482 — 2026-11-02
+
+- **Data Sources:** หัวกลุ่มที่ไม่มี chevron เว้นซ้ายเท่าคอลัมน์ dropdown — SVG ทุกแถวตรงแนว **Print Job Fields**
+
+## v0.1481 — 2026-11-02
+
+- **มุมกระดาษ:** ขยายโซน hover (L-zone + `pointermove`) ให้ไอคอน corner radius ยังแสดงเมื่อชี้สูง/ไกลจากมุม ไม่หลุดง่าย
+
+## v0.1480 — 2026-11-02
+
+- **Data Sources:** แถวย่อยจัด **คอลัมน์ SVG ที่ 22px** ตรงกับหัวกลุ่มที่มี chevron (override margin 13px จาก `index.html`)
+
+## v0.1479 — 2026-11-02
+
+- **มุมกระดาษ (corner radius):** ไอคอนชิดมุมกระดาษมากขึ้น; โซน hover ซ้ายบนกว้างขึ้น แสดงทันที (ไม่มี fade delay)
+
+## v0.1478 — 2026-11-02
+
+- **ไม้บรรทัด:** อัปเดตตามกระดาษทุกเฟรมระหว่าง pan/zoom (ไม่รอ `preview-navigating` จบ + delay 160ms)
+
+## v0.1477 — 2026-11-02
+
+- **Data Sources:** แถวย่อย (รวม **Print Job Fields** ทั้ง 24 รายการ) มี **SVG** และ **indent 17px** ให้ไอคอน/ข้อความตรงกับแถวหัวที่มี chevron
+
+## v0.1476 — 2026-11-02
+
+- **ไม้บรรทัดแนวตั้ง:** ยืดชิดขอบล่าง `#previewFrame` (ไม่ตัดด้วยความสูง viewport ที่ทำให้เว้นช่องว่าง)
+
+## v0.1475 — 2026-11-02
+
+- **Data Edit:** ไอคอนเป็น **I-beam** (ไม่มีกล่องแดง); คลิกกระดาษว่างหลังเปิดโหมดแล้ว **พิมพ์ข้อความได้** (แก้การหา SVG canvas)
+
+## v0.1474 — 2026-11-02
+
+- Data Sources: หมวดที่มีรายการย่อยมี **chevron SVG** (ลง = แสดง, ขึ้น = ซ่อน) กดสลับ dropdown; หมวดว่างยังเป็นแถวแบนไม่มี chevron
+
+## v0.1473 — 2026-11-02
+
+- ลบข้อความขนาด label (เช่น Item 101.60 × 101.60 mm) จากแถบสถานะใกล้ไม้บรรทัดและจาก preview note
+
+## v0.1472 — 2026-11-02
+
+- Insert sidebar: **chevron ดำ** ลอยด้านบนกลางแถบ กดซ่อน; **chevron up** ที่ขอบซ้ายกดแสดงกลับ
+
+## v0.1471 — 2026-11-02
+
+- **Print Job Fields:** dropdown และรายการใน Insert sidebar มีครบ 24 รายการแบบ BarTender (Application Edition, Page Number, User Name ฯลฯ); resolver รองรับคีย์เดิม (page, printer, jobId …)
+
+## v0.1470 — 2026-11-02
+
+- Insert > Data Sources: หัวหมวดแบบ **แบน** (Embedded Data, Time, Date, External File, Script ฯลฯ) — **ไม่มีลูกศร dropdown** และไม่แสดงแถว &lt;None&gt; เมื่อว่าง; ดับเบิลคลิกหัวหมวดเพื่อเพิ่มฟิลด์; มีรายการใต้หมวดเมื่อมีฟิลด์จริงเท่านั้น
+
+## v0.1468 — 2026-11-02
+
+- ไม้บรรทัด: มุมตัดกัน (บนและล่างซ้าย) เป็นแถบเทาเรียบ **ไม่มีป้าย mm/m** และไม่มี tick/ตัวเลขในมุม — ใช้ `paintIntersectionCorner` ร่วมกับแถบแนวตั้ง
+
+## v0.1467 — 2026-11-02
+
+- **Data Edit:** ไอคอน ribbon ตรงชุดสี Q LABEL; เปิดโหมดแล้วเคอร์เซอร์เป็น **I-beam** บนกระดาษ คลิกพื้นที่ว่างบน label สร้าง/พิมพ์ข้อความได้แบบ Word; แก้ข้อความใช้ caret ธรรมชาติ บาร์โค้ดยังพื้นแดง
+
+## v0.1466 — 2026-11-02
+
+- ไม้บรรทัด: มุมตัดกันเป็นแถบเทาเรียบ **ไม่มีป้ายหน่วย (mm)** และไม่มีขีด tick ในมุม — แบบ BarTender
+
+## v0.1469 — 2026-11-02
+
+- แถบ Insert ด้านซ้าย: **chevron ดำด้านบน** กดซ่อน sidebar; **chevron up** ที่ขอบซ้ายกดแสดงกลับ (จำสถานะใน settings)
+
+## v0.1465 — 2026-11-02
+
+- Insert > Data Sources: ทุกหมวดมี **dropdown เสมอ** — ว่างก็แสดงลูก **&lt;None&gt;** แบบ BarTender (ไม่ซ่อนลูกศรและไม่ยุบอัตโนมัติ)
+
+## v0.1464 — 2026-11-02
+
+- เพิ่มโหม **Data Edit** บนแถบ Home (Text and object formatting): เปิดแล้วคลิกวัตถุ **Text / Barcode** บนแคนวาสเพื่อแก้ข้อมูล inline (พื้นหลังแดงตอนแก้) — สอดคล้องแนว BarTender Template Design Data Edit; QR/Data Matrix ใช้ช่องแก้บนพื้นที่สัญลักษณ์
+
+## v0.1463 — 2026-11-02
+
+- Data Sources: หัวกลุ่ม Embedded Data / Time / Date ฯลฯ **คลิกขวาไม่ได้** (ดับเบิลคลิกเพื่อ Add) — เฉพาะ **Database Fields** ยังคลิกขวา add/import/remove; รายการใน dropdown ชนิด source ก็ไม่เปิดเมนูคลิกขวา
+
+## v0.1462 — 2026-11-02
+
+- แถบ Insert > Data Sources: ซ่อนปุ่ม **+** ที่หัวแต่ละกลุ่ม ใช้ **คลิกขวา** (หรือ Shift+F10) เพื่อ Add — Database Fields ยังใช้เมนู add/import/remove เหมือนเดิม
+
+## v0.1461 — 2026-11-02
+
+- Insert > Text (โดยเฉพาะ Transform): กด Shift ลากกำหนดขนาด — กรอบเขียวตอนลากชิดตัวอักษรเหมือนหลังวาง และล็อกสัดส่วนตาม text box ไม่บังคับเป็นสquare
+
+## v0.1460 — 2026-11-02
+
+- เมนู Insert > Text: คลิกหรือกดค้างรายการ (Normal / Normal Wrapped / Word Processor ฯลฯ) แล้วลากบน label ด้วยกรอบเขียว แบบ BarTender ไม่แทรกทันทีและไม่ใช้ drag แบบ HTML5
+
+## v0.1459 — 2026-11-02
+
+- เมนู File > Export: hover เปิด flyout ทันที เปิด dialog export แล้วเมนู File และ flyout Export ยังเปิดอยู่ ปิด dialog แล้ว flyout Export ยังเปิด
+
+## v0.1458 — 2026-11-02
+
+- เส้นตัวอย่างไอคอง `.qlabel` ไล่สีเขียวเข้มไปอ่อนทีละเส้น (เห็นชัดใน Explorer) — `qlabel-file-v1458.ico`
+
+## v0.1457 — 2026-11-02
+
+- มุมพับกระดาษไอคอง `.qlabel` ใหญ่ขึ้น (108×108) ให้ใกล้ Word มากขึ้น และออก ICO `qlabel-file-v1457.ico`
+
+## v0.1417 — 2026-11-02
+
+- เลขเวอร์ชันที่แสดงบนแถบชื่อเปลี่ยนเป็น 0.1417
+
 ## v1.417 — 2026-11-02
 
 - หน้าแรกไม่แสดงข้อความ Loading preview และรอให้ภาพตัวอย่างพร้อมก่อนเปิดหน้าจอ

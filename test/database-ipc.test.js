@@ -1,6 +1,15 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
 const {EventEmitter}=require('node:events');
+
+test('database prerequisites warm after readiness and expose only the separate metadata operations',async()=>{
+ const {registerDatabaseIpc}=require('../gui/database-ipc'),handlers=new Map(),calls=[];let resolve;
+ const registry={prerequisites:async options=>{calls.push(options||{});return {checkedAt:1,types:[]};},discoverServers:async()=>({servers:['FIXTURE']})};
+ registerDatabaseIpc({ipcMain:{handle:(name,fn)=>handlers.set(name,fn)},dialog:{},registry,ready:new Promise(r=>resolve=r)});
+ assert.equal(calls.length,0);resolve();await new Promise(r=>setImmediate(r));assert.equal(calls.length,1);
+ assert.deepEqual(await handlers.get('database-prerequisites')({}, {force:true,password:'do-not-forward'}),{checkedAt:1,types:[]});assert.deepEqual(calls[1],{force:true});
+ assert.deepEqual(await handlers.get('database-discover-servers')({}),{servers:['FIXTURE']});
+});
 test('SQL Server and Azure SQL DSN connections cross the IPC boundary without file approval',async()=>{
  const {registerDatabaseIpc}=require('../gui/database-ipc'),handlers=new Map(),owner=new EventEmitter();owner.isDestroyed=()=>false;
  const registry={detect:async()=>({available:true}),open:async(type,config)=>({schema:async()=>[{id:'table:Orders',name:'Orders',columns:['id']}],read:async()=>({columns:['id'],rows:[{id:type+':'+(config.server||config.dsn)}]}),dispose:async()=>{}})};
@@ -28,3 +37,30 @@ test('cancelled native file selection creates no session or result rows',async()
  assert.deepEqual(await handlers.get('database-pick')({sender:new EventEmitter()},{typeId:'text'}),{ok:false,canceled:true});
 });
 
+
+{
+'use strict';const test=require('node:test'),assert=require('node:assert/strict'),{EventEmitter}=require('node:events');
+const {registerDatabaseIpc}=require('../gui/database-ipc');
+test('metadata picking and inspect require owner-approved paths while legacy open stays compatible',async()=>{
+ const handlers=new Map(),owner=new EventEmitter(),other=new EventEmitter(),calls=[];const descriptor={id:'a',name:'Products',kind:'table'},table={...descriptor,columns:['sku'],rows:[{sku:'001'}],complete:true};
+ const registry={detect:async()=>({available:true}),open:async(t,c,o)=>{calls.push(o);return {schema:async()=>[descriptor],read:async()=>{calls.push('legacy-read');return table;},preview:async()=>({...table,tableId:'a',complete:false,hasMore:true}),materialize:async()=>({tables:[table],complete:true}),dispose:async()=>{}};}};
+ registerDatabaseIpc({ipcMain:{handle:(key,fn)=>handlers.set(key,fn)},dialog:{showOpenDialog:async()=>({filePaths:['C:/fixture.csv']})},registry});
+ assert.equal(typeof handlers.get('database-inspect'),'function');assert.equal(typeof handlers.get('database-preview'),'function');assert.equal(typeof handlers.get('database-materialize'),'function');
+ const call=(op,r,sender=owner)=>handlers.get('database-'+op)({sender},r);
+ const picked=await call('pick',{typeId:'text',metadataOnly:true});assert.equal(picked.ok,true);assert.equal(calls[0].metadataOnly,true);assert.equal(calls.includes('legacy-read'),false);assert.equal(Object.hasOwn(picked.data.tables[0],'rows'),false);
+ const req={sessionId:picked.sessionId,generation:2,selection:{tableId:'a',tableIds:['a']},limit:1};assert.equal((await call('preview',req)).ok,true);assert.equal((await call('materialize',req)).data.complete,true);assert.equal((await call('preview',req,other)).error.code,'SESSION_NOT_FOUND');await call('dispose',req);
+ const open={sessionId:'again',generation:1,typeId:'text',config:{filePath:'C:/fixture.csv'}};assert.equal((await call('inspect',open,other)).error.code,'SOURCE_NOT_SELECTED');assert.equal((await call('inspect',{...open,config:{filePath:'C:/private.csv'}})).error.code,'SOURCE_NOT_SELECTED');assert.equal((await call('inspect',open)).ok,true);await call('dispose',open);
+ const legacy=await call('open',{...open,sessionId:'legacy'});assert.equal(legacy.ok,true);assert.deepEqual(legacy.data.tables[0].rows,[{sku:'001'}]);assert.equal(calls.includes('legacy-read'),true);
+});
+
+}
+
+test('catalog lookup IPC owns generations, cancellation and legacy result compatibility',async()=>{
+ const {registerDatabaseIpc}=require('../gui/database-ipc'),handlers=new Map(),owner=new EventEmitter(),foreign=new EventEmitter(),calls=[];let resolve;
+ registerDatabaseIpc({ipcMain:{handle:(n,f)=>handlers.set(n,f)},dialog:{},registry:{},listDatabases:async(config,context)=>{calls.push({config,signal:context.signal});return config.server==='slow'?new Promise(r=>resolve=r):{databases:['Fixture'],password:'never-return'};}});
+ assert.equal(typeof handlers.get('database-cancel-lookup'),'function');const call=(name,r,sender=owner)=>handlers.get('database-'+name)({sender},r);
+ const base={lookupId:'catalog',generation:1,typeId:'sqlserver',config:{server:'slow',password:'private'}};
+ const pending=call('list-databases',base);await Promise.resolve();assert.equal((await call('cancel-lookup',{lookupId:'catalog'},foreign)).error.code,'LOOKUP_NOT_FOUND');
+ const next=await call('list-databases',{...base,generation:2,config:{server:'new',password:'secret'}});assert.equal(next.ok,true);assert.deepEqual(next.data,{databases:['Fixture']});assert.equal(calls[0].signal.aborted,true);resolve({databases:['Old']});assert.equal((await pending).error.code,'CANCELLED');assert.doesNotMatch(JSON.stringify(next),/private|secret|never-return/);
+ await call('cancel-lookup',{lookupId:'catalog',generation:2});const legacy=await call('list-databases',{typeId:'azure-sql',config:{server:'fixture'}});assert.deepEqual(legacy,{ok:true,data:{databases:['Fixture']}});assert.equal(owner.listenerCount('destroyed'),0);
+});

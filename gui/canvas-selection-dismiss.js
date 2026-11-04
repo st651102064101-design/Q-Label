@@ -9,6 +9,7 @@ const keepSelectionSelector=[
 ].join(',');
 
 function dismissOnEmptyPreviewPointerDown(event,{hasSelection,clearSelection}={}){
+  if(typeof window!=='undefined'&&window.DataEditTool?.isActive?.())return false;
   if(!hasSelection||event?.button!==0||event.shiftKey||event.ctrlKey||event.metaKey)return false;
   if(event.target?.closest?.(keepSelectionSelector))return false;
   clearSelection?.();

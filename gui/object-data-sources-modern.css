@@ -67,7 +67,7 @@ dialog.ose-modal .ose-kind-options button[data-q-action-styled][type=button] {
 dialog.ose-modal .ose-kind-options button:focus,
 #objectProperties .ose-kind-options button[aria-selected=true],
 dialog.ose-modal .ose-kind-options button[aria-selected=true] {
-  background: #dcfce7;
+  background: #e8f8ec;
   color: #166534;
   outline: none;
 }
@@ -91,7 +91,7 @@ dialog.ose-modal .ose-kind-options button[aria-selected=true] {
   color: #334155;
 }
 #objectProperties .ose-source-tree .ose-list button[aria-selected=true] {
-  background: #dcfce7 !important;
+  background: #e8f8ec !important;
   color: #166534 !important;
   border-color: #a7e5bd;
 }
@@ -118,7 +118,7 @@ dialog.ose-modal .ose-kind-options button[aria-selected=true] {
   color: #475569;
 }
 #objectProperties .ose-source-tree .ose-toolbar button:hover:enabled {
-  background: #dcfce7;
+  background: #e8f8ec;
   color: #166534;
 }
 #objectProperties .ose-reference-page {
@@ -317,7 +317,7 @@ dialog.source-character-picker.ose-reference .ose-recent button[data-q-action-st
 dialog.source-character-picker.ose-reference .ose-symbol-grid button[data-q-action-styled][aria-selected=true],
 dialog.source-character-picker.ose-reference .ose-recent button[data-q-action-styled][aria-selected=true],
 dialog.ose-reference .ose-control-table tr[aria-selected=true] {
-  background: #dcfce7;
+  background: #e8f8ec;
   color: #166534;
 }
 /* Property summaries are changed through their adjacent tool buttons. */
@@ -393,7 +393,7 @@ dialog.ose-reference .ose-control-table tr[aria-selected=true] {
 .ose-number-sample output[data-error=true] { color:#b91c1c; }
 
 /* Toolbar can be docked directly under nav, outside the source tree. */
-#objectProperties nav .ose-toolbar button:not(:disabled):is(:hover,:focus-visible){background:#dcfce7!important;color:#166534!important;border-radius:4px;box-shadow:inset 0 0 0 1px #86d5a0;}
+#objectProperties nav .ose-toolbar button:not(:disabled):is(:hover,:focus-visible){background:#e8f8ec!important;color:#166534!important;border-radius:4px;box-shadow:inset 0 0 0 1px #86d5a0;}
 #objectProperties nav .ose-toolbar button:not(:disabled):is(:hover,:focus-visible) svg{stroke:currentColor;color:inherit;}
 
 #objectProperties .op-layout > main { container-type: inline-size; container-name: property-content; }

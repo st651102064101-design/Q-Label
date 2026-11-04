@@ -64,7 +64,7 @@ test('shared evaluator drives both object preview values and print data with tra
 });
 test('strict print rejects unresolved versioned data before generating output and preview exposes errors',()=>{
   const doc=fixture(),id=doc.elements[0].dataSourceRefs[0];doc.sourceDefinitions[id].kind='file';doc.sourceDefinitions[id].config={path:'unprepared'};
-  const data=Engine.resolve(doc,{},{});assert.equal(ObjectData.resolve(doc.elements[0],data),'');
+  const data=Engine.resolve(doc,{},{});assert.equal(ObjectData.resolve({...doc.elements[0],text:'stored sample'},data),'stored sample');
   assert.throws(()=>ObjectData.resolve(doc.elements[0],data,true),/prepared/i);
   assert.throws(()=>preparePrintJob({template:doc,connection:{type:'tcp',host:'127.0.0.1'}},{}),/prepared/i);
 });

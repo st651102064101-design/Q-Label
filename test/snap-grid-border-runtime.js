@@ -18,7 +18,7 @@ app.on('browser-window-created',(_event,win)=>{
         const focused={border:getComputedStyle(button).borderTopColor,outline:getComputedStyle(button).outlineStyle,active:button.classList.contains('is-active')};
         return {focused};
       })()`);
-      if(result.focused.active&&result.focused.border==='rgb(22, 163, 74)')throw Error('Snap to grid keeps its green border after click/focus: '+JSON.stringify(result.focused));
+      if(result.focused.active&&result.focused.border==='rgb(79, 70, 229)')throw Error('Snap to grid keeps its green border after click/focus: '+JSON.stringify(result.focused));
       if(result.focused.outline!=='none')throw Error('Snap to grid keeps a focus outline after click: '+JSON.stringify(result.focused));
       const debuggerSession=win.webContents.debugger;debuggerSession.attach('1.3');
       await debuggerSession.sendCommand('DOM.enable');await debuggerSession.sendCommand('CSS.enable');
@@ -26,7 +26,7 @@ app.on('browser-window-created',(_event,win)=>{
       await debuggerSession.sendCommand('CSS.forcePseudoState',{nodeId,forcedPseudoClasses:['hover']});
       const hovered=await win.webContents.executeJavaScript(`(()=>{const button=document.querySelector('#ribbon-view .ribbon-command[title^="Snap to grid"]');return {border:getComputedStyle(button).borderTopColor,hovered:button.matches(':hover')}})()`);
       await debuggerSession.sendCommand('CSS.forcePseudoState',{nodeId,forcedPseudoClasses:[]});debuggerSession.detach();
-      if(!hovered.hovered||hovered.border!=='rgb(22, 163, 74)')throw Error('Snap to grid does not show its green border while hovered: '+JSON.stringify(hovered));
+      if(!hovered.hovered||hovered.border!=='rgb(79, 70, 229)')throw Error('Snap to grid does not show its green border while hovered: '+JSON.stringify(hovered));
       result.hovered=hovered;console.log(JSON.stringify(result));finish();
     }catch(error){finish(error);}
   });

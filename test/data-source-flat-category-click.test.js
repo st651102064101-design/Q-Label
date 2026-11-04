@@ -1,0 +1,34 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {JSDOM}=require('jsdom');
+
+test('flat category headers highlight on click but do not open dialogs',()=>{
+  const source=fs.readFileSync(require.resolve('../gui/data-sources.js'),'utf8');
+  assert.match(source,/FLAT_DRAG_CATEGORIES=new Set\(\['Embedded Data','Time','Date','Serial Number'\]\)/);
+  assert.match(source,/bindFlatCategoryHeader\(header,category\)/);
+  assert.match(source,/selectSidebarHighlight\(header\)/);
+  assert.match(source,/is-sidebar-selected[^}]*outline:none!important/);
+  assert.match(source,/drag onto the label to add/);
+  assert.doesNotMatch(source,/click to configure, drag onto the label to add/);
+  const dom=new JSDOM('<!doctype html><body><div id="sidebarDataFields"></div></body>',{runScripts:'dangerously',pretendToBeVisual:true}),w=dom.window;
+  w.settings={};w.editing={elements:[],data_sources:{},values:{}};w.ResizeObserver=class{observe(){}disconnect(){}};
+  w.readEditorIntoDraft=()=>{};w.refreshEditorUI=()=>{};w.drawEditorCanvas=()=>{};w.touchEditor=()=>{};w.persistEditor=async()=>{};w.pushSnapshot=()=>{};
+  w.renderEditorValues=()=>{};w.updateEditorPreview=()=>{};w.renderEditorElements=()=>{};w.placeholderNames=()=>[];
+  let opened=null;
+  w.DataTypeCategoryDialog={open({category}){opened=category;}};
+  w.armInsertDrag=()=>{};
+  w.eval(source);
+  assert.match(source,/window\.armInsertDrag\?\.\(event,payload\(\)\)/,'flat category dragstart arms insert payload');
+  const timeHeader=[...w.document.querySelectorAll('.source-group-header.source-category-draggable')].find(header=>header.dataset.sourceCategory==='Time');
+  assert.ok(timeHeader,'Time is a flat draggable category header');
+  assert.equal(timeHeader.getAttribute('role'),null);
+  timeHeader.dispatchEvent(new w.MouseEvent('click',{bubbles:true}));
+  assert.ok(timeHeader.classList.contains('is-sidebar-selected'),'left click highlights the flat category row');
+  timeHeader.dispatchEvent(new w.MouseEvent('dblclick',{bubbles:true}));
+  assert.equal(opened,null,'click and double-click on Time must not open dialogs');
+  const embedded=w.document.querySelector('.source-group[data-group="Embedded Data"] .source-group-header.source-category-draggable');
+  assert.ok(embedded,'Embedded Data stays a flat draggable header');
+  dom.window.close();
+});

@@ -4,7 +4,9 @@
       const evaluated=data['$qlabel.sources'],value=evaluated?.objects?.[element.id];
       if(value)return value.text;
       if(strict)throw Error(evaluated?.diagnostics?.find(d=>d.objectId===element.id)?.message||'Object data sources have not been evaluated');
-      return '';
+      // The editor draws before source evaluation finishes. A stored sample keeps
+      // line breaks and separators visible instead of an empty placeholder.
+      return String(element.barcode_spec?.text??element.text??'');
     }
     let text=String(element.barcode_spec?.text??element.text??'').replace(/\{\{\s*([\w.\-]+)\s*\}\}/g,(_,name)=>String(data[name]??''));if(element.data_transform==='upper')text=text.toUpperCase();if(element.data_transform==='lower')text=text.toLowerCase();if(element.data_transform==='trim')text=text.trim();if(strict&&element.data_type==='number'&&text!==''&&!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(text))throw Error('Object data must be numeric.');return String(element.data_prefix||'')+text+String(element.data_suffix||'');
   }

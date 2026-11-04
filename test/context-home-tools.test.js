@@ -6,7 +6,7 @@ const {JSDOM}=require('jsdom');
 function setup(markup){
   const dom=new JSDOM(markup),window=dom.window,document=window.document,host=document.createElement('div');let closed=0;
   const context={document,Event:window.Event,getComputedStyle:window.getComputedStyle.bind(window),selectedIndices:()=>[],close:()=>closed++};vm.createContext(context);
-  const source=fs.readFileSync(require.resolve('../gui/object-context-menu.js'),'utf8'),start=source.indexOf('  function buildHomeTools('),end=source.indexOf("  style.textContent+=",start);
+  const source=fs.readFileSync(require.resolve('../gui/object-context-menu.js'),'utf8'),start=source.indexOf('  function selectionUsesBarcodeFormat('),end=source.indexOf("  style.textContent+=",start);
   vm.runInContext(source.slice(start,end),context);context.buildHomeTools(host);
   return {window,document,host,closed:()=>closed};
 }
@@ -47,10 +47,30 @@ test('Home formatting clone displays two rows under one horizontal scrollbar',()
   assert.equal(dom.window.getComputedStyle(dom.window.document.querySelector('.object-context-menu')).overflowX,'hidden');
 });
 
+test('barcode context formatting shows color tools and hides canvas home tools',()=>{
+  const dom=new JSDOM('<!doctype html><body><div id="ribbon-home"></div><div id="previewFrame"></div><div id="host"></div></body>',{runScripts:'dangerously',url:'http://localhost'}),w=dom.window;
+  w.mmToUnit=value=>Number(value);w.unitSuffix=()=> 'mm';w.measureUnit=()=> 'mm';w.measureDpi=()=>203;
+  w.editing={dpi:203,elements:[{type:'barcode128',text:'12345678',show_text:true}]};w.editorSel=0;w.editorSelection=new Set([0]);w.readEditorIntoDraft=()=>{};w.pushSnapshot=()=>{};w.renderEditorElements=()=>{};w.drawEditorCanvas=()=>{};w.touchEditor=()=>{};w.persistEditor=async()=>{};w.sampleData=()=>({});w.fitPreviewPage=()=>{};w.fitObjects=()=>{};w.zoomRectangle=()=>{};
+  w.eval(fs.readFileSync(require.resolve('../gui/formatting-capabilities'),'utf8'));require('./helpers/renderer-selection').installWindow(w);w.eval(fs.readFileSync(require.resolve('../gui/formatting-toolbar'),'utf8'));w.eval(fs.readFileSync(require.resolve('../gui/object-context-menu'),'utf8'));
+  const host=w.document.getElementById('host');w.buildContextFormattingTools(host);
+  const format=host.querySelector('.ocm-barcode-format');assert.ok(format,'barcode menu uses compact barcode formatting layout');
+  assert.equal(format.querySelector('[aria-label="Select (mouse)"]'),null);
+  assert.equal(format.querySelector('[aria-label="Data Edit"]'),null);
+  assert.ok(format.querySelector('input[type="color"]'),'color swatches are cloned into the barcode menu');
+  assert.ok(format.querySelector('[aria-label="Barcode fill area"]'));
+  dom.window.close();
+});
+
+test('Home formatting clone drops empty alignment group chrome',()=>{
+  const h=setup('<section id="ribbon-home"><div class="text-format-row"><div class="text-format-line"><span class="format-align-group" role="group" aria-label="Text alignment"></span></div><div class="text-format-line"><button aria-label="Select">Select</button><button aria-label="Data Edit">Data Edit</button></div></div></section>');
+  assert.equal(h.host.querySelector('.format-align-group'),null,'disabled alignment buttons must not leave a stray group shell');
+  const rows=h.host.querySelectorAll('.ocm-home-format-scroll > .text-format-line');
+  assert.ok(rows[0]?.querySelector('[aria-label="Select"]'),'canvas tools stay on the first visible row');
+});
 test('text context formatting uses three compact rows and preserves forwarded input events',()=>{
- const h=setup('<section id="ribbon-home"><div class="text-format-row"><div class="text-format-line"><label><select aria-label="Font family"><option>Arial</option></select></label><label><input aria-label="Font size (pt)" value="11.5"></label><button aria-label="Bold">B</button><button aria-label="Italic">I</button><button aria-label="Underline">U</button><button aria-label="Strike">S</button></div><div class="text-format-line"><button aria-label="Align text left">Left</button><label><input aria-label="Width" value="30"></label><label><input aria-label="Line spacing" value="1.2"></label></div></div></section>');
+ const h=setup('<section id="ribbon-home"><div class="text-format-row"><div class="text-format-line"><label><select aria-label="Font family"><option>Arial</option></select></label><label><input aria-label="Font size (pt)" value="11.5"></label><button aria-label="Bold">B</button><button aria-label="Italic">I</button><button aria-label="Underline">U</button><button aria-label="Strike">S</button></div><div class="text-format-line"><button aria-label="Align text left">Left</button><label><input aria-label="Width" value="30"></label></div></div></section>');
  const rows=h.host.querySelectorAll('.ocm-home-format-scroll > .text-format-line');assert.equal(rows.length,3);assert.ok(rows[0].querySelector('[aria-label="Font family"]'));assert.ok(rows[0].querySelector('[aria-label="Bold"]'));assert.ok(rows[1].querySelector('[aria-label="Align text left"]'));assert.ok(rows[2].querySelector('[aria-label="Width"]'));
- const original=h.document.querySelector('[aria-label="Line spacing"]');let changed=0;original.addEventListener('change',()=>changed++);const field=rows[2].querySelector('[aria-label="Line spacing"]');field.value='1.5';field.dispatchEvent(new h.window.Event('change'));assert.equal(original.value,'1.5');assert.equal(changed,1);h.window.close();
+ const original=h.document.querySelector('[aria-label="Width"]');let changed=0;original.addEventListener('change',()=>changed++);const field=rows[2].querySelector('[aria-label="Width"]');field.value='31';field.dispatchEvent(new h.window.Event('change'));assert.equal(original.value,'31');assert.equal(changed,1);h.window.close();
 });
 
 test('object action icons are distinct SVGs and Copy still invokes its original command',()=>{

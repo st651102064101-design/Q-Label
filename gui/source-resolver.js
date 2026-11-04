@@ -35,7 +35,7 @@
         case 'global':value=context.globals?.[config.key||name]??config.value??'';break;
         case 'object':{const target=config.objectId?byId.get(config.objectId):document.elements?.[Number(config.index)];if(!target)fail('missing-object','Missing legacy object '+config.index);value=object(target.id).text;break;}
         case 'table':{const rows=config.rows||[],index=config.row==='auto'?Number(context.legacyRecordIndex??context.recordIndex??context.index??0):Number(config.row||0);if(rows.length&&(index<0||index>=rows.length))fail('record-bounds','Record is outside the imported table');value=rows[index]?.[config.column]??'';break;}
-        case 'job':value=({page:Number(context.index||0)+1,total:context.total||1,copies:context.copies||1,printer:context.printer||'',file:context.file||''})[config.key]??'';break;
+        case 'job':{const jobApi=(typeof require==='function'?require('./print-job-fields'):globalThis.PrintJobFields);const values=jobApi.buildPrintJobValues(context,document);const resolved=jobApi.lookupJobValue(values,config.key);if(resolved===undefined)fail('missing-job-field','Unknown print job field: '+config.key);value=resolved;break;}
         default:fail('unsupported-source','Unsupported legacy source type: '+config.type);
       }
       return transformLegacy(value,config.transform,config.prefix,config.suffix);
@@ -70,8 +70,10 @@
             const library=document.sourceLibraries?.[config.library]??context.libraries?.[config.library],phrase=library?.[config.phrase];value=typeof phrase==='string'?phrase:phrase?.[config.language];if(value==null)fail('missing-phrase','Library phrase/language is unavailable');break;
           }
           case 'job':{
-            const values={page:Number(context.index||0)+1,total:context.total||1,copies:context.copies||1,printer:context.printer||'',file:context.file||'',jobId:context.jobId||'',document:document.name||'',application:'Q LABEL',version:context.applicationVersion||'',date:now.toISOString()};
-            if(!own(values,config.key))fail('missing-job-field','Unknown print job field: '+config.key);value=values[config.key];break;
+            const jobApi=(typeof require==='function'?require('./print-job-fields'):globalThis.PrintJobFields);
+            const values=jobApi.buildPrintJobValues({...context,now:now.getTime()},document);
+            const resolved=jobApi.lookupJobValue(values,config.key);
+            if(resolved===undefined)fail('missing-job-field','Unknown print job field: '+config.key);value=resolved;break;
           }
           case 'table':{
             const rows=context.tableRows||config.rows||[],index=config.row==='auto'||config.row==null?Number(context.recordIndex??context.index??0):Number(config.row);

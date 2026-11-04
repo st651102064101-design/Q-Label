@@ -16,3 +16,11 @@ $taskDatabase.Close()
  try{await new Promise((resolve,reject)=>execFile(path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe'),['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',script,'-DatabasePath',file],{windowsHide:true,timeout:20000},(error,out,stderr)=>error?reject(Error(stderr)):resolve()));const tables=await readAccess(file);assert.equal(tables.length,1);assert.equal(tables[0].name,'Products');assert.equal(tables[0].rows[0].sku,'001');assert.equal(tables[0].rows[1].product,'Coffee');assert.equal(tables[0].rows[1].price,'20');}finally{assert.ok(path.resolve(dir).startsWith(path.resolve(os.tmpdir())+path.sep));fs.rmSync(dir,{recursive:true,force:true});}
 });
 test('Access connector rejects unsupported files and missing database',async()=>{await assert.rejects(readAccess('not-a-database.txt'),/mdb/);if(process.platform==='win32')await assert.rejects(readAccess(path.join(os.tmpdir(),'zebrabar-does-not-exist.accdb')));});
+
+test('Access metadata adapter provides bounded preview and complete selected snapshots',async()=>{
+ const {createProviderRegistry}=require('../lib/database/provider-registry');let reads=0;
+ const handle=await createProviderRegistry({platform:'win32',readAccess:async()=>{reads++;return [{name:'Products',columns:['sku'],rows:[{sku:'001'},{sku:'002'}]}];}}).open('access',{filePath:'fixture.accdb'},{metadataOnly:true});
+ const tables=await handle.schema();assert.equal(Object.hasOwn(tables[0],'rows'),false);
+ const preview=await handle.preview({selection:{tableId:tables[0].id},limit:1});assert.deepEqual(preview.rows,[{sku:'001'}]);assert.equal(preview.hasMore,true);assert.equal(preview.complete,false);
+ const result=await handle.materialize({selection:{tableIds:[tables[0].id]}});assert.equal(result.complete,true);assert.deepEqual(result.tables[0].rows,[{sku:'001'},{sku:'002'}]);assert.equal(reads,2);await handle.dispose();
+});

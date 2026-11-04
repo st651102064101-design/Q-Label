@@ -13,6 +13,10 @@ function catalogBarHeightMm(element, widthMm) {
   if (element?.barcode_bars?.bitmap_width && element?.barcode_bars?.bitmap_height) {
     return w * element.barcode_bars.bitmap_height / element.barcode_bars.bitmap_width;
   }
+  // BWIPP/full-catalog rasters include HRI in the bitmap; never squash to bar_height_mm alone.
+  if (element?.barcode_spec && !element?.font_family && Number(element?.bitmap_width) > 0 && Number(element?.bitmap_height) > 0) {
+    return w * element.bitmap_height / element.bitmap_width;
+  }
   if (Number(element?.bar_height_mm) > 0) return Number(element.bar_height_mm);
   if (Number(element?.bitmap_width) > 0 && Number(element?.bitmap_height) > 0) {
     return w * element.bitmap_height / element.bitmap_width;

@@ -59,8 +59,8 @@ test('Text menu tools are usable and each one describes itself on hover',()=>{
   assert.match(text.find(i=>i.value==='transform:Arch up').html,/rotate\(31\.0/);
   assert.match(text.find(i=>i.value==='transform:Fade right').html,/font-size="16\.2/);
   assert.equal((text.find(i=>i.value==='transform:Circle').html.match(/<text /g)||[]).length,6);
-  assert.deepEqual(enabled(picture),['Insert from File…']);
-  for(const key of ['normal','wrapped','symbol','file'])assert.equal(typeof ToolMenus.actions[key],'function');
+  assert.deepEqual(enabled(picture),['Insert from File…','Insert from Scanner or Camera…']);
+  for(const key of ['normal','wrapped','symbol','file','scanner'])assert.equal(typeof ToolMenus.actions[key],'function');
 });
 
 test('HSV/RGB conversion round-trips for the in-popup custom colour view',()=>{
@@ -84,6 +84,19 @@ test('built-in palettes are original, unique, valid and non-empty',()=>{
     assert.equal(new Set(list.map(item=>item.name)).size,list.length,name+' unique names');
     assert.ok(!list.some(item=>/pantone/i.test(item.name)),name+' carries no PANTONE names');
   }
+});
+
+test('color picker None uses composedPath outside-click guard and pointerdown',()=>{
+  const source=require('node:fs').readFileSync(require.resolve('../gui/color-picker.js'),'utf8');
+  assert.match(source,/function eventInColorPicker\(/);
+  assert.match(source,/eventInColorPicker\(event,panel,anchor\)/);
+  assert.match(source,/none\.addEventListener\('pointerdown',pickNone\)/);
+});
+
+test('color picker None resets text color to default black',()=>{
+  const source=require('node:fs').readFileSync(require.resolve('../gui/formatting-toolbar.js'),'utf8');
+  assert.match(source,/else if\(textColor\)applyColorField\('#111111'\)/);
+  assert.match(source,/allowNone:isFill\?!clear\.disabled:true/);
 });
 
 test('palette icons are SVG, escape their input and sample five colours',()=>{

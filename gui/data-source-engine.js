@@ -10,13 +10,21 @@
       if(!source&&/^object\.\d+$/.test(name))source={type:'object',index:Number(name.split('.')[1])};
       if(source){switch(source.type){
         case 'database-missing':throw Error('Data source '+name+': database connection is unavailable or deleted.');
-        case 'date':value=format(source.format||'YYYY-MM-DD');break;
-        case 'time':value=format(source.format||'HH:mm:ss');break;
+        case 'date':{
+          const pattern=source.format||'YYYY-MM-DD';
+          if(window.SourceTypes){value=window.SourceTypes.parseAndFormat(now,{kind:'date',pattern,locale:source.locale||'en-US',timeZone:source.timeZone==='UTC'?'UTC':undefined},{locale:source.locale,timeZone:source.timeZone==='UTC'?'UTC':undefined}).text;}
+          else value=format(pattern);break;
+        }
+        case 'time':{
+          const pattern=source.format||'HH:mm:ss';
+          if(window.SourceTypes){value=window.SourceTypes.parseAndFormat(now,{kind:'time',pattern,locale:source.locale||'en-US',timeZone:source.timeZone==='UTC'?'UTC':undefined},{locale:source.locale,timeZone:source.timeZone==='UTC'?'UTC':undefined}).text;}
+          else value=format(pattern);break;
+        }
         case 'serial':value=String(Number(source.start??1)+Number(source.step??1)*Number(context.serialIndex??context.index??0)).padStart(Number(source.digits||0),'0');break;
         case 'table':{const rows=source.rows||[],row=source.row==='auto'?Number(context.legacyRecordIndex??context.recordIndex??context.index??0):Number(source.row||0);value=rows[row]?.[source.column]??'';if(rows.length&&row>=rows.length)throw Error('Data source '+name+': record '+(row+1)+' is outside the imported table.');break;}
         case 'object':value=fill(template.elements?.[Number(source.index)]?.text||'');break;
         case 'global':value=context.globals?.[source.key||name]??source.value??'';break;
-        case 'job':value=({page:Number(context.index||0)+1,total:context.total||1,copies:context.copies||1,printer:context.printer||'',file:context.file||''})[source.key]??'';break;
+        case 'job':{const jobApi=(typeof require==='function'?require('./print-job-fields'):globalThis.PrintJobFields);const values=jobApi.buildPrintJobValues(context,template);value=jobApi.lookupJobValue(values,source.key)??'';break;}
         case 'entry':value=input[name]??template.values?.[name]??source.value??'';break;
         default:value=fill(source.value??'');
       }
@@ -47,6 +55,31 @@
     }
     return (template.elements||[]).some(element=>element.enabled!==false&&(scan(element.text)||(element.table_model?.values||[]).some(row=>(row||[]).some(scan))));
   }
+  function usesLiveTime(template){
+    if(!template)return false;
+    const sources=template.data_sources||{},definitions=template.sourceDefinitions||{};
+    const liveDefinition=definition=>definition&&(definition.kind==='clock'||definition.dataType?.kind==='time'||definition.dataType?.kind==='date'||(definition.kind==='legacy'&&['time','date'].includes(definition.config?.source?.type)));
+    if(Object.values(sources).some(source=>source?.type==='time'||source?.type==='date'))return true;
+    if(Object.values(definitions).some(liveDefinition))return true;
+    for(const element of template.elements||[]){
+      if(element.enabled===false)continue;
+      if(Array.isArray(element.dataSourceRefs)&&element.dataSourceRefs.some(id=>liveDefinition(definitions[id])))return true;
+      for(const match of String(element.text||element.barcode_spec?.text||'').matchAll(/\{\{\s*([\w.\-]+)\s*\}\}/g)){
+        const type=sources[match[1]]?.type;if(type==='time'||type==='date')return true;
+      }
+    }
+    return false;
+  }
+  function elementUsesLiveTime(template,element){
+    if(!template||!element||element.enabled===false)return false;
+    const sources=template.data_sources||{},definitions=template.sourceDefinitions||{};
+    const liveDefinition=definition=>definition&&(definition.kind==='clock'||definition.dataType?.kind==='time'||definition.dataType?.kind==='date'||(definition.kind==='legacy'&&['time','date'].includes(definition.config?.source?.type)));
+    if(Array.isArray(element.dataSourceRefs)&&element.dataSourceRefs.some(id=>liveDefinition(definitions[id])))return true;
+    for(const match of String(element.text||element.barcode_spec?.text||'').matchAll(/\{\{\s*([\w.\-]+)\s*\}\}/g)){
+      const type=sources[match[1]]?.type;if(type==='time'||type==='date')return true;
+    }
+    return false;
+  }
   function hasSerialization(template){
     const definitions=template.sourceDefinitions||{},seen=new Set(),seenFields=new Set();
     const scan=text=>[...String(text??'').matchAll(/\{\{\s*([\w.\-]+)\s*\}\}/g)].some(m=>field(m[1]));
@@ -54,5 +87,5 @@
     function visit(id){if(seen.has(id))return false;seen.add(id);const s=definitions[id];if(!s)return false;if((s.transforms||[]).some(t=>t.kind==='serialization'&&t.enabled!==false))return true;if(s.kind==='legacy')return s.config?.source?.type==='serial'||scan(s.config?.source?.value);if(s.kind==='named')return visit(s.config?.definitionId);if(s.kind==='object')return(template.elements||[]).find(e=>e.id===s.config?.objectId)?.dataSourceRefs?.some(visit)||false;return false;}
     return(template.elements||[]).some(e=>e.enabled!==false&&(Array.isArray(e.dataSourceRefs)?e.dataSourceRefs.some(visit):scan(e.barcode_spec?.text??e.text)));
   }
-  return {resolve,usesDatabaseRecords,hasSerialization};
+  return {resolve,usesDatabaseRecords,hasSerialization,usesLiveTime,elementUsesLiveTime};
 });

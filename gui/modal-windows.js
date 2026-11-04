@@ -106,6 +106,7 @@
     // Reopening an ancestor must not steal focus from its active child.
     const existing = dialogStack.find(entry => entry.dialog === this);
     if (existing) { if (existing.minimized) restoreEntry(existing); else if (topEntry()) focusDialog(topEntry().dialog); return; }
+    window.dismissFloatingCanvasEditors?.();
     const entry = {dialog:this, opener:document.activeElement, originalInert:!!this.inert, zIndex:++nextFloatingZIndex};
     this.classList.add('workspace-floating-window');
     if (!this.open) this.show();
@@ -148,12 +149,12 @@
   }, true);
   for (const name of ['pointerdown','click','dblclick','contextmenu']) window.addEventListener(name, event => {
     const active = topEntry()?.dialog;
-    if (dialogStack.length > 1 && active && !active.contains(event.target) && !event.target.closest?.('.modal-window-dock')) { event.preventDefault(); event.stopImmediatePropagation(); }
+    if (dialogStack.length > 1 && active && !active.contains(event.target) && !event.target.closest?.('.modal-window-dock,.color-picker-panel')) { event.preventDefault(); event.stopImmediatePropagation(); }
   }, true);
   window.ModalWindowStack = Object.freeze({
     top: () => topEntry()?.dialog || null,
     closeTop: () => closeEntry(topEntry()),
-    minimizeTop: () => minimizeEntry(topEntry()),
+    minimizeTop: () => false,
     hasActive: () => !!topEntry(),
     openCustom: (dialog, dismiss) => {
       if (dialogStack.some(entry => entry.dialog === dialog)) return;
@@ -162,7 +163,12 @@
       syncStack(); focusDialog(dialog);
     },
     closeCustom: removeDialog,
-    blocksEditorInput: event => dialogStack.length > 1 || !!event?.target?.closest?.('dialog[open],[role="dialog"]')
+    blocksEditorInput: event => {
+      if (event?.target?.closest?.('dialog[open],[role="dialog"]')) return true;
+      if (dialogStack.length <= 1) return false;
+      const active = topEntry()?.dialog;
+      return !!(active && !active.contains(event.target) && !event.target?.closest?.('.modal-window-dock'));
+    }
   });
   const states = new WeakMap();
   const hiddenWindows = new Map();
@@ -172,7 +178,7 @@
   dock.setAttribute('aria-label', 'Hidden windows');
   document.body.append(dock);
   const style = document.createElement('style');
-  style.textContent = `.modal-window-header{padding-right:6px!important;min-height:44px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;cursor:move;touch-action:none}.modal-window-controls{display:flex!important;gap:8px;align-self:center;flex:none;margin-left:auto;margin-right:0!important}.modal-window-controls button{display:grid!important;place-items:center;width:34px!important;height:30px!important;min-width:34px!important;padding:6px!important;margin:0!important;border:0!important;border-radius:4px!important;background:transparent!important;color:inherit!important;cursor:pointer}.modal-window-controls button:focus{outline:0!important;border-color:transparent!important;box-shadow:none!important}.modal-window-controls button:focus-visible{background:#64748b22!important}.modal-window-controls button:disabled{opacity:.35;cursor:not-allowed;background:transparent!important}.modal-window-controls button:not(:disabled):hover{background:#64748b22!important}.modal-window-controls button:last-child:hover{background:#dc2626!important;color:white!important}.modal-window-controls svg{width:16px!important;height:16px!important;fill:none!important;stroke:currentColor!important;stroke-width:1.5!important}.modal-window-original-close{display:none!important}.modal-window-maximized{border-radius:0!important;box-sizing:border-box!important}.modal-window-maximized .dialog-body,.modal-window-maximized .tis-category-layout{max-height:none!important;flex:1;min-height:0;overflow:auto}.modal-window-dock{position:fixed;inset:auto auto 12px 12px;margin:0;padding:6px;max-width:calc(100vw - 24px);display:none;flex-wrap:wrap;gap:6px;background:#f8fafcf2;border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 4px 16px #0003;color:#1f2937}.modal-window-dock:popover-open{display:flex}.modal-window-dock button{padding:8px 12px;border:1px solid #cbd5e1;border-radius:5px;background:white;color:inherit;cursor:pointer}`;
+  style.textContent = `.modal-window-header{position:relative;padding-right:40px!important;min-height:44px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;cursor:move;touch-action:none}.modal-window-controls{display:flex!important;gap:0;position:absolute;top:0;right:0;align-self:auto;flex:none;margin:0!important;height:32px;z-index:2}.modal-window-controls button{display:grid!important;place-items:center;width:40px!important;height:32px!important;min-width:40px!important;min-height:32px!important;padding:0!important;margin:0!important;border:0!important;border-radius:0!important;background:transparent!important;color:inherit!important;cursor:pointer}.modal-window-controls button:focus{outline:0!important;border-color:transparent!important;box-shadow:none!important}.modal-window-controls button:focus-visible{background:#64748b22!important}.modal-window-controls button:disabled{opacity:.35;cursor:not-allowed;background:transparent!important}.modal-window-controls button:not(:disabled):hover{background:#64748b22!important}.modal-window-controls button:last-child:hover{background:#dc2626!important;color:white!important}.modal-window-controls svg{width:16px!important;height:16px!important;fill:none!important;stroke:currentColor!important;stroke-width:1.5!important}.modal-window-original-close{display:none!important}.modal-window-maximized{border-radius:0!important;box-sizing:border-box!important}.modal-window-maximized .dialog-body,.modal-window-maximized .tis-category-layout{max-height:none!important;flex:1;min-height:0;overflow:auto}.modal-window-dock{position:fixed;inset:auto auto 12px 12px;margin:0;padding:6px;max-width:calc(100vw - 24px);display:none;flex-wrap:wrap;gap:6px;background:#f8fafcf2;border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 4px 16px #0003;color:#1f2937}.modal-window-dock:popover-open{display:flex}.modal-window-dock button{padding:8px 12px;border:1px solid #cbd5e1;border-radius:5px;background:white;color:inherit;cursor:pointer}.tis-picker>header.modal-window-header .modal-window-controls button:last-child{border-top-right-radius:12px!important}`;
   style.textContent += '.modal-window-minimized{display:none!important}';
   style.textContent += '.modal-window-resized .dialog-body,.modal-window-resized .tis-category-layout{max-height:none!important;flex:1;min-height:0;overflow:auto}.modal-window-resized .modal-window-header{flex-shrink:0}#objectProperties{min-width:min(700px,calc(100vw - 24px));min-height:min(560px,calc(100vh - 24px))}';
   style.textContent += '.modal-footer-pinned{display:flex!important;flex-direction:column!important;box-sizing:border-box!important;overflow:hidden!important}.modal-footer-pinned .modal-footer-stack,.modal-footer-pinned .modal-footer-wrapper{display:flex!important;flex:1 1 auto!important;flex-direction:column!important;min-height:0!important;overflow:hidden!important}.modal-footer-pinned .modal-footer-content{flex:1 1 auto!important;min-height:0!important;overflow:auto!important;overscroll-behavior:contain}.modal-footer-pinned footer{position:sticky!important;inset-block-end:0!important;z-index:5!important;flex:0 0 auto!important;margin-block-start:auto!important;background:var(--card,#fff)!important}';
@@ -221,7 +227,7 @@
     let width=500,height=380;
     if(panel.id==='objectProperties'){width=700;height=560;}
     else if(panel.id==='printDialog'){width=560;height=500;}
-    else if(panel.closest('#settingsModal')){width=600;height=480;}
+    else if(panel.closest('#settingsModal')){width=680;height=520;}
     else if(panel.classList.contains('source-character-picker')){width=500;height=520;}
     else if(panel.classList.contains('source-transform-dialog')){width=420;height=300;if(['serialization','truncation'].includes(panel.dataset.kind)){width=480;height=500;}}
     else if(panel.classList.contains('source-name-wizard')){width=360;height=340;}
@@ -249,19 +255,6 @@
       button.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${path}"/></svg>`;
       button.onclick = event => { event.stopPropagation(); action(); }; controls.append(button); return button;
     };
-    if (window.dataset.hideMinimize !== 'true') make('Minimize window', 'M3 11h10', () => minimizeEntry(dialogStack.find(entry => entry.dialog === window)));
-    const maximize = window.dataset.fixedSize === 'true' ? null : make('Maximize window', 'M3 3h10v10H3z', () => {
-      if (!state.maximized) {
-        state.previousStyle = window.style.cssText;
-        window.style.setProperty('position', 'fixed', 'important'); window.style.setProperty('inset', '0', 'important');
-        for (const key of ['width', 'max-width']) window.style.setProperty(key, '100vw', 'important');
-        for (const key of ['height', 'max-height']) window.style.setProperty(key, '100vh', 'important');
-        window.style.setProperty('margin', '0', 'important'); window.style.setProperty('transform', 'none', 'important');
-      } else window.style.cssText = state.previousStyle;
-      syncStack();
-      state.maximized = !state.maximized; window.classList.toggle('modal-window-maximized', state.maximized);
-      maximize.title = state.maximized ? 'Restore window' : 'Maximize window'; maximize.setAttribute('aria-label', maximize.title);
-    });
     make('Close window', 'M4 4l8 8M12 4l-8 8', () => closeEntry(dialogStack.find(entry => entry.dialog === window)));
     header.append(controls);
     header.addEventListener('pointerdown', event => {

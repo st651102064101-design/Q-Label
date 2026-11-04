@@ -1,0 +1,30 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+
+test('Time and Date category opens Data Type dialog on canvas drop',()=>{
+  const dataSources=fs.readFileSync(require.resolve('../gui/data-sources.js'),'utf8');
+  const renderer=fs.readFileSync(require.resolve('../gui/renderer.js'),'utf8');
+  const dialog=fs.readFileSync(require.resolve('../gui/data-type-category-dialog.js'),'utf8');
+  const defer=fs.readFileSync(require.resolve('../gui/document-launch-defer.js'),'utf8');
+  assert.match(dataSources,/function isTemporalCategory\(category\)\{return category==='Time'\|\|category==='Date';/);
+  assert.match(dataSources,/if\(isTemporalCategory\(category\)\)return null;/);
+  assert.match(dataSources,/materializeTemporalCategory/);
+  assert.match(dataSources,/temporalDragPreviewText/);
+  assert.match(dataSources,/temporalCategoryForField/);
+  assert.match(renderer,/ensureTemporalDragGhost/);
+  assert.match(renderer,/moveTemporalDragGhost/);
+  assert.doesNotMatch(renderer,/preventDefault\(\);activeInsertPayload=null;\s*window\.DataTypeCategoryDialog/);
+  assert.match(renderer,/frame\.addEventListener\('drop'[\s\S]*payload\.kind==='source-category'&&window\.DataSourcesUI\?\.isTemporalCategory[\s\S]*DataTypeCategoryDialog\?\.open/);
+  assert.match(renderer,/materializeTemporalCategory/);
+  assert.match(dialog,/window\.DataTypeCategoryDialog=/);
+  assert.match(dialog,/placementSource:placeSource/);
+  assert.match(dialog,/overflow:hidden/);
+  assert.match(dialog,/select\[name="format"\][^}]*scrollbar-width:none/);
+  assert.match(dialog,/Time Zone/);
+  assert.match(dialog,/data-dialog-action="ok"[^>]*><svg[^>]*><path d="m5 12 4 4L19 6"/);
+  assert.match(dialog,/footer \[type=submit\]>svg\{stroke:currentColor!important/);
+  assert.doesNotMatch(dialog,/data-type-category-dialog ose-modal/);
+  assert.match(defer,/'data-type-category-dialog\.js'/);
+});

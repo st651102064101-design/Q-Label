@@ -1,0 +1,31 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+
+test('Time and Date stay flat drag rows even when a time source already exists',()=>{
+  const source=fs.readFileSync(require.resolve('../gui/data-sources.js'),'utf8');
+  assert.match(source,/FLAT_DRAG_CATEGORIES=new Set\(\['Embedded Data','Time','Date','Serial Number'\]\)/);
+  assert.match(source,/function isFlatDragCategory\(category\)\{return FLAT_DRAG_CATEGORIES\.has\(category\);/);
+  assert.match(source,/if\(flatDrag\)\{chevron\.remove\(\);header\.draggable=true/);
+  assert.match(source,/function sidebarListsSource/);
+  assert.match(source,/if\(category==='Embedded Data'\)return false;/);
+  assert.match(source,/if\(isTemporalCategory\(category\)\)return false;/);
+  assert.match(source,/srcCategory==='Embedded Data'\|\|srcCategory==='Serial Number'/);
+  assert.match(source,/const flatDrag=isFlatDragCategory\(category\);const expandable=!flatDrag/);
+  assert.match(source,/if\(category==='Object Values'\)\{/);
+  assert.match(source,/if\(category==='Object Values'\)for\(const name of placeholderNames/);
+  assert.match(source,/--object-value-tree-rail:calc\(var\(--source-chevron-col\) \+ 3px \+ 7px\)/);
+  assert.match(source,/margin:1px 3px 1px var\(--object-value-tree-rail,24px\)!important/);
+  assert.match(source,/--object-value-tree-content:12px/);
+  assert.match(source,/padding-left:var\(--object-value-tree-content,12px\)!important/);
+  assert.match(source,/function objectValuesSidebarKeys/);
+  assert.match(source,/category==='Object Values'&&objectValuesNewKeys\.length\)isOpen=true/);
+  assert.match(source,/objectValueFieldIconMarkup/);
+  assert.match(source,/elementListsInObjectValues/);
+  assert.match(source,/bindSourceItemDrag/);
+  assert.match(source,/window\.armInsertDrag\?\.\(event,payload\(\)\)/);
+  assert.match(source,/#sidebarDataFields \.source-group-header\{[^}]*cursor:default/);
+  assert.match(source,/#sidebarDataFields \.source-group-children \.source-item\{[^}]*cursor:default/);
+  assert.doesNotMatch(source,/source-category-draggable\{cursor:grab/);
+});

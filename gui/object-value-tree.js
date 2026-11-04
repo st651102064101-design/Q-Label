@@ -6,13 +6,24 @@
     qr:'M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM10 10h2v2h-2zM13 13h1',
     datamatrix:'M2 2h12v12H2zM5 4v2M8 4v2M11 4v2M4 8h2M8 8v2M11 8h2M5 11v2M8 12h2M12 11v2',
     picture:'M2 3h12v10H2zM3 11l3-3 2 2 2-3 3 4M5 6h.1',
+    svg:'M2 3h12v10H2zM4 5l8 8M4 11h2v2H4z',
     table:'M2 2h12v12H2zM2 6h12M2 10h12M6 2v12M10 2v12',
     line:'M3 13 13 3M4 12h.1M12 4h.1',
     shape:'M3 3h10v10H3zM6 6h4v4H6z',
+    box:'M2 3h12v10H2z',
+    ellipse:'M8 2.5a5.5 3.5 0 1 0 0 7 5.5 3.5 0 0 0 0-7z',
     object:'M8 2 14 8 8 14 2 8zM6 8h4M8 6v4'
   };
+  function listsElement(element){
+    if(!element||element.enabled===false)return false;
+    if(element.source_format==='svg'&&element.svg_data)return true;
+    if('text'in element)return true;
+    if(element.barcode_spec)return true;
+    return false;
+  }
   function kind(element){
     const barcode=String(element?.barcode_spec?.bcid||'').toLowerCase(),type=String(element?.type||'').toLowerCase();
+    if(element?.source_format==='svg'&&element.svg_data)return 'svg';
     if(['qrcode','qr','qr-code'].includes(type)||barcode.includes('qr'))return 'qr';
     if(['datamatrix','data-matrix'].includes(type)||barcode.includes('datamatrix'))return 'datamatrix';
     if(['barcode128','code39','code93','ean13','ean8','upca','upce'].includes(type)||barcode)return 'barcode';
@@ -20,7 +31,9 @@
     if(type==='table')return 'table';
     if(type==='line')return 'line';
     if(type==='image')return 'picture';
-    if(['rectangle','ellipse','shape','polygon'].includes(type))return 'shape';
+    if(type==='box'||type==='rectangle')return 'box';
+    if(type==='ellipse')return 'ellipse';
+    if(['shape','polygon','inverse'].includes(type))return 'shape';
     return 'object';
   }
   function createIcon(document,type){
@@ -33,6 +46,8 @@
       const selected=Number(row.dataset.objectValueIndex)===Number(index);row.classList.toggle('is-object-selected',selected);
       if(selected)row.setAttribute('aria-current','true');else row.removeAttribute('aria-current');
     });
+    const row=Number.isInteger(Number(index))&&Number(index)>=0?host?.querySelector('[data-object-value-index="'+Number(index)+'"]'):null;
+    if(row&&typeof window!=='undefined')window.DataSourcesUI?.selectSidebarHighlight?.(row);
   }
   function decorate(host,elements,selectedIndex=-1){
     const group=host?.querySelector('.source-group[data-group="Object Values"]');if(!group)return 0;
@@ -72,5 +87,6 @@
       const index=Number(row.dataset.objectValueIndex);if(Number.isInteger(index))selectObject(index);
     });return true;
   }
+      window.DataSourcesUI?.selectSidebarHighlight?.(row);
   return {kind,createIcon,decorate,setSelected,bind};
 });

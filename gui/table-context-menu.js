@@ -35,7 +35,7 @@ function buildTableContextMenu(menu, commands, options = {}) {
     button.innerHTML = `<span class="ocm-icon">${options.icon?.(label) || ''}</span><span class="ocm-label"></span>`;
     const names={'New Column to the Right':'Add 1 column','New Row Below':'Add 1 row','Delete Column':'Delete 1 column','Delete Row':'Delete 1 row','Position':'Position properties…'};
     button.querySelector('.ocm-label').textContent = names[label]||label;
-    const shortcut=({'Copy':'Ctrl+C','Copy style':'Ctrl+Alt+C','Paste':'Ctrl+V','Duplicate':'Ctrl+D'})[label];
+    const shortcut=({'Copy':'Ctrl+C','Copy style':'Ctrl+Alt+C','Paste':'Ctrl+V','Duplicate':'Ctrl+Shift+D'})[label];
     if(shortcut){const badge=doc.createElement('span');badge.className='ocm-shortcut';badge.textContent=shortcut;button.append(badge);}
     button.addEventListener('click', () => options.onCommand?.(label, action));
     return button;

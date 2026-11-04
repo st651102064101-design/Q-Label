@@ -19,6 +19,15 @@ function renderRibbonFixture(){
   return dom;
 }
 
+test('Home ribbon keeps a horizontal scrollbar when the window is narrow',()=>{
+  const root=path.resolve(__dirname,'..'),html=fs.readFileSync(path.join(root,'gui/index.html'),'utf8');
+  assert.doesNotMatch(html,/ribbon-home\.ribbon-panel\{overflow-x:hidden/,'Home ribbon is not forced to hide overflow');
+  assert.match(html,/ribbon-panel\{[^}]*overflow-x:auto/,'ribbon panels scroll horizontally');
+  const toolbar=fs.readFileSync(path.join(root,'gui/formatting-toolbar.js'),'utf8');
+  assert.match(toolbar,/text-format-tools\{flex:0 0 auto/,'formatting group keeps its width so the Home ribbon can scroll');
+  assert.match(toolbar,/#ribbon-home\{[^}]*overflow-x:auto/,'Home ribbon host allows horizontal scroll');
+});
+
 test('disabled ribbon commands, fields, groups and unavailable formatting remain visible',()=>{
   const dom=renderRibbonFixture(),document=dom.window.document;
   for(const selector of ['#redoBtn','.ribbon-command:disabled','.ribbon-group','.ribbon-field','.ribbon-field input:disabled','.unavailable-tool','.text-format-tools']){

@@ -36,6 +36,8 @@ test('template filmstrip gives each page a full-size preview tile and a compact 
   assert.ok(tab.querySelector('.template-page-thumbnail'),'page artwork has its own thumbnail viewport');
   assert.equal(tab.getAttribute('aria-label'),'Template 1','thumbnail remains accessible by page name');
   assert.equal(w.getComputedStyle(plus).width,'57.6px','the split add control main action scales with the bar');
+  assert.ok(plus.querySelector('.template-page-add-icon path'),'the add action uses an SVG plus icon instead of a font glyph');
+  assert.equal(w.getComputedStyle(plus.querySelector('.template-page-add-icon')).opacity,'1','the add plus icon stays visible without hover');
   const addOptions=w.document.querySelector('.template-page-add-menu-button');assert.equal(w.getComputedStyle(addOptions).width,'32px','the add options segment scales with the bar');assert.ok(addOptions.querySelector('svg path'),'the dropdown uses a clear chevron rather than a font glyph');
   assert.equal(w.getComputedStyle(w.document.querySelector('.template-page-add-control')).backgroundColor,'rgb(231, 246, 236)','the add control follows the light Q LABEL theme');
   assert.equal(w.getComputedStyle(w.document.querySelector('.template-page-bar')).height,'67.2px','filmstrip height scales to 80%');
@@ -45,8 +47,39 @@ test('template filmstrip gives each page a full-size preview tile and a compact 
   const previewFrame=w.document.getElementById('previewFrame');previewFrame.classList.add('preview-frame');
   const horizontalPreviewScrollbar=w.document.createElement('div');horizontalPreviewScrollbar.className='preview-scrollbar horizontal';previewFrame.append(horizontalPreviewScrollbar);
   const scrollbarCorner=w.document.createElement('div');scrollbarCorner.className='preview-scrollbar-corner';previewFrame.append(scrollbarCorner);
-  assert.equal(w.getComputedStyle(horizontalPreviewScrollbar).display,'none','filmstrip hides the editor bottom scrollbar');
-  assert.equal(w.getComputedStyle(scrollbarCorner).display,'none','filmstrip hides the editor scrollbar corner with the bottom scrollbar');
+  assert.equal(w.getComputedStyle(horizontalPreviewScrollbar).display,'none','editor bottom scrollbar stays hidden while the filmstrip is visible');
+  assert.equal(w.getComputedStyle(scrollbarCorner).display,'none','editor scrollbar corner stays hidden with the bottom scrollbar');
+  dom.window.close();
+});
+
+test('template filmstrip collapse hides the bar and leaves only a chevron-up reveal control',()=>{
+  const dom=new JSDOM('<!doctype html><body><div id="previewFrame" class="preview-frame"></div></body>',{runScripts:'dangerously',pretendToBeVisual:true}),w=dom.window;
+  w.matchMedia=query=>({matches:/prefers-reduced-motion/.test(String(query)),addEventListener(){},removeEventListener(){}});w.ResizeObserver=class{observe(){}};
+  w.settings={};w.editing={elements:[],template_pages:[{name:'Template 1',design:{elements:[]}}],template_page_active:0};
+  w.readEditorIntoDraft=()=>{};w.refreshEditorUI=()=>{};w.drawEditorCanvas=()=>{};w.touchEditor=()=>{};w.persistEditor=async()=>{};w.pushSnapshot=()=>{};
+  w.eval(fs.readFileSync(require.resolve('../gui/template-pages'),'utf8'));
+  const bar=w.document.querySelector('.template-page-bar'),hide=w.document.querySelector('.template-page-collapse-hide'),reveal=w.document.querySelector('.template-page-collapse-reveal'),addCaret=w.document.querySelector('.template-page-add-menu-button');
+  assert.ok(hide?.querySelector('svg path'),'expanded filmstrip exposes a chevron-down hide control');
+  assert.equal(bar.contains(hide),false,'hide chevron is separate from the add-control dropdown caret');
+  const lane=w.document.querySelector('.template-filmstrip-bottom-lane');
+  assert.equal(hide.parentElement,w.document.querySelector('.template-filmstrip-shell'),'hide chevron sits above the filmstrip bar');
+  assert.equal(w.getComputedStyle(hide).opacity,'0','hide chevron stays hidden until the filmstrip shell is hovered');
+  assert.match(fs.readFileSync(require.resolve('../gui/template-pages'),'utf8'),/template-filmstrip-shell:hover \.template-page-collapse-hide[^}]*opacity:1/,'hovering the filmstrip reveals the hide chevron above the bar');
+  addCaret.dispatchEvent(new w.MouseEvent('mouseenter',{bubbles:true}));
+  assert.equal(w.document.querySelector('.template-page-menu').hidden,false,'add-control caret hover still opens the dropdown menu');
+  assert.equal(reveal.hidden,true,'reveal chip stays hidden while the filmstrip is expanded');
+  hide.click();
+  assert.equal(bar.classList.contains('is-collapsed'),true,'hide collapses the entire filmstrip bar');
+  assert.equal(w.getComputedStyle(bar).display,'none','collapsed filmstrip removes thumbnails and add control from layout');
+  assert.equal(reveal.hidden,false,'collapsed state keeps the reveal control in the bottom lane');
+  assert.match(fs.readFileSync(require.resolve('../gui/template-pages'),'utf8'),/template-filmstrip-bottom-lane:hover \.template-page-collapse-reveal[^}]*opacity:1/,'hovering the bottom lane reveals the chevron-up control');
+  assert.ok(reveal.querySelector('svg path'),'reveal control uses chevron-up SVG');
+  assert.equal(w.document.getElementById('previewFrame').classList.contains('template-filmstrip-collapsed'),true,'collapsed filmstrip marks the preview frame');
+  const hScroll=w.document.createElement('div');hScroll.className='preview-scrollbar horizontal';w.document.getElementById('previewFrame').append(hScroll);
+  assert.equal(w.getComputedStyle(hScroll).display,'none','collapsed filmstrip still hides the editor bottom scrollbar');
+  reveal.click();
+  assert.equal(bar.classList.contains('is-collapsed'),false,'reveal expands the filmstrip again');
+  assert.equal(reveal.hidden,true,'reveal hides after expanding');
   dom.window.close();
 });
 
@@ -67,7 +100,40 @@ test('template filmstrip width follows page count and scrolls only after reachin
   assert.equal(three.scrolling,false,'all three visible thumbnails fit without scrolling');
   assert.equal(many.width,many.available,'the filmstrip stops growing at the available frame width');
   assert.equal(many.scrolling,true,'overflowing pages remain available through horizontal scrolling');
-  assert.equal(many.overflowX,'hidden','even a long filmstrip keeps custom scrolling without creating a native scrollbar');
+  assert.equal(many.overflowX,'auto','overflowing filmstrip scrolls horizontally when pages exceed the lane');
+});
+
+test('template filmstrip keeps one full preview tile when the sidebar lane is narrower than the add control',async()=>{
+  const dom=new JSDOM('<!doctype html><body><div id="insertSidebar"></div><div id="previewFrame"><div class="preview-pane"><div class="preview-zoom-control"></div></div></div></body>',{runScripts:'dangerously',pretendToBeVisual:true}),w=dom.window;
+  const frame=w.document.getElementById('previewFrame'),sidebar=w.document.getElementById('insertSidebar'),zoom=frame.querySelector('.preview-zoom-control');
+  Object.defineProperty(frame,'clientWidth',{value:320,configurable:true});
+  frame.getBoundingClientRect=()=>({left:0,right:320,width:320,top:0,bottom:500,height:500});
+  sidebar.getBoundingClientRect=()=>({left:0,right:180,bottom:500,top:0,width:180,height:500});
+  zoom.getBoundingClientRect=()=>({left:250,right:290,bottom:500,top:420,width:40,height:80});
+  w.matchMedia=()=>({matches:true,addEventListener(){},removeEventListener(){}});w.ResizeObserver=class{observe(){}};
+  w.editing={elements:[],template_pages:[{name:'Template 1',design:{elements:[]}}],template_page_active:0};
+  w.readEditorIntoDraft=()=>{};w.refreshEditorUI=()=>{};w.drawEditorCanvas=()=>{};w.touchEditor=()=>{};w.persistEditor=async()=>{};w.pushSnapshot=()=>{};
+  w.eval(fs.readFileSync(require.resolve('../gui/template-pages'),'utf8'));await new Promise(resolve=>w.requestAnimationFrame(resolve));
+  const tabs=w.document.querySelector('.template-page-tabs');
+  assert.equal(parseFloat(tabs.style.width),89.6,'a narrow lane still reserves one full preview tile');
+  dom.window.close();
+});
+
+test('template filmstrip stays centered on the viewport',async()=>{
+  const dom=new JSDOM('<!doctype html><body><div id="insertSidebar"></div><div id="previewFrame"><div class="preview-pane"><div class="preview-zoom-control"></div></div></div></body>',{runScripts:'dangerously',pretendToBeVisual:true}),w=dom.window;
+  const frame=w.document.getElementById('previewFrame'),sidebar=w.document.getElementById('insertSidebar'),zoom=frame.querySelector('.preview-zoom-control');
+  Object.defineProperty(w,'innerWidth',{value:1200,configurable:true});
+  Object.defineProperty(frame,'clientWidth',{value:900,configurable:true});
+  frame.getBoundingClientRect=()=>({left:200,right:1100,width:900,top:0,bottom:700,height:700});
+  sidebar.getBoundingClientRect=()=>({left:200,right:380,bottom:700,top:0,width:180,height:700});
+  zoom.getBoundingClientRect=()=>({left:1020,right:1080,bottom:700,top:620,width:60,height:80});
+  w.matchMedia=()=>({matches:true,addEventListener(){},removeEventListener(){}});w.ResizeObserver=class{observe(){}};
+  w.editing={elements:[],template_pages:[{name:'Template 1',design:{elements:[]}}],template_page_active:0};
+  w.readEditorIntoDraft=()=>{};w.refreshEditorUI=()=>{};w.drawEditorCanvas=()=>{};w.touchEditor=()=>{};w.persistEditor=async()=>{};w.pushSnapshot=()=>{};
+  w.eval(fs.readFileSync(require.resolve('../gui/template-pages'),'utf8'));await new Promise(resolve=>w.requestAnimationFrame(resolve));
+  const shell=w.document.querySelector('.template-filmstrip-shell');
+  assert.equal(parseFloat(shell.style.left),w.innerWidth/2-frame.getBoundingClientRect().left,'filmstrip anchor uses the viewport center, not the sidebar lane');
+  dom.window.close();
 });
 
 test('template page actions show an ellipsis on hover and focus and open the page menu without selecting by mistake',()=>{
@@ -197,7 +263,7 @@ test('template context-menu hotkeys copy, paste, duplicate, add and delete pages
   w.editing={elements:[{type:'text',text:'Page artwork'}],template_pages:[{name:'Template 1',design:{elements:[{type:'text',text:'Page artwork'}]}}],template_page_active:0};w.editorSel=0;w.editorSelection=new Set([0]);
   w.readEditorIntoDraft=()=>{};w.refreshEditorUI=()=>{};w.drawEditorCanvas=()=>w.document.dispatchEvent(new w.Event('editor-selection-changed'));w.touchEditor=()=>{};w.persistEditor=async()=>{};w.pushSnapshot=()=>{};
   w.eval(fs.readFileSync(require.resolve('../gui/template-pages'),'utf8'));
-  let objectShortcuts=0;w.document.addEventListener('keydown',event=>{if(event.ctrlKey&&['KeyC','KeyV','KeyD'].includes(event.code))objectShortcuts++;},true);
+  let objectShortcuts=0;w.document.addEventListener('keydown',event=>{if(event.ctrlKey&&['KeyC','KeyV'].includes(event.code))objectShortcuts++;},true);
   const openMenu=()=>{const tab=w.document.querySelector('[role="tab"]');tab.dispatchEvent(new w.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:20,clientY:20}));assert.equal(w.document.querySelector('.template-page-menu').hidden,false,'page context menu opens');};
   const shortcut=(key,code,ctrlKey=true,altKey=false)=>{const target=w.document.activeElement,event=new w.KeyboardEvent('keydown',{key,code,ctrlKey,altKey,bubbles:true,cancelable:true});target.dispatchEvent(event);assert.equal(event.defaultPrevented,true,'page hotkey is handled');};
   const menuItem=label=>[...w.document.querySelectorAll('[role="menuitem"]')].find(item=>(item.querySelector('.template-page-command-label')?.textContent||item.textContent.trim()).startsWith(label));
@@ -213,7 +279,11 @@ test('template context-menu hotkeys copy, paste, duplicate, add and delete pages
   assert.equal(properties?.getAttribute('aria-keyshortcuts'),'Alt+Enter','Properties exposes its shortcut accessibly');
   openMenu();assert.equal(menuItem('Copy')?.querySelector('kbd')?.textContent,'Ctrl+C');shortcut('c','KeyC');assert.equal(w.editing.template_pages.length,1,'Copy keeps one page');
   openMenu();assert.equal(menuItem('Paste').disabled,false,'Paste becomes available after copying a page');assert.equal(menuItem('Paste')?.querySelector('kbd')?.textContent,'Ctrl+V');shortcut('v','KeyV');assert.equal(w.editing.template_pages.length,2,'Ctrl+V pastes a copy of the page');assert.equal(w.editing.template_pages[1].design.elements[0].text,'Page artwork');
-  openMenu();assert.equal(menuItem('Duplicate')?.querySelector('kbd')?.textContent,'Ctrl+D');shortcut('d','KeyD');assert.equal(w.editing.template_pages.length,3,'Ctrl+D duplicates the active page');
+  openMenu();assert.equal(menuItem('Duplicate')?.querySelector('kbd')?.textContent,'Ctrl+Alt+D');
+  const altDuplicate=new w.KeyboardEvent('keydown',{key:'d',code:'KeyD',ctrlKey:true,altKey:true,bubbles:true,cancelable:true});
+  w.document.querySelector('[role="tab"]').dispatchEvent(altDuplicate);assert.equal(altDuplicate.defaultPrevented,true);assert.equal(w.editing.template_pages.length,3,'Ctrl+Alt+D duplicates the active page');
+  const plainD=new w.KeyboardEvent('keydown',{key:'d',code:'KeyD',ctrlKey:true,bubbles:true,cancelable:true});
+  const pagesBeforePlain=w.editing.template_pages.length;w.document.querySelector('[role="tab"]').dispatchEvent(plainD);assert.equal(w.editing.template_pages.length,pagesBeforePlain,'Ctrl+D on a page tab does not duplicate the page');
   openMenu();assert.equal(menuItem('Add Page')?.querySelector('kbd')?.textContent,'Ctrl+Enter');shortcut('Enter','Enter');assert.equal(w.editing.template_pages.length,4,'Ctrl+Enter adds a blank page');assert.equal(w.editing.template_pages[3].design.elements.length,0);
   openMenu();shortcut('x','KeyX');assert.equal(w.editing.template_pages.length,3,'Ctrl+X cuts the active page when another page remains');
   openMenu();assert.equal(menuItem('Paste').disabled,false,'cut page contents are available to paste');shortcut('v','KeyV');assert.equal(w.editing.template_pages.length,4,'pasting restores the cut page');

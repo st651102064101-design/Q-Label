@@ -12,6 +12,23 @@ test('Symbology uses Q LABEL rounded controls and action SVGs',()=>{
  d.querySelector('[data-sym-action="print-method"]').click();assert.equal(dom.window.getComputedStyle(d.querySelector('.sym-native-dialog')).borderRadius,'10px');
  page.dispose();dom.window.close();
 });
+test('symbology change injects sample text when barcode data is empty',()=>{
+ const dom=new JSDOM('<form></form>'),d=dom.window.document;
+ let o={type:'image',text:'',barcode_spec:{bcid:'datamatrix',text:'',x_mm:.3,bar_height_mm:10,show_text:false}};
+ let changes=0;
+ const page=S.mount(d.querySelector('form'),{getObject:()=>structuredClone(o),update:fn=>{fn(o);changes++;},dpi:203,catalog:[{bcid:'code128',desc:'Code 128'},{bcid:'datamatrix',desc:'Data Matrix'}]});
+ const select=d.querySelector('[name="sym.bcid"]');
+ select.value='code128';
+ select.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
+ assert.equal(o.barcode_spec.bcid,'code128');
+ assert.equal(o.barcode_spec.text,'12345678');
+ assert.equal(changes,1);
+ page.dispose();dom.window.close();
+});
+test('sampleTextForBcid returns encodable defaults per symbology',()=>{
+ assert.equal(S.sampleTextForBcid('datamatrix'),'DM123456');
+ assert.equal(S.sampleTextForBcid('code128'),'12345678');
+});
 test('Code 128 dimensions preserve physical values and density round trips',()=>{
  const o={type:'barcode128',text:'12345678',module_width:2,bar_height_mm:12};
  const s=S.read(o,203);assert.equal(s.x_mm,2*25.4/203);assert.equal(s.height_mm,12);

@@ -5,7 +5,24 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-test('bounded metadata fallback reads real metadata without executing target', () => {
+function powershellExecutable() {
+  for (const cmd of [
+    'pwsh',
+    path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+  ]) {
+    const probe = spawnSync(cmd, ['-NoProfile', '-Command', '$null'], { encoding: 'utf8' });
+    if (!probe.error) return cmd;
+  }
+  return 'pwsh';
+}
+const PS = powershellExecutable();
+
+test('bounded metadata fallback reads real metadata without executing target', (t) => {
+  const pwshProbe = spawnSync('pwsh', ['-NoProfile', '-Command', '$null'], { encoding: 'utf8' });
+  if (pwshProbe.error) {
+    t.skip('pwsh is required for the PEReader metadata fixture');
+    return;
+  }
   const fixture = spawnSync('pwsh', ['-NoProfile', '-Command', '[Reflection.PortableExecutable.PEReader].Assembly.Location'], { encoding: 'utf8' });
   assert.ifError(fixture.error);
   assert.equal(fixture.status, 0, fixture.stderr);

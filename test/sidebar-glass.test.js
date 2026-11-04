@@ -20,9 +20,15 @@ test('Recently Used Objects and Data Sources headers use opaque white glass blur
   dom.window.close();
 });
 
+test('preview zoom control clears vertical scrollbar gutter on the right',()=>{
+  const html=fs.readFileSync(require.resolve('../gui/index.html'),'utf8');
+  assert.match(html,/\.preview-pane\{[^}]*--preview-edge-inset-y:12px[^}]*--preview-scrollbar-gutter:17px/);
+  assert.match(html,/body \.preview-pane #previewZoomControl\{[^}]*right:var\(--preview-edge-inset-x,29px\)!important;bottom:var\(--preview-edge-inset-y,12px\)!important/);
+});
+
 test('zoom range slider does not keep a green focus border',()=>{
   const html=fs.readFileSync(require.resolve('../gui/index.html'),'utf8');
-  const theme=html.match(/<style id="green-accent-theme">([\s\S]*?)<\/style>/)?.[1];
+  const theme=html.match(/<style id="qlabel-accent-theme">([\s\S]*?)<\/style>/)?.[1];
   assert.ok(theme,'green accent theme styles are present');
   const dom=new JSDOM(`<style>${theme}</style><div class="preview-pane"><div class="preview-zoom-control"><input type="range"></div></div>`);
   const slider=dom.window.document.querySelector('input[type="range"]');slider.focus();

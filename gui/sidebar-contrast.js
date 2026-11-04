@@ -22,20 +22,34 @@
     #insertSidebar .insert-tool[data-add="barcode"] > svg,
     #insertSidebar .insert-tool[data-add="qrcode"] > svg,
     #insertSidebar .insert-tool[data-add="datamatrix"] > svg { color:#111827; }
-    #insertSidebar .source-group[data-group] summary svg { color:#3974a8; stroke:currentColor; }
-    #insertSidebar .source-group[data-group="Database Fields"] summary svg,
-    #insertSidebar .source-group[data-group="Table Data Fields"] summary svg { color:#138b62; }
-    #insertSidebar .source-group[data-group="Time"] summary svg,
-    #insertSidebar .source-group[data-group="Date"] summary svg { color:#d27715; }
-    #insertSidebar .source-group[data-group="Serial Number"] summary svg { color:#7956bf; }
-    #insertSidebar .source-group[data-group="Data Entry Fields"] summary svg { color:#c26b22; }
-    #insertSidebar .source-group[data-group="Named Data Sources"] summary svg { color:#ad5491; }
-    #insertSidebar .source-group[data-group="Libraries"] summary svg { color:#a87921; }
-    #insertSidebar .source-group[data-group="Global Data Fields"] summary svg { color:#168e98; }
-    #insertSidebar .source-group[data-group="Object Values"] summary svg { color:#7355b6; }
-    #insertSidebar .source-group[data-group="Print Job Fields"] summary svg { color:#2972a5; }
-    #insertSidebar .source-group[data-group="External File"] summary svg { color:#b56e24; }
-    #insertSidebar .source-group[data-group="Script / Expressions"] summary svg { color:#b15862; }
+    #insertSidebar .source-group[data-group] .source-group-header svg { color:#3974a8; stroke:currentColor; }
+    #insertSidebar .source-group[data-group="Database Fields"] .source-group-header svg,
+    #insertSidebar .source-group[data-group="Table Data Fields"] .source-group-header svg { color:#138b62; }
+    #insertSidebar .source-group[data-group="Time"] .source-group-header svg,
+    #insertSidebar .source-group[data-group="Date"] .source-group-header svg { color:#d27715; }
+    #insertSidebar .source-group[data-group="Serial Number"] .source-group-header svg { color:#7956bf; }
+    #insertSidebar .source-group[data-group="Data Entry Fields"] .source-group-header svg { color:#c26b22; }
+    #insertSidebar .source-group[data-group="Named Data Sources"] .source-group-header svg { color:#ad5491; }
+    #insertSidebar .source-group[data-group="Libraries"] .source-group-header svg { color:#a87921; }
+    #insertSidebar .source-group[data-group="Global Data Fields"] .source-group-header svg { color:#168e98; }
+    #insertSidebar .source-group[data-group="Object Values"] .source-group-header svg { color:#7355b6; }
+    #insertSidebar .source-group[data-group="Print Job Fields"] .source-group-header svg { color:#2972a5; }
+    #insertSidebar .source-group[data-group="External File"] .source-group-header svg { color:#b56e24; }
+    #insertSidebar .source-group[data-group="Script / Expressions"] .source-group-header svg { color:#b15862; }
+    #insertSidebar .source-group[data-group] .source-item .source-item-icon svg { stroke:currentColor; }
+    #insertSidebar .source-group[data-group] .source-item .source-item-icon { color:#3974a8; }
+    #insertSidebar .source-group[data-group="Database Fields"] .source-item .source-item-icon,
+    #insertSidebar .source-group[data-group="Table Data Fields"] .source-item .source-item-icon { color:#138b62; }
+    #insertSidebar .source-group[data-group="Time"] .source-item .source-item-icon,
+    #insertSidebar .source-group[data-group="Date"] .source-item .source-item-icon { color:#d27715; }
+    #insertSidebar .source-group[data-group="Serial Number"] .source-item .source-item-icon { color:#7956bf; }
+    #insertSidebar .source-group[data-group="Data Entry Fields"] .source-item .source-item-icon { color:#c26b22; }
+    #insertSidebar .source-group[data-group="Named Data Sources"] .source-item .source-item-icon { color:#ad5491; }
+    #insertSidebar .source-group[data-group="Libraries"] .source-item .source-item-icon { color:#a87921; }
+    #insertSidebar .source-group[data-group="Global Data Fields"] .source-item .source-item-icon { color:#168e98; }
+    #insertSidebar .source-group[data-group="Print Job Fields"] .source-item .source-item-icon { color:#2972a5; }
+    #insertSidebar .source-group[data-group="External File"] .source-item .source-item-icon { color:#b56e24; }
+    #insertSidebar .source-group[data-group="Script / Expressions"] .source-item .source-item-icon { color:#b15862; }
   `;
   document.head.append(iconColors);
   let raster, pixels, paper, timer, generation = 0, updateFrame = 0;

@@ -36,6 +36,22 @@ test('draft lines that start beyond half the label are moved onto it',()=>{
  assert.ok(line.x_mm>=-0.01);
 });
 
+test('a text object keeps every embedded data source, including line breaks and separators',()=>{
+ const address=`<NativeObjects Units="mm" Count="1"><Object Index="0" Name="Text 13" Type="btObjectText"><Text Name="Text 13" Width="40.0000 mm" ConditionalPrintType="Always" Position.X="2.0000 mm" Position.Y="2.0000 mm"><Font PointSize="8" FontName="Arial" Weight="400"></Font><DataSources>
+<EmbeddedDataSource ID="{AAAAAAAA-0000-0000-0000-000000000001}" ShareName="SendTo_Company" SubStringListDescription="Ship To Company Name"><Value>Company Name</Value></EmbeddedDataSource>
+<EmbeddedDataSource ID="{AAAAAAAA-0000-0000-0000-000000000002}"><Value>\n</Value></EmbeddedDataSource>
+<EmbeddedDataSource ID="{AAAAAAAA-0000-0000-0000-000000000003}" ShareName="SendTo_Dept" SubStringListDescription="Ship To Department"><Value>Department</Value></EmbeddedDataSource>
+<EmbeddedDataSource ID="{AAAAAAAA-0000-0000-0000-000000000004}"><Value>, </Value></EmbeddedDataSource>
+</DataSources></Text></Object></NativeObjects>`;
+ const draft=draftFromNativeObjectsXml(address);const text=draft.elements[0];
+ assert.equal(text.text,'Company Name\nDepartment, ');
+ assert.deepEqual(text.dataSourceRefs,['{AAAAAAAA-0000-0000-0000-000000000001}','{AAAAAAAA-0000-0000-0000-000000000002}','{AAAAAAAA-0000-0000-0000-000000000003}','{AAAAAAAA-0000-0000-0000-000000000004}']);
+ const sources=text.dataSourceRefs.map(id=>draft.sourceDefinitions[id]);
+ assert.deepEqual(sources.map(source=>source.config.value),['Company Name','\n','Department',', ']);
+ assert.equal(sources[0].name,'SendTo_Company');
+ assert.equal(sources[0].description,'Ship To Company Name');
+ assert.equal(sources[1].name,'');
+});
 test('draft text boxes stop at the label edge',()=>{
  const edge=`<NativeObjects Units="mm" Count="1"><Object Index="0" Name="Text 1" Type="btObjectText"><Text Name="Text 1" Width="20.0000 mm" ConditionalPrintType="Always" Position.X="18.0000 mm" Position.Y="1.0000 mm"><Font PointSize="8" FontName="Arial" Weight="400"></Font><DataSources><EmbeddedDataSource ID="{11111111-1111-1111-1111-111111111111}"><Value>EDGE</Value></EmbeddedDataSource></DataSources></Text></Object></NativeObjects>`;
  const text=draftFromNativeObjectsXml(edge,{labelWidthMm:30,labelHeightMm:20}).elements[0];

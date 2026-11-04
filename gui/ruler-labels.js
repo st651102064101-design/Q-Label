@@ -1,6 +1,19 @@
 (function(root){
   'use strict';
-  const THICKNESS=19.5,BACKGROUND='#f3f4f6',FONT='600 15px Segoe UI,sans-serif';
+  const THICKNESS=19.5,BACKGROUND='#f3f4f6',STRIP_OUTSIDE='#d1d5db',TICK_STROKE='#64748b',FONT='600 15px Segoe UI,sans-serif';
+  function paintOffPaperStrip(context,axis,viewLength,thickness,stripPosition,stripStart=0,stripEnd,axisSpanStart=0){
+    const end=stripEnd??viewLength;
+    if(end<=stripStart)return;
+    context.fillStyle=STRIP_OUTSIDE;
+    if(axis==='horizontal')context.fillRect(stripStart,stripPosition,end-stripStart,thickness);
+    else if(axis==='vertical')context.fillRect(stripPosition,Math.max(axisSpanStart,stripStart),thickness,end-Math.max(axisSpanStart,stripStart));
+    else throw new RangeError('Unknown ruler axis: '+axis);
+  }
+  function paintIntersectionCorner(context,x,y,size){
+    if(!context||!(size>0))return;
+    context.fillStyle=STRIP_OUTSIDE;
+    context.fillRect(x,y,size,size);
+  }
   function paintPaperStrip(context,axis,pageStart,pageLength,viewLength,thickness,stripPosition,axisMinimum=0){
     const start=Math.max(axisMinimum,pageStart),end=Math.min(viewLength,pageStart+pageLength);
     if(end>start){
@@ -27,13 +40,17 @@
       else context.clearRect(0,from,thickness,to-from);
     }
   }
+  function horizontalLabelBandHeight(pad){
+    return Math.min(16,Math.max(12,pad-4));
+  }
   function horizontal(context,entry,top,pad){
     context.font=FONT;
-    if(entry.onPaper!==false){
-      const span=context.measureText(entry.label).width+3;
+    if(entry.onPaper===false)clearOffPaperLabelArea(context,entry,pad,'horizontal',top);
+    else{
+      const span=context.measureText(entry.label).width+3,band=horizontalLabelBandHeight(pad);
       context.fillStyle=BACKGROUND;
-      context.fillRect(entry.pos-span/2,top,span,pad);
-    }else clearOffPaperLabelArea(context,entry,pad,'horizontal',top);
+      context.fillRect(entry.pos-span/2,top+(pad-band)/2,span,band);
+    }
     context.fillStyle='#16a34a';
     context.textAlign='center';
     context.textBaseline='middle';
@@ -63,7 +80,8 @@
     return origin>=visibleStart&&origin<=visibleEnd?Math.min(first,0):first;
   }
   function visibleHeight(frameHeight,paperBottom,viewportHeight,top){
-    return Math.max(0,Math.min(Math.max(frameHeight,paperBottom),viewportHeight-top));
+    const visibleBottom=Math.max(0,Math.min(frameHeight,viewportHeight-top));
+    return Math.max(visibleBottom,paperBottom);
   }
   // Pick a scale-only cadence; viewport clipping must never choose its phase.
   function labelInterval(pixelsPerUnit,minPixels=64){
@@ -77,7 +95,7 @@
   }
   function formatCoordinate(value,decimals=2){const fixed=Number(value).toFixed(decimals);return Number(fixed)===0?(0).toFixed(decimals):fixed;}
   function coordinatePosition(pointer,origin,value,decimals=2){return Number(formatCoordinate(value,decimals))===0?origin:pointer;}
-  const api={labelInterval,isLabelTick,horizontal,vertical,verticalOrigin,visibleSpan,tickStartIndex,visibleHeight,formatCoordinate,coordinatePosition,paintPaperStrip,THICKNESS,BACKGROUND,FONT};
+  const api={labelInterval,isLabelTick,horizontal,horizontalLabelBandHeight,vertical,verticalOrigin,visibleSpan,tickStartIndex,visibleHeight,formatCoordinate,coordinatePosition,paintOffPaperStrip,paintPaperStrip,paintIntersectionCorner,THICKNESS,BACKGROUND,STRIP_OUTSIDE,TICK_STROKE,FONT};
   if(typeof module!=='undefined')module.exports=api;
   root.RulerLabels=api;
 })(typeof window!=='undefined'?window:globalThis);

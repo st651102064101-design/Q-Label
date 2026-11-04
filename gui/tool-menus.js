@@ -10,9 +10,9 @@
 
   const TRANSFORM_TILES=['Arch up','Arch down','Circle','Button','Wave 1','Wave 2','Slant up','Slant down','Fade right','Fade left','Fade up','Fade down','Inflate','Deflate','Curve up','Curve down'];
   const TEXT_STYLES={
-    normal:{font_family:'Arial',text:'Sample Text'},
-    wrapped:{font_family:'Arial',text:'Sample Text',text_wrap:true,text_box_width_mm:36,text_box_height_mm:16,text_box_border:true},
-    'word-processor':{font_family:'Arial',text:'Sample Text',text_wrap:true,text_box_width_mm:36,text_box_height_mm:16,text_box_border:true,text_runs:[{start:0,end:6,bold:true},{start:7,end:11,italic:true}]},
+    normal:{font_family:'Arial',text:'Normal'},
+    wrapped:{font_family:'Arial',text:'Normal Wrapped',text_wrap:true,text_box_width_mm:36,text_box_height_mm:16,text_box_border:true},
+    'word-processor':{font_family:'Arial',text:'Word Processor',text_wrap:true,text_box_width_mm:36,text_box_height_mm:16,text_box_border:true,text_runs:[{start:0,end:4,bold:true},{start:5,end:14,italic:true}]},
     symbol:null
   };
   function transformStyle(name){return {font_family:'Times New Roman',text:'AaBbCc',text_effect:name,text_box_width_mm:28,text_box_height_mm:16,text_box_border:true};}
@@ -53,7 +53,7 @@
     return [
       {heading:'Embedded Pictures'},
       item('Insert from File…','file'),
-      todo('Insert from Scanner or Camera…','scanner'),
+      item('Insert from Scanner or Camera…','scanner'),
       {heading:'External Picture File'},
       todo('Specify File Name…','external-file'),
       todo('Get File Name from Database Field…','external-field'),
@@ -65,19 +65,27 @@
     ];
   }
 
-  function insertText(wrapped){
+  function placeText(style){
     const added=window.insertEditorElement('text');
-    if(!added||!wrapped)return added;
-    added.text_wrap=true;
-    added.text_box_width_mm=Math.max(10,Number(added.text_box_width_mm)||30);
+    if(!added)return added;
+    Object.assign(added,style);
     renderEditorElements();drawEditorCanvas();touchEditor();
     return added;
   }
   const actions={
-    normal:()=>insertText(false),
-    wrapped:()=>insertText(true),
+    normal:()=>placeText(TEXT_STYLES.normal),
+    wrapped:()=>placeText(TEXT_STYLES.wrapped),
+    'word-processor':()=>placeText(TEXT_STYLES['word-processor']),
     symbol:()=>window.TisSymbolMenu?.openPicker(),
-    file:()=>window.useObjectTool('image')
+    file:()=>window.useObjectTool('image'),
+    scanner:async()=>{
+      if(window.PictureScannerCamera?.open)return window.PictureScannerCamera.open();
+      if(window.QLabelStartup?.loadScript){
+        await window.QLabelStartup.loadScript('picture-scanner-camera.js');
+        if(window.PictureScannerCamera?.open)return window.PictureScannerCamera.open();
+      }
+      window.alert?.('Scanner and camera capture could not start.');
+    }
   };
 
   function attach(id,sections){
@@ -94,8 +102,8 @@
     if(!button||!window.LineMenus)return window.useObjectTool(type);
     if(button.getAttribute('aria-expanded')==='true'){window.LineMenus.close();return;}
     window.LineMenus.show(button,menu.sections(),{className:'tool-menu',width:type==='text'?336:210,onItem:(node,item)=>{
-      if(type==='text'&&!item.disabled&&item.value!=='symbol'){const style=String(item.value).startsWith('transform:')?transformStyle(item.value.slice(10)):TEXT_STYLES[item.value];if(style){node.dataset.insertTool='text';node.dataset.textWrapped=String(!!style.text_wrap);node.dataset.textStyle=JSON.stringify(style);node.draggable=true;}}
-    },onPick:value=>actions[value]?.()});
+      if(type==='text'&&!item.disabled&&item.value!=='symbol'){const style=String(item.value).startsWith('transform:')?transformStyle(item.value.slice(10)):TEXT_STYLES[item.value];if(style){node.dataset.insertTool='text';node.dataset.textWrapped=String(!!style.text_wrap);node.dataset.textStyle=JSON.stringify(style);}}
+    },onPick:value=>{if(String(value).startsWith('transform:'))return placeText(transformStyle(value.slice(10)));actions[value]?.();}});
   }
   const api={textSections,pictureSections,TRANSFORM_TILES,TEXT_STYLES,transformStyle,attach,actions,toggle};
   if(typeof window!=='undefined'){window.ToolMenus=api;attach('insertTextTool',textSections);attach('insertPictureTool',pictureSections);}

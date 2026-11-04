@@ -1,5 +1,19 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
+test('file metadata mode exposes bounded preview and complete transactional snapshots',async t=>{
+ const {createProviderRegistry}=require('../lib/database/provider-registry');
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'qlabel-db-lazy-file-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+ const file=path.join(directory,'records.csv');await fs.writeFile(file,'code,name\n0001,ชา\n0002,กาแฟ');
+ const handle=await createProviderRegistry().open('text',{filePath:file},{metadataOnly:true});t.after(()=>handle.dispose());
+ assert.equal(typeof handle.preview,'function');assert.equal(typeof handle.materialize,'function');
+ const schema=await handle.schema();assert.equal(Object.hasOwn(schema[0],'rows'),false);
+ const selected={selection:{tableIds:[schema[0].id]}};
+ const preview=await handle.preview({selection:{tableId:schema[0].id},limit:1});assert.equal(preview.rows.length,1);assert.equal(preview.hasMore,true);assert.equal(preview.complete,false);
+ assert.deepEqual((await handle.materialize(selected)).tables[0].rows,[{code:'0001',name:'ชา'},{code:'0002',name:'กาแฟ'}]);
+ await fs.writeFile(file,'code,name\n0009,ใหม่');assert.deepEqual((await handle.materialize(selected)).tables[0].rows,[{code:'0009',name:'ใหม่'}]);
+ await fs.writeFile(file,'code,code\n0000,bad');await assert.rejects(handle.materialize(selected));
+ assert.deepEqual((await handle.read({selection:{tableId:schema[0].id}})).rows,[{code:'0009',name:'ใหม่'}]);
+});
 test('Oracle detects its ODBC driver and uses only matching DSNs to read and refresh records',async()=>{
  const {createProviderRegistry}=require('../lib/database/provider-registry');let reads=0;
  const registry=createProviderRegistry({platform:'win32',inspectWindowsProviders:async()=>({drivers:['Oracle in OraClient19Home1','ODBC Driver 17 for SQL Server'],dataSources:[{name:'Oracle sales',driver:'Oracle in OraClient19Home1'},{name:'SQL sales',driver:'ODBC Driver 17 for SQL Server'}]}),readWindowsDatabase:async(type,config)=>{assert.equal(type,'odbc');assert.equal(config.dsn,'Oracle sales');return [{name:'ORDERS',columns:['ID'],rows:[{ID:String(++reads)}]}];}});
@@ -8,8 +22,8 @@ test('Oracle detects its ODBC driver and uses only matching DSNs to read and ref
 });
 test('SQL Server and Azure SQL use direct server connections and refresh the selected table',async()=>{
  const {createProviderRegistry}=require('../lib/database/provider-registry');let reads=0;
- const registry=createProviderRegistry({platform:'win32',inspectWindowsProviders:async()=>({drivers:['ODBC Driver 17 for SQL Server','Other'],dataSources:[{name:'Sales',driver:'ODBC Driver 17 for SQL Server'}],servers:['localhost']}),readWindowsDatabase:async(type,config)=>{assert.equal(type,'odbc');assert.equal(config.server,'localhost');assert.equal(config.database,'SalesDB');return [{name:'Orders',columns:['id'],rows:[{id:String(++reads)}]}];}});
- for(const id of ['sqlserver','azure-sql']){const status=await registry.detect(id);assert.equal(status.available,true);assert.ok(status.servers?.includes('localhost'));const handle=await registry.open(id,{server:'localhost',database:'SalesDB',driver:'ODBC Driver 17 for SQL Server',integratedSecurity:true});assert.equal((await handle.read({})).rows[0].id,String(reads));assert.equal((await handle.refresh({})).rows[0].id,String(reads));await handle.dispose();}
+ const registry=createProviderRegistry({platform:'win32',inspectWindowsProviders:async()=>({drivers:['ODBC Driver 17 for SQL Server','Other'],dataSources:[{name:'Sales',driver:'ODBC Driver 17 for SQL Server'}]}),discoverWindowsServers:async()=>({servers:['localhost']}),readWindowsDatabase:async(type,config)=>{assert.equal(type,'odbc');assert.equal(config.server,'localhost');assert.equal(config.database,'SalesDB');return [{name:'Orders',columns:['id'],rows:[{id:String(++reads)}]}];}});
+ for(const id of ['sqlserver','azure-sql']){const status=await registry.detect(id);assert.equal(status.available,true);assert.equal(Object.hasOwn(status,'servers'),false,'local detection excludes network discovery');assert.ok((await registry.discoverServers()).servers.includes('localhost'));const handle=await registry.open(id,{server:'localhost',database:'SalesDB',driver:'ODBC Driver 17 for SQL Server',integratedSecurity:true});assert.equal((await handle.read({})).rows[0].id,String(reads));assert.equal((await handle.refresh({})).rows[0].id,String(reads));await handle.dispose();}
  const missing=createProviderRegistry({platform:'win32',inspectWindowsProviders:async()=>({drivers:['Other'],dataSources:[]})});assert.equal((await missing.detect('sqlserver')).available,false);
 });
 test('file provider rereads the selected file, preserves IDs and retains cache on failed refresh',async t=>{

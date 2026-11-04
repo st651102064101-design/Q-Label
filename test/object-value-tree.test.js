@@ -18,16 +18,33 @@ test('Object Values rows use type-specific SVGs and click to select their canvas
 });
 
 test('icon kinds cover text, linear and matrix barcodes, pictures, tables, and shapes',()=>{
-  const cases=[['text','text'],['barcode128','barcode'],['qrcode','qr'],['datamatrix','datamatrix'],['image','picture'],['table','table'],['rectangle','shape'],['line','line']];
+  const cases=[['text','text'],['barcode128','barcode'],['qrcode','qr'],['datamatrix','datamatrix'],['image','picture'],['table','table'],['polygon','shape'],['line','line'],['box','box'],['rectangle','box'],['ellipse','ellipse']];
   for(const [type,expected]of cases)assert.equal(Tree.kind({type}),expected);
   assert.equal(Tree.kind({type:'image',barcode_spec:{bcid:'qrcode'}}),'qr');
+  assert.equal(Tree.kind({type:'image',source_format:'svg',svg_data:'<svg/>'}),'svg');
+});
+
+test('listsElement includes SVG graphics and other bindable object values',()=>{
+  assert.equal(Tree.listsElement({type:'text',text:'Hi'}),true);
+  assert.equal(Tree.listsElement({type:'image',source_format:'svg',svg_data:'<svg/>'}),true);
+  assert.equal(Tree.listsElement({type:'box'}),false);
+});
+
+test('decorate refreshes SVG icon when object type changes',()=>{
+  const dom=new JSDOM('<div class="source-group" data-group="Object Values"><button class="source-item" data-source-field="object.0"><span class="source-label">Graphic</span></button></div>'),host=dom.window.document.body,row=host.querySelector('.source-item');
+  Tree.decorate(host,[{type:'image',source_format:'svg',svg_data:'<svg/>',label:'Graphic'}]);
+  assert.equal(row.dataset.objectValueType,'svg');
+  Tree.decorate(host,[{type:'text',text:'Hi',label:'Graphic'}]);
+  assert.equal(row.dataset.objectValueType,'text');
+  dom.window.close();
 });
 
 test('renderer connects sidebar rows to selection and keeps object clicks out of insert placement',()=>{
-  const fs=require('node:fs'),source=fs.readFileSync(require.resolve('../gui/renderer'),'utf8');
-  assert.match(source,/ObjectValueTree\.bind\(host,selectElement,/);
-  assert.match(source,/if\(source\?\.matches\('\.source-item\[data-object-value-index\]'\)\)return/);
-  assert.match(source,/ObjectValueTree\?\.setSelected\(el\('sidebarDataFields'\),i\)/);
+  const fs=require('node:fs'),renderer=fs.readFileSync(require.resolve('../gui/renderer'),'utf8'),tree=fs.readFileSync(require.resolve('../gui/object-value-tree'),'utf8');
+  assert.match(renderer,/ObjectValueTree\.bind\(host,selectElement,/);
+  assert.match(renderer,/ObjectValueTree\?\.setSelected\(el\('sidebarDataFields'\),i\)/);
+  assert.match(renderer,/if\(event\.target\.closest\?\.\('#sidebarDataFields \.source-item/);
+  assert.match(tree,/data-object-value-index/);
 });
 
 

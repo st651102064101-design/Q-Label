@@ -25,19 +25,22 @@ test('font enumeration falls back safely off Windows and after a query failure',
   assert.deepEqual(await getInstalledFontFamilies({platform:'win32',fallbackFamilies:fallback,runPowerShell:async()=>{throw new Error('PowerShell unavailable');}}),fallback);
 });
 
-test('formatting font picker loads installed families and previews each option in its own face',async()=>{
+test('formatting font picker loads installed families and uses a fast custom dropdown',async()=>{
   const dom=new JSDOM('<!doctype html><body><div id="ribbon-home"></div><div id="previewFrame"></div></body>',{runScripts:'dangerously',url:'http://localhost'}),w=dom.window;
   w.mmToUnit=value=>Number(value);w.unitToMm=value=>Number(value);w.unitSuffix=()=> 'mm';w.measureUnit=()=> 'mm';w.measureDpi=()=>203;
   w.editing={dpi:203,elements:[{type:'text',text:'Sample',font_family:'Cambria',font_size_pt:12}]};w.editorSel=0;w.editorSelection=new Set();w.readEditorIntoDraft=()=>{};w.pushSnapshot=()=>{};w.renderEditorElements=()=>{};w.drawEditorCanvas=()=>{};w.touchEditor=()=>{};w.persistEditor=async()=>{};w.sampleData=()=>({});
   w.document.fonts={load:async()=>[]};w.zebra={getInstalledFontFamilies:async()=>['Cambria','Aptos','Arial']};
   w.eval(fs.readFileSync(require.resolve('../gui/formatting-capabilities'),'utf8'));
-  w.eval(fs.readFileSync(require.resolve('../gui/formatting-toolbar'),'utf8'));
+  require('./helpers/renderer-selection').installWindow(w);w.eval(fs.readFileSync(require.resolve('../gui/formatting-toolbar'),'utf8'));
   w.eval(fs.readFileSync(require.resolve('../gui/font-family-picker'),'utf8'));
-  await new Promise(resolve=>w.setTimeout(resolve,0));
+  await new Promise(resolve=>w.setTimeout(resolve,60));
   const picker=w.document.querySelector('.format-font');
   assert.deepEqual([...picker.options].map(option=>option.value),['Aptos','Arial','Arial Unicode MS','Cambria','Cambria Math','Segoe UI Emoji','Segoe UI Historic','Segoe UI Symbol','Symbol','Webdings','Wingdings','Wingdings 2','Wingdings 3']);
   assert.equal(picker.value,'Cambria','the selected object font remains selected after the system list loads');
-  for(const option of picker.options)assert.equal(option.style.fontFamily,JSON.stringify(option.value),`${option.value} is previewed in its own font face`);
-  assert.equal(picker.style.fontFamily,JSON.stringify('Cambria'),'the closed picker previews the currently selected font');
+  const trigger=w.document.querySelector('.format-font-trigger');
+  assert.ok(trigger,'custom font trigger replaces the slow native dropdown');
+  assert.equal(trigger.textContent,'Cambria','the trigger shows the selected font name');
+  assert.match(trigger.style.fontFamily,/Cambria/,'the trigger previews the selected font in its own face');
+  assert.ok(w.document.querySelector('.format-font-menu')===null,'font menu is created lazily on open');
   dom.window.close();
 });

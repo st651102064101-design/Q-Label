@@ -24,18 +24,24 @@ test('Settings keeps its title controls outside the scrolling settings content',
   assert.equal(w.getComputedStyle(body).overflow,'auto');
   assert.ok(body.contains(w.document.getElementById('connType')));
   assert.equal(body.contains(w.document.getElementById('settingsClose')),false);
+  assert.ok(w.document.getElementById('settingsNav'),'Settings has category navigation');
+  assert.equal(w.document.querySelectorAll('.settings-panel[data-settings-panel]').length,5);
+  assert.equal(body.contains(w.document.getElementById('appVersion')),false,'version lives in the shell footer');
   dom.window.close();
 });
 
-test('floating window controls keep the wider spacing shown in the reference',async()=>{
+test('floating window controls expose only a top-right close button',async()=>{
   const dom=new JSDOM('<!doctype html><body><dialog id="fixture"><header><strong>Fixture</strong><button aria-label="Close">×</button></header><main></main></dialog></body>',{runScripts:'dangerously',pretendToBeVisual:true,url:'http://localhost'}),w=dom.window;
   w.eval(fs.readFileSync(require.resolve('../gui/modal-windows'),'utf8'));
   await new Promise(resolve=>setTimeout(resolve,0));
-  const controls=w.document.querySelector('#fixture .modal-window-controls');
-  assert.ok(controls,'floating window has minimize, maximize, and close controls');
-  assert.equal(controls.children.length,3);
-  assert.equal(w.getComputedStyle(controls).gap,'8px','the controls have the reference spacing');
-  assert.equal(w.getComputedStyle(controls).marginRight,'0px','controls do not add a second right inset');
+  const controls=w.document.querySelector('#fixture .modal-window-controls'),header=w.document.querySelector('#fixture header');
+  assert.ok(controls,'floating window has close controls');
+  assert.equal(controls.children.length,1);
+  assert.equal(controls.querySelector('button')?.getAttribute('aria-label'),'Close window');
+  assert.equal(w.getComputedStyle(controls).top,'0px','close strip sits on the modal top edge');
+  assert.equal(w.getComputedStyle(controls).right,'0px','close strip sits on the modal right edge');
+  assert.equal(w.getComputedStyle(controls.querySelector('button')).height,'32px');
+  assert.equal(w.getComputedStyle(header).paddingRight,'40px','header content clears the close strip');
   dom.window.close();
 });
 

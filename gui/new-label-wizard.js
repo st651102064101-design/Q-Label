@@ -22,6 +22,8 @@
     <p id="nwError" role="alert"></p><p id="nwDriverNotice" role="status" hidden></p></div><aside><svg id="nwPreview" viewBox="0 0 200 300" aria-label="Label layout preview"></svg><div id="nwStartingPreview" class="nw-starting-preview" aria-label="Selected template preview" hidden><div class="nw-start-preview-label"><img id="nwStartingPreviewImage" alt="" hidden><div class="nw-start-preview-fallback">Preview unavailable</div></div></div><small id="nwSize"></small></aside></div>
     <footer><button type="button" id="nwBack"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m10 3-5 5 5 5M5 8h8"/></svg>Back</button><button type="button" id="nwNext">Next<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m6 3 5 5-5 5m5-5H3"/></svg></button><button type="button" id="nwCancel"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m4 4 8 8m0-8-8 8"/></svg>Cancel</button><button type="submit" id="nwFinish"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m3 8 3.2 3.2L13 4.5"/></svg>Finish</button></footer></form>`;
   document.body.append(dialog);
+  const libraryNotice = dialog.querySelector('.nw-library-notice');
+  if (libraryNotice && window.QLabelBrandUi?.wizardLibraryNotice) libraryNotice.textContent = window.QLabelBrandUi.wizardLibraryNotice;
   const printerArt=dialog.querySelector('svg.nw-orientation-printer');
   function updatePrinterArt(){
     const angle={portrait:0,landscape:90,portrait180:180,landscape180:270}[dialog.querySelector('[name=nwTemplateOrientation]:checked')?.value]||0;
@@ -371,7 +373,7 @@
     image.hidden=!source;
     image.onerror=()=>{image.hidden=true;};
     if(source){
-      image.src=source.replace('https://bartender-template-s3-storage-gateway.s3.us-west-2.amazonaws.com/TemplateImages/','https://bartender-images-cdn.bartendercloud.com/TemplateImages/');
+      image.src=window.QLabelLibraryMedia?.normalizeLibraryMediaUrl(source)||source;
     }else image.removeAttribute('src');
     const w=item?.width_in,h=item?.height_in;
     const pageLabel=`Page Size: ${Number(libraryPageWidthIn).toString()} x ${Number(libraryPageHeightIn).toString()} in`;
@@ -564,8 +566,6 @@
           tpl.bartender_library_template.artwork_imported=false;
           tpl.bartender_library_template.objects_decomposed=true;
           tpl.bartender_library_template.draft_geometry=true;
-          tpl.label_shape='rectangle';
-          tpl.corner_radius_mm=0;
           window.DraftSheet?.fitDraftSheetToArtwork(tpl);
         }
       }

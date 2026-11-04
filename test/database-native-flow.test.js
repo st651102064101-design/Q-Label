@@ -1,5 +1,22 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),{JSDOM}=require('jsdom');
+
+test('SQL server suggestions load separately without blocking or overwriting manual entry',async()=>{
+ const {mount}=require('../gui/database-native-flow'),dom=new JSDOM('<main></main>'),d=dom.window.document;let resolve,calls=0;
+ try{
+  mount(d.querySelector('main'),{typeId:'sqlserver',availability:{drivers:['ODBC Driver 17 for SQL Server']},discoverServers:()=>{calls++;return new Promise(r=>resolve=r);}});
+  const input=d.querySelector('[name=server]');assert.equal(input.disabled,false);input.value='manual-server';await Promise.resolve();assert.equal(calls,1);
+  resolve({servers:['DISCOVERED']});await new Promise(r=>setImmediate(r));assert.equal(input.value,'manual-server');assert.ok(d.querySelector('datalist option[value=DISCOVERED]'));
+ }finally{dom.window.close();}
+});
+
+test('server discovery cannot append options to a closed connection form',async()=>{
+ const {mount}=require('../gui/database-native-flow'),dom=new JSDOM('<main></main>'),d=dom.window.document;let resolve;
+ try{
+  mount(d.querySelector('main'),{typeId:'sqlserver',availability:{drivers:[]},discoverServers:()=>new Promise(r=>resolve=r)});
+  await Promise.resolve();assert.equal(typeof resolve,'function','server discovery starts separately');const list=d.querySelector('datalist');d.querySelector('main').replaceChildren();resolve({servers:['LATE']});await new Promise(r=>setImmediate(r));assert.equal(list.children.length,0);
+ }finally{dom.window.close();}
+});
 test('Oracle DSN flow validates selection and excludes passwords from saved configuration',()=>{const {mount}=require('../gui/database-native-flow'),dom=new JSDOM('<main></main>'),d=dom.window.document;const flow=mount(d.querySelector('main'),{typeId:'oracle',availability:{dataSources:[{name:'Oracle sales',type:'User'}]}});assert.match(d.querySelector('h2').textContent,/Oracle/);assert.equal(flow.isValid(),false);d.querySelector('[name=dsn]').value='Oracle sales';d.querySelector('[name=password]').value='secret';assert.equal(flow.isValid(),true);assert.equal(flow.publicConfig().password,undefined);assert.equal(flow.publicConfig().requiresPassword,true);dom.window.close();});
 test('SQL Server and Azure SQL use the BarTender-style server page without persisting passwords',async()=>{
  const {mount}=require('../gui/database-native-flow');
@@ -49,3 +66,5 @@ test('OLE DB UDL selection uses the file path without serializing credentials',a
  d.querySelector('[data-native-browse]').click();await new Promise(r=>setTimeout(r,0));
  assert.equal(flow.isValid(),true);assert.deepEqual(flow.publicConfig(),{udl:'C:/connection.udl'});assert.equal(d.querySelector('[name=password]').disabled,true);dom.window.close();
 });
+
+test('SQL advanced transport options are explicit and passwords are never described as stored',()=>{const dom=new JSDOM('<main></main>'),d=dom.window.document;try{const flow=require('../gui/database-native-flow').mount(d.querySelector('main'),{typeId:'sqlserver',availability:{drivers:['ODBC Driver 18 for SQL Server']}});assert.match(d.querySelector('main').textContent,/password.*requested again/i);const encrypt=d.querySelector('[name=encrypt]'),trust=d.querySelector('[name=trustServerCertificate]');assert.ok(encrypt);assert.ok(trust);assert.equal(encrypt.value,'driver-default');assert.equal(trust.checked,false);encrypt.value='yes';trust.checked=true;assert.equal(flow.readConfig().encrypt,'yes');assert.equal(flow.publicConfig().trustServerCertificate,true);assert.equal(flow.publicConfig().password,undefined);}finally{dom.window.close();}});

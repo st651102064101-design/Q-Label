@@ -61,7 +61,9 @@ app.on('browser-window-created',(_event,win)=>{
         editing=initialLayout;refreshEditorUI();drawEditorCanvas();
         document.getElementById('tabStock').click();
         const stockTabs=[...dialog.querySelectorAll('#setupStock [data-stock-tab]')];
-        if(JSON.stringify(stockTabs.map(tab=>tab.textContent.trim()))!==JSON.stringify(['Predefined Stocks','RFID Antenna','Magnetic Stripe']))throw Error('Stock sub-tabs are missing or out of order');
+        const stockTabLabel=tab=>tab.querySelector('.setup-stock-tab-label')?.textContent.trim()||tab.textContent.trim();
+        if(JSON.stringify(stockTabs.map(stockTabLabel))!==JSON.stringify(['Predefined Stocks','RFID Antenna','Magnetic Stripe']))throw Error('Stock sub-tabs are missing or out of order');
+        if(!stockTabs.every(tab=>tab.querySelector('svg.setup-stock-tab-colored')))throw Error('Stock sub-tabs are missing full-color icons');
         const stockCategory=document.getElementById('stockCategory');
         if(!stockCategory||!(stockTabs[0].compareDocumentPosition(stockCategory)&Node.DOCUMENT_POSITION_FOLLOWING))throw Error('Stock sub-tabs are not positioned before the stock category/list controls');
         for(const [index,pattern] of [[1,/RFID.*not supported/i],[2,/magnetic stripe.*not supported/i]]){

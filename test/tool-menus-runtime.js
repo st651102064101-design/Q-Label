@@ -30,7 +30,7 @@ app.on('browser-window-created',(_e,win)=>{win.on('show',()=>win.hide());win.web
       document.querySelector('.tis-picker .tis-cancel')?.click();
       text.click();await wait(50);menu=document.querySelector('.tool-menu');
       [...menu.querySelectorAll('button')].find(b=>b.textContent==='Normal Wrapped').click();await wait(100);
-      out.wrappedArmed={count:editing.elements.length,ghost:!!document.querySelector('body>div[aria-hidden="true"] svg')};
+      out.wrappedArmed={count:editing.elements.length,ghost:!!document.querySelector('body>div.field-placement-ghost')};
       out.closed=!document.querySelector('.tool-menu');
       let canvas=document.querySelector('#previewFrame .canvaswrap > svg'),rect=canvas.getBoundingClientRect(),x=rect.left+rect.width*.4,y=rect.top+rect.height*.4;
       canvas.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,button:0,clientX:x,clientY:y}));await wait(100);
@@ -45,10 +45,11 @@ app.on('browser-window-created',(_e,win)=>{win.on('show',()=>win.hide());win.web
       canvas.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,button:0,clientX:x,clientY:y}));await wait(100);
       out.normal={count:editing.elements.length,wrap:editing.elements[1]?.text_wrap};
       text.click();await wait(50);const dragItem=[...document.querySelectorAll('.tool-menu button')].find(b=>b.textContent==='Normal Wrapped');
-      const transfer=new DataTransfer();dragItem.dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:transfer}));out.dragPayload=JSON.parse(transfer.getData('application/x-bratender-insert')||'null');
+      dragItem.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0}));await wait(30);
+      out.dragArmed={count:editing.elements.length,ghost:!!document.querySelector('body>div.field-placement-ghost')};
       canvas=document.querySelector('#previewFrame .canvaswrap > svg');rect=canvas.getBoundingClientRect();x=rect.left+rect.width*.2;y=rect.top+rect.height*.2;
-      canvas.dispatchEvent(new DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer:transfer,clientX:x,clientY:y}));canvas.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer,clientX:x,clientY:y}));dragItem.dispatchEvent(new DragEvent('dragend',{bubbles:true,dataTransfer:transfer}));await wait(100);
-      out.dragged={count:editing.elements.length,wrap:editing.elements[2]?.text_wrap};
+      canvas.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,button:0,clientX:x+40,clientY:y+30}));window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,button:0,clientX:x+40,clientY:y+30}));await wait(100);
+      out.dragged={count:editing.elements.length,wrap:editing.elements[2]?.text_wrap,text:editing.elements[2]?.text};
       picture.click();await wait(50);
       menu=document.querySelector('.tool-menu');
       out.pictureHeadings=[...menu.querySelectorAll('.line-menu-heading')].map(n=>n.textContent);
@@ -69,9 +70,10 @@ app.on('browser-window-created',(_e,win)=>{win.on('show',()=>win.hide());win.web
     assert.ok(r.wrappedRendering.lines>1);assert.equal(r.wrappedRendering.width,12);
     assert.ok(r.closed);
     assert.ok(r.normalArmed);assert.equal(r.normal.count,2);assert.ok(!r.normal.wrap);
-    assert.equal(r.dragPayload.kind,'tool');assert.equal(r.dragPayload.value,'text');assert.equal(r.dragPayload.textWrapped,true);assert.equal(r.dragPayload.textStyle.text_wrap,true);assert.equal(r.dragPayload.textStyle.text_box_border,true);assert.deepEqual(r.dragged,{count:3,wrap:true});
+    assert.deepEqual(r.dragArmed,{count:2,ghost:true},'pointerdown on menu arms without inserting');
+    assert.equal(r.dragged.count,3);assert.equal(r.dragged.wrap,true);assert.equal(r.dragged.text,'Normal Wrapped');
     assert.deepEqual(r.pictureHeadings,['Embedded Pictures','External Picture File','Other Picture Sources']);
-    assert.deepEqual(r.pictureEnabled,['Insert from File…']);
+    assert.deepEqual(r.pictureEnabled,['Insert from File…','Insert from Scanner or Camera…']);
     assert.ok(r.escapeClosed);
     console.log('PASS text and picture menus',result);
     clearTimeout(timer);app.exit(0);

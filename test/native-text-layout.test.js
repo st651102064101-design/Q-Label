@@ -12,6 +12,15 @@ test('native text anchor tracks edited content width without changing original p
  const a=api.computeBoxes({elements:[el]},{} )[0];el.text='ABCDEF';const b=api.computeBoxes({elements:[el]},{} )[0];
  assert.ok(Math.abs((a.x+a.w/2)-40)<1e-9);assert.ok(Math.abs((b.x+b.w/2)-40)<1e-9);assert.equal(b.y,30);assert.ok(b.w>a.w);
 });
+test('single-line text shrinks to stay inside its text box width',()=>{
+ const api=preview(),el={type:'text',text:'DANGER',font_family:'Arial',font_size_pt:48,bold:true,x_mm:0,y_mm:0,text_wrap:false,text_auto_fit:false,text_box_width_mm:8,text_box_height_mm:12,width_mm:8,height_mm:12};
+ const svg=api.renderElement(el,203,{},{}),size=Number((svg.match(/font-size="([^"]+)"/)||[])[1]);
+ assert.ok(size>0);
+ const natural=48*25.4/72;
+ assert.ok(size<natural-0.01,'oversized headline text must scale down to the box');
+ assert.match(svg,/>DANGER<\/text>/);
+});
+
 test('native paragraph auto-fit keeps an unbreakable word on one line',()=>{
  const api=preview(),el={type:'text',text:'ABCDEFGHIJKLMNOPQRSTUVWXYZ',font_family:'Arial',font_size_pt:12,x_mm:0,y_mm:0,text_wrap:true,text_auto_fit:true,text_box_width_mm:20,text_box_height_mm:8.9662,native_text_layout:{reference_point:'TopLeft',ascent_em:1854/2048,line_height_em:4.7498/(12*25.4/72)}};
  const svg=api.renderElement(el,96,{},{});assert.equal((svg.match(/<text /g)||[]).length,1);assert.match(svg,/>ABCDEFGHIJKLMNOPQRSTUVWXYZ<\/text>/);

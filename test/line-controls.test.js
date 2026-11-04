@@ -29,6 +29,21 @@ function harness(points=[{x:100,y:100},{x:200,y:100}]){
   const pointer=(type,x,y,options={})=>new window.MouseEvent(type,{clientX:x,clientY:y,button:0,buttons:1,...options});
   return {context,window,element,start:(mode,anchor,x,y,placement=false)=>context.startDrag(pointer('pointerdown',x,y),0,mode,anchor,null,placement),move:(x,y,options)=>window.dispatchEvent(pointer('pointermove',x,y,options)),up:(x,y)=>window.dispatchEvent(pointer('pointerup',x,y)),points:()=>geometry.endpoints(context.editing.elements[0])};
 }
+test('toolbar actions show a full green frame on hover',()=>{
+  assert.match(controls.hoverStyle,/vector-effect:non-scaling-stroke/);
+  const dom=new JSDOM(`<svg xmlns="http://www.w3.org/2000/svg">${controls.render([{x:0,y:0},{x:100,y:0}],0,1)}</svg>`),document=dom.window.document,svg=document.querySelector('svg'),style=document.createElement('style');
+  style.textContent=controls.hoverStyle;document.head.append(style);controls.bindToolHover(svg);
+  for(const command of ['lock','duplicate','delete']){
+    const tool=svg.querySelector(`[data-command="${command}"]`),rect=tool.querySelector('rect');
+    const event=new dom.window.Event('pointerenter');Object.defineProperty(event,'pointerType',{value:'mouse'});
+    tool.dispatchEvent(event);
+    assert.equal(tool.classList.contains('is-tool-hover'),true,`${command} enters hover state`);
+    assert.equal(dom.window.getComputedStyle(rect).stroke,'rgb(22, 163, 74)',`${command} gets the green outline`);
+    assert.equal(dom.window.getComputedStyle(rect).strokeWidth,'2',`${command} outline is visibly thicker`);
+    tool.dispatchEvent(new dom.window.Event('pointerleave'));
+  }
+  dom.window.close();
+});
 test('rotate and move controls show a clear green border during mouse or pen hover',()=>{
   const dom=new JSDOM(`<svg xmlns="http://www.w3.org/2000/svg">${controls.render([{x:0,y:0},{x:100,y:0}],0,1)}</svg>`),document=dom.window.document,svg=document.querySelector('svg'),style=document.createElement('style');
   style.textContent=controls.hoverStyle;document.head.append(style);controls.bindToolHover(svg);

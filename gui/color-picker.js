@@ -90,6 +90,14 @@
 
   let current=null;
   function close(){if(!current)return;const {panel,off,anchor}=current;current=null;off();panel.remove();anchor?.setAttribute('aria-expanded','false');}
+  function eventInColorPicker(event,panel,anchor){
+    const path=typeof event.composedPath==='function'?event.composedPath():[event.target];
+    for(const node of path){
+      if(node===panel||node===anchor)return true;
+      if(node?.nodeType===1&&node.classList?.contains('color-picker-panel'))return true;
+    }
+    return false;
+  }
 
   /**
    * opts: {value, allowNone, noneLabel, onPick(hex), onNone()}
@@ -106,7 +114,10 @@
     const tabNames=[['standard','STANDARD'],['pantone','PALETTES']],tabButtons={};
     const top=doc.createElement('div');top.className='cp-top';
     const none=doc.createElement('button');none.type='button';none.className='cp-none';none.innerHTML=ICONS.none+'<span>'+esc(opts.noneLabel||'None')+'</span>';
-    none.hidden=opts.allowNone===false;none.onclick=()=>finish(()=>opts.onNone?.());
+    none.hidden=opts.allowNone===false;
+    const pickNone=event=>{event.preventDefault();event.stopPropagation();finish(()=>opts.onNone?.());};
+    none.addEventListener('pointerdown',pickNone);
+    none.addEventListener('click',event=>event.preventDefault());
     const recent=doc.createElement('div');recent.className='cp-recent';
     recent.replaceChildren(...recentColors().slice(0,3).map(color=>{const b=doc.createElement('button');b.type='button';b.className='cp-swatch';b.style.background=color;b.title=color;b.setAttribute('aria-label','Recent color '+color);b.onclick=()=>pick(color);return b;}));
     const eye=doc.createElement('button');eye.type='button';eye.className='cp-eyedropper';eye.title='Pick color from screen';eye.setAttribute('aria-label','Pick color from screen');
@@ -210,7 +221,7 @@
     const rect=anchor.getBoundingClientRect();
     panel.style.left=Math.max(4,Math.min(rect.left,doc.defaultView.innerWidth-300))+'px';
     panel.style.top=Math.max(4,Math.min(rect.bottom+2,doc.defaultView.innerHeight-470))+'px';
-    const down=event=>{if(!panel.contains(event.target)&&!anchor.contains(event.target))close();};
+    const down=event=>{if(eventInColorPicker(event,panel,anchor))return;close();};
     const key=event=>{if(event.key==='Escape'){event.preventDefault();close();anchor.focus?.();}};
     doc.addEventListener('pointerdown',down,true);doc.addEventListener('keydown',key,true);
     const off=()=>{doc.removeEventListener('pointerdown',down,true);doc.removeEventListener('keydown',key,true);};

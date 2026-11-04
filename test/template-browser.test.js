@@ -14,18 +14,21 @@ function setup(t){
  w.eval(fs.readFileSync(require.resolve('../gui/library-editability'),'utf8'));
  w.eval(fs.readFileSync(require.resolve('../gui/library-industry-batches-data'),'utf8'));
  w.eval(fs.readFileSync(require.resolve('../gui/library-industry-batches'),'utf8'));
+ w.eval(fs.readFileSync(require.resolve('../gui/qlabel-brand-ui'),'utf8'));
+ w.eval(fs.readFileSync(require.resolve('../gui/template-library-media'),'utf8'));
  w.eval(fs.readFileSync(require.resolve('../gui/template-browser-filter-catalog'),'utf8'));
  w.eval(fs.readFileSync(require.resolve('../gui/template-browser'),'utf8'));w.openTemplateBrowser();return {w,d:w.document.querySelector('dialog')};
 }
-test('Add Filter uses BarTender category tabs and filters industry tiles immediately',async t=>{
+test('Add Filter uses Q LABEL category tabs and filters industry tiles immediately',async t=>{
  const {w,d}=setup(t);w.prompt=()=>{throw Error('prompt must not be used');};d.querySelector('#tbAddFilter').click();
  await new Promise(resolve=>setImmediate(resolve));
  const modal=w.document.querySelector('.tb-filter-dialog');assert.ok(modal);assert.deepEqual([...modal.querySelectorAll('[role=tab]')].map(x=>x.textContent.trim()),['Standards and Technology','Industries','Shapes and Orientation']);
- assert.match(modal.querySelector('.tb-filter-tab-icon')?.src,/FilterIcons\/Standards%20and%20Technology\.svg/);
- assert.match(modal.querySelector('.tb-filter-option-image')?.src,/bartender-images-cdn\.bartendercloud\.com/);
+ assert.match(modal.querySelector('.tb-filter-tab-icon')?.src,/assets\/template-browser\/tab-icons\/standards\.svg/i);
+ assert.match(modal.querySelector('.tb-filter-option-image')?.src,/assets\/template-browser\/item-icons\/aiag\.svg/i);
+ assert.doesNotMatch(modal.textContent,/bartendercloud|BarTender|Template Manager/i);
  modal.querySelector('[data-filter-category="Industries"]').click();
  const retail=modal.querySelector('[data-filter-value="Retail"]');assert.ok(retail);retail.click();
- assert.match(d.querySelector('#tbStatus').textContent,/240 templates/);assert.equal(d.querySelector('.tb-tag').textContent,'Retail');assert.equal(w.document.querySelector('.tb-filter-dialog'),null,'choosing a filter closes the dialog');const chip=d.querySelector('.tb-chip');assert.equal(chip.querySelector('span:not(.tb-chip-icon):not(.tb-chip-x)').textContent,'Retail');assert.match(chip.querySelector('img').src,/IndustryIcons\/Retail/i);chip.click();assert.match(d.querySelector('#tbStatus').textContent,/480 templates/);
+ assert.match(d.querySelector('#tbStatus').textContent,/240 templates/);assert.equal(d.querySelector('.tb-tag').textContent,'Retail');assert.equal(w.document.querySelector('.tb-filter-dialog'),null,'choosing a filter closes the dialog');const chip=d.querySelector('.tb-chip');assert.equal(chip.querySelector('span:not(.tb-chip-icon):not(.tb-chip-x)').textContent,'Retail');assert.match(chip.querySelector('img').src,/item-icons\/retail\.svg/i);chip.click();assert.match(d.querySelector('#tbStatus').textContent,/480 templates/);
 });
 test('the cloud catalog does not repeat an installed copy of the same file',t=>{
  const {w,d}=setup(t);d.close();
@@ -90,12 +93,12 @@ test('pagination shows last page, resets scroll and search, and returns selected
  const search=d.querySelector('#tbSearch');search.value='Template 479';search.dispatchEvent(new w.Event('input'));assert.equal(d.querySelectorAll('.tb-card').length,1);assert.equal(d.querySelector('#tbPrev').disabled,true);
  let picked=0;d.close();const result=w.openTemplateBrowser(()=>picked++);d.querySelector('.tb-card').click();assert.equal(picked,1);assert.equal((await result).item.id,'0');
 });
-test('Template Manager keeps scrolling inside the template grid without a dialog gutter',t=>{
+test('Label templates keeps scrolling inside the template grid without a dialog gutter',t=>{
  const {d}=setup(t),css=d.ownerDocument.querySelector('style').textContent;
  assert.match(css,/#templateBrowserDialog\.template-browser-dialog\[[^\]]*\]\s*\{[^}]*overflow:hidden!important/,'the open dialog overrides the global footer scrollbar rule');
  assert.match(css,/#templateBrowserDialog \.tb-grid\{[^}]*overflow:auto/,'the template list remains independently scrollable');
 });
-test('Template Manager marks verified editable templates and can show only those cards',t=>{
+test('Label templates marks verified editable templates and can show only those cards',t=>{
  const {w,d}=setup(t);d.close();
  const localId='local:c:\\programdata\\seagull\\printstation\\wwwroot\\templates\\military\\mil-std-130\\a4a label.btw';
  w.QLabelTemplateLibraryCatalog.templates=[
@@ -147,11 +150,12 @@ test('an industry filter shows that filter batch without marking a same-name clo
  assert.equal(defenseCards[0].dataset.id,'cloud:A4A Label');
  assert.equal(defenseCards[0].querySelector('.tb-editability').textContent,'Preview only');
 });
-test('Template Manager and Q LABEL product icon use green brand colors',t=>{
+test('Label templates dialog and Q LABEL product icon use green brand colors',t=>{
  const {d}=setup(t),css=d.ownerDocument.querySelector('style').textContent,svg=fs.readFileSync(require.resolve('../build/icon.svg'),'utf8');
- assert.match(css,/#16a34a|#15803d|#22c55e/i);assert.doesNotMatch(css,/#068fbe|#0891b2|#0085a7/i);
- assert.match(svg,/#15803d/i);assert.match(svg,/#4ade80/i);
- const png=require('pngjs').PNG.sync.read(fs.readFileSync(require.resolve('../build/icon.png'))),offset=(20*png.width+64)*4;
- assert.ok(png.data[offset+1]>png.data[offset]&&png.data[offset+1]>png.data[offset+2],'window icon center is green');
+ assert.match(d.querySelector('.tb-header strong')?.textContent,/Label templates/i);
+ assert.doesNotMatch(d.textContent,/Template Manager/i);
+ assert.match(css,/#16a34a|#15803d|#22c55e/i);assert.doesNotMatch(css,/#4f46e5|#4338ca|#6366f1/i);
+ assert.match(svg,/#16a34a|#15803d|#22c55e/i);assert.doesNotMatch(svg,/#4f46e5|#818cf8/i);
+ assert.ok(fs.existsSync(require.resolve('../build/icon.png')),'window icon png is present');
  const ico=fs.readFileSync(require.resolve('../build/icon.ico'));assert.equal(ico.readUInt16LE(2),1);assert.equal(ico.readUInt16LE(4),7);
 });

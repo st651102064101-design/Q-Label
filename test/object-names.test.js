@@ -31,7 +31,7 @@ test('custom labels survive and duplicate/empty/case-normalized names remain rej
 });
 test('renderer deletion uses typed numbering after repeated refreshes',()=>{
  const source=fs.readFileSync(require.resolve('../gui/renderer'),'utf8'),context={window:{ObjectNames:Names},editing:{elements:[{type:'text',label:'Text 1'},{type:'text',label:'Text 2'},{type:'barcode128',label:'Barcode 1'}]},editorSelection:new Set([0]),editorSel:0,readEditorIntoDraft(){},pushSnapshot(){},refreshEditorUI(){Names.normalizeDefaults(context.editing.elements);},updateUndoButtons(){},touchEditor(){}};
- vm.createContext(context);vm.runInContext(source.slice(source.indexOf('function deleteSelectedElement('),source.indexOf('function replaceTemplateText(')),context);assert.equal(context.deleteSelectedElement(),true);assert.deepEqual(context.editing.elements.map(e=>e.label),['Text 1','Barcode 1']);
+ vm.createContext(context);vm.runInContext(require('./helpers/renderer-selection').source,context);vm.runInContext(source.slice(source.indexOf('function deleteSelectedElement('),source.indexOf('\nasync function replaceTemplateText(')),context);assert.equal(context.deleteSelectedElement(),true);assert.deepEqual(context.editing.elements.map(e=>e.label),['Text 1','Barcode 1']);
 });
 test('duplicate-name alert is a modern dialog, not a native window',()=>{
   const dom=new JSDOM('<body></body>');

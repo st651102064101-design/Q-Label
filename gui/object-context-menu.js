@@ -16,17 +16,17 @@
   style.textContent+='.object-context-menu{max-height:calc(100vh - 16px);overflow:auto}.object-context-menu .ocm-icon svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.object-context-menu .ocm-icon svg.ribbon-color-icon,.ocm-insert-card svg.ribbon-color-icon{stroke:none}.object-context-menu .ocm-icon svg.ribbon-color-icon{width:18px;height:18px}.ocm-insert-card svg.ribbon-color-icon{width:22px;height:22px}';document.head.append(style);
 
   const groups = [
-    [['Cut', 'cut', 'Ctrl+X', () => copySelectedElement(true)], ['Copy', 'copy', 'Ctrl+C', () => copySelectedElement()], ['Paste', 'paste', 'Ctrl+V', () => pasteElement(contextPastePoint)], ['Duplicate', 'duplicate', 'Ctrl+D', () => duplicateSelectedElement()]],
+    [['Cut', 'cut', 'Ctrl+X', () => copySelectedElement(true)], ['Copy', 'copy', 'Ctrl+C', () => copySelectedElement()], ['Paste', 'paste', 'Ctrl+V', () => pasteElement(contextPastePoint)], ['Duplicate', 'duplicate', 'Ctrl+Shift+D', () => duplicateSelectedElement()]],
     [['Layer', 'layers', '', () => window.LayerManager?.show()]],
     [['Delete', 'delete', 'Del', () => deleteSelectedElement(), 'danger']],
     [['Edit', 'edit', 'Enter', () => editSelected()]],
-    [['Properties…', 'properties', 'Alt+Enter', () => {const indices=selectedIndices();if(indices.length)window.openObjectProperties(indices[0]);}]],
+    [['Properties…', 'properties', 'Alt+Enter', () => {const indices=selectedIndices();if(!indices.length)return;const index=indices[0];queueMicrotask(()=>window.openObjectProperties?.(index));}]],
     [['Export label image…', 'export-image', '', () => document.getElementById('exportPngBtn')?.click()]],
   ];
   let contextPastePoint=null;
   const labelGroups=[
     [['Paste','paste','Ctrl+V',()=>pasteElement(contextPastePoint)],['Paste Unformatted','paste-text','',()=>{const text=(elementClipboard||[]).filter(e=>e.type==='text').map(e=>e.text||'').join('\n');if(text)insertEditorElement('text',contextPastePoint,text);} ],['Select All','select','Ctrl+A',()=>{editorSelection=new Set(editing.elements.map((_,i)=>i));editorSel=editing.elements.length-1;renderEditorElements();drawEditorCanvas();}]],
-    [['Zoom In','zoom-in','',()=>setPreviewZoom(previewZoomTarget*1.2)],['Zoom Out','zoom-out','',()=>setPreviewZoom(previewZoomTarget/1.2)],['Zoom to Rectangle','zoom-rectangle','',zoomRectangle],['Fit Template in Window','fit','',fitPreviewPage],['Fit Template Width in Window','fit-width','',()=>{const svg=frame.querySelector('.canvaswrap>svg');if(svg)setPreviewZoom(previewZoom*(frame.clientWidth-36)/svg.getBoundingClientRect().width);} ],['Fit All Objects in Window','fit-objects','',fitObjects]],
+    [['Zoom In','zoom-in','',()=>setPreviewZoom((Math.round(previewZoomTarget*100)+1)/100)],['Zoom Out','zoom-out','',()=>setPreviewZoom((Math.round(previewZoomTarget*100)-1)/100)],['Zoom to Rectangle','zoom-rectangle','',zoomRectangle],['Fit Template in Window','fit','',fitPreviewPage],['Fit Template Width in Window','fit-width','',()=>{const svg=frame.querySelector('.canvaswrap>svg');if(svg)setPreviewZoom(previewZoom*(frame.clientWidth-36)/svg.getBoundingClientRect().width);} ],['Fit All Objects in Window','fit-objects','',fitObjects]],
     [['Ruler and Grid Settings…','grid','',()=>document.querySelector('.edbar button[title="Preview Settings"]')?.click()]],
     [['Page Setup…','page','',()=>document.getElementById('pageSetupOpen')?.click()],['Add Template Image…','image','',()=>document.getElementById('backgroundBtn')?.click()]]
   ];
@@ -35,8 +35,15 @@
   function zoomRectangle(){const box=document.createElement('div');box.style.cssText='position:fixed;border:1px solid #16a34a;background:#16a34a22;pointer-events:none;z-index:20001';let start=null;const down=e=>{if(e.button!==0)return;e.preventDefault();e.stopImmediatePropagation();start={x:e.clientX,y:e.clientY};document.body.append(box);};const move=e=>{if(!start)return;box.style.left=Math.min(start.x,e.clientX)+'px';box.style.top=Math.min(start.y,e.clientY)+'px';box.style.width=Math.abs(e.clientX-start.x)+'px';box.style.height=Math.abs(e.clientY-start.y)+'px';};const clean=()=>{frame.removeEventListener('pointerdown',down,true);document.removeEventListener('pointermove',move,true);document.removeEventListener('pointerup',up,true);document.removeEventListener('keydown',escape,true);frame.style.cursor='';box.remove();};const up=e=>{if(!start)return;const w=Math.abs(e.clientX-start.x),h=Math.abs(e.clientY-start.y);if(w>8&&h>8)setPreviewZoom(previewZoom*Math.min((frame.clientWidth-36)/w,(frame.clientHeight-36)/h),(start.x+e.clientX)/2,(start.y+e.clientY)/2);clean();};const escape=e=>{if(e.key==='Escape')clean();};frame.style.cursor='crosshair';frame.addEventListener('pointerdown',down,true);document.addEventListener('pointermove',move,true);document.addEventListener('pointerup',up,true);document.addEventListener('keydown',escape,true);}
 
   function selectedIndices() {
-    return [...new Set(editorSelection.size ? [...editorSelection] : [editorSel])]
-      .filter(index => Number.isInteger(index) && index >= 0 && editing?.elements?.[index]);
+    const resolved = typeof window.resolveEditorObjectIndices === 'function'
+      ? window.resolveEditorObjectIndices()
+      : [...new Set(editorSelection.size ? [...editorSelection] : [editorSel])]
+        .filter(index => Number.isInteger(index) && index >= 0 && editing?.elements?.[index]);
+    return resolved;
+  }
+
+  function selectionGroupHeading(indices) {
+    return window.EditorSelectionRender?.resolveGroupLabel(editing.elements, indices);
   }
 
   const exportImageLabels = new Set(['Export Image…', 'Export label image…']);
@@ -118,7 +125,7 @@
     window.zebra?.saveSettings?.({workspaceToolTab:tab});
   }
   window.rememberToolTab=rememberToolTab;
-  function showRibbonTab(name){const tab=[...document.querySelectorAll('.ribbon-tab')].find(button=>button.textContent.trim()===name);tab?.click();}
+  function showRibbonTab(name){const tab=[...document.querySelectorAll('.ribbon-tab')].find(button=>window.ribbonTabName?.(button)===name);tab?.click();}
   function buildInsertCards(grid){
     grid.style.maxHeight='155px';grid.style.boxSizing='border-box';grid.style.gridAutoRows='70px';
     const sourceTools=[...document.querySelectorAll('#ribbon-insert .ribbon-command')].filter(source=>!source.disabled&&!source.hidden&&getComputedStyle(source).display!=='none');
@@ -147,21 +154,47 @@
     menu.style.left=`${Math.max(8,Math.min(x,maxX))}px`;menu.style.top=`${Math.max(8,Math.min(y,maxY))}px`;
   }
 
+  function selectionUsesBarcodeFormat(indices){
+    return indices.length>0&&indices.every(index=>{
+      const element=editing?.elements?.[index];
+      if(!element)return false;
+      return ['barcode128','code39','code93','ean13'].includes(element.type)||(element.type==='image'&&!!element.barcode_spec);
+    });
+  }
   function buildHomeTools(host,formattingOnly=false){
     const format=document.querySelector('#ribbon-home .text-format-row');
     if(format){
+      document.dispatchEvent(new Event('editor-selection-changed'));
       const copy=format.cloneNode(true);copy.classList.add('ocm-home-format');
       const selectedForFormat=selectedIndices();
+      const barcodeFormat=selectionUsesBarcodeFormat(selectedForFormat);
       if(selectedForFormat.length&&selectedForFormat.every(index=>['box','ellipse','line'].includes(editing?.elements?.[index]?.type)))copy.classList.add('ocm-shape-format');
+      if(barcodeFormat)copy.classList.add('ocm-barcode-format');
       copy.querySelectorAll('[id]').forEach(node=>node.removeAttribute('id'));
       const lines=[...copy.querySelectorAll(':scope > .text-format-line')];
       if(lines.length){const scroll=document.createElement('div');scroll.className='ocm-home-format-scroll';lines.forEach(line=>scroll.append(line));copy.append(scroll);}
       const originals=[...format.querySelectorAll('input,select,button')],copies=[...copy.querySelectorAll('input,select,button')];
       copies.forEach((control,index)=>{const source=originals[index];if(!source)return;if(source.disabled){(control.closest('label')||control).remove();return;}control.disabled=false;if('value' in source)control.value=source.value;
-        if(control.tagName==='BUTTON')control.onclick=event=>{event.preventDefault();source.click();control.classList.toggle('format-painter-active',source.classList.contains('format-painter-active'));control.setAttribute('aria-pressed',source.getAttribute('aria-pressed')||String(source.classList.contains('format-painter-active')));control.title=source.title;control.setAttribute('aria-label',source.getAttribute('aria-label')||source.title);};
+        if(control.tagName==='BUTTON')control.onclick=event=>{event.preventDefault();source.click();control.classList.toggle('format-painter-active',source.classList.contains('format-painter-active'));control.setAttribute('aria-pressed',source.getAttribute('aria-pressed')||String(source.classList.contains('format-painter-active')));control.title=source.title;control.setAttribute('aria-label',source.getAttribute('aria-label')||source.title);if(event.detail>0)control.blur();};
         else for(const type of ['input','change'])control.addEventListener(type,()=>{source.value=control.value;if(source.type==='checkbox')source.checked=control.checked;source.dispatchEvent(new Event(type,{bubbles:true}));});
       });
-      if(!copy.classList.contains('ocm-shape-format')&&copy.querySelector('[aria-label="Font family"]')){
+      copy.querySelectorAll('.format-align-group').forEach(group=>{if(!group.children.length)group.remove();});
+      if(barcodeFormat){
+        copy.querySelectorAll('.canvas-home-tool-toggle,.canvas-select-tool-toggle,.data-edit-tool-toggle,button[aria-label="Select (mouse)"],button[aria-label="Data Edit"]').forEach(node=>node.remove());
+        const scroll=copy.querySelector('.ocm-home-format-scroll');
+        if(scroll){
+          const line=document.createElement('div');line.className='text-format-line';
+          const keepLabel=/^(Text color|Text background|Outline \/ line color|Object fill|No fill \/ transparent|Barcode fill area|Width|Vertical alignment)$/;
+          for(const node of [...scroll.querySelectorAll('.text-format-line > *')]){
+            const field=node.matches('input,select,button')?node:node.querySelector('input,select,button');
+            const name=field?.getAttribute('aria-label')||'';
+            if(keepLabel.test(name))line.append(node);
+            else node.remove();
+          }
+          scroll.replaceChildren(line);
+        }
+      }
+      if(!copy.classList.contains('ocm-shape-format')&&!copy.classList.contains('ocm-barcode-format')&&copy.querySelector('[aria-label="Font family"]')){
         const scroll=copy.querySelector('.ocm-home-format-scroll'),rows=Array.from({length:3},()=>{const line=document.createElement('div');line.className='text-format-line';return line;});
         const items=[...scroll.querySelectorAll(':scope > .text-format-line > *')];
         for(const item of items){const field=item.matches('input,select,button')?item:item.querySelector('input,select,button'),name=field?.getAttribute('aria-label');
@@ -184,6 +217,7 @@
     }if(grid.childElementCount)host.append(grid);
   }
   style.textContent+='.object-context-menu{overflow-x:hidden}.ocm-home-format{display:flex;flex-direction:column;align-items:stretch;gap:3px;width:100%;height:auto;max-height:none;overflow:visible;padding:6px 3px;border-bottom:1px solid var(--border,#d4dbe5);box-sizing:border-box}.ocm-home-format,.ocm-home-format .text-format-row,.ocm-home-format .text-format-line{max-width:none;min-width:0;box-sizing:border-box}.ocm-home-format.text-format-row{display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important;justify-content:flex-start!important;align-items:stretch!important;flex:0 0 auto;width:100%;min-width:0;height:auto;max-height:none;overflow:visible!important;white-space:normal}.ocm-home-format-scroll{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:#98a2b3 transparent;overscroll-behavior-x:contain}.ocm-home-format-scroll>.text-format-line{display:flex;flex:0 0 32px;flex-wrap:nowrap;align-items:center;gap:5px;width:max-content;min-width:max-content;max-width:none;height:32px;overflow:visible;white-space:nowrap}.ocm-home-format button{flex:0 0 auto;width:auto;min-height:28px;padding:4px}.ocm-home-format label{display:flex;flex:0 0 auto;align-items:center;gap:3px;min-width:max-content}.ocm-home-format input,.ocm-home-format select{flex:0 0 auto;max-width:none;min-width:0}.ocm-home-format .format-font{width:120px!important;max-width:none}.ocm-home-format select[aria-label="Barcode fill area"]{width:112px}.ocm-home-format .unit-number{width:85px}';
+  style.textContent+='.ocm-barcode-format .ocm-home-format-scroll{overflow:visible}.ocm-barcode-format .ocm-home-format-scroll>.text-format-line{display:flex;flex-wrap:wrap;align-items:center;gap:5px;width:100%;min-width:0;height:auto;min-height:32px;white-space:normal}.ocm-barcode-format .ocm-home-format-scroll>.text-format-line>label:has(input[type=color]){width:32px;min-width:32px}.ocm-barcode-format select[aria-label="Barcode fill area"]{width:112px;max-width:calc(100% - 8px)}';
   style.textContent+='.ocm-shape-format .ocm-home-format-scroll{overflow:visible}.ocm-shape-format .ocm-home-format-scroll>.text-format-line:has(select[aria-label="Line style"]){display:grid;grid-template-columns:43px 43px 32px minmax(0,1fr);grid-template-rows:30px 30px;align-items:center;gap:4px;width:100%;min-width:0;height:auto;min-height:64px;flex:0 0 auto;white-space:normal;overflow:visible}.ocm-shape-format .ocm-home-format-scroll>.text-format-line:has(select[aria-label="Line style"])>label:has(input[type="color"]){width:32px;min-width:32px;grid-row:1}.ocm-shape-format .ocm-home-format-scroll>.text-format-line:has(select[aria-label="Line style"])>button.format-no-fill{width:28px;min-width:28px;grid-row:1}.ocm-shape-format .ocm-home-format-scroll>.text-format-line:has(select[aria-label="Line style"])>label:has(select[aria-label="Line style"]){grid-row:2;grid-column:1/3;min-width:0}.ocm-shape-format .ocm-home-format-scroll>.text-format-line:has(select[aria-label="Line style"])>label:has(input[aria-label="Line thickness"]){grid-row:2;grid-column:3/5;min-width:0}.ocm-shape-format .ocm-home-format-scroll>.text-format-line:has(select[aria-label="Line style"]) select[aria-label="Line style"]{width:90px;min-width:0}.ocm-shape-format .ocm-home-format-scroll>.text-format-line:has(select[aria-label="Line style"]) input[aria-label="Line thickness"]{width:70px;min-width:0}';
 
   window.buildContextFormattingTools=host=>buildHomeTools(host,true);
@@ -227,8 +261,10 @@
       group.forEach(item=>addItem(item,selected.length>0,!selected.length,items));
       if(items.childNodes.length){if(hasActionGroup)addDivider(actionsPane);actionsPane.append(items);hasActionGroup=true;}
     });
-    if(selected.length>1){addDivider(actionsPane);addItem(['Group','group','Ctrl+G',()=>window.groupSelectedElements?.()],true,false,actionsPane);}
-    if(selected.some(index=>editing.elements[index]?.group_id)){addItem(['Ungroup','ungroup','',()=>window.groupSelectedElements?.(true)],true,false,actionsPane);}
+    const groupedSelection=selected.length>0&&selected.every(index=>editing.elements[index]?.group_id)&&new Set(selected.map(index=>editing.elements[index].group_id)).size===1;
+    const groupHeading=groupedSelection?selectionGroupHeading(selected):null;
+    if(groupedSelection){addDivider(actionsPane);addItem([`Ungroup ${groupHeading}`,'ungroup','',()=>window.groupSelectedElements?.(true)],true,false,actionsPane);}
+    else if(selected.length>1){addDivider(actionsPane);addItem(['Group','group','Ctrl+G',()=>window.groupSelectedElements?.()],true,false,actionsPane);}
     if(selected.length===1&&window.isReplaceablePicture?.(editing.elements[selected[0]])&&!editing.elements[selected[0]].placeholder){
       addDivider(actionsPane);
       addItem(['Remove background','remove-background','',()=>window.removeImageBackground(selected[0])],!editing.elements[selected[0]].locked,false,actionsPane);
@@ -241,7 +277,7 @@
     // Leave focus where it was; opening the menu must not activate a command button.
   }
 
-  function close() { window.FloatingMenuTopLayer?.hide(menu);window.LayerManager?.closeMenu(); }
+  function close() { menu.querySelectorAll('button').forEach(button=>{if(document.activeElement===button)button.blur();});window.FloatingMenuTopLayer?.hide(menu);window.LayerManager?.closeMenu(); }
 
   function arrange(toFront) {
     const indices = selectedIndices().sort((a, b) => a - b);

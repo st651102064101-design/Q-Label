@@ -44,11 +44,19 @@ app.on('browser-window-created',(_event,win)=>{
         if(Math.abs(leftRuler.getBoundingClientRect().height-parseFloat(leftRuler.style.height))>.5)throw Error('Vertical ruler CSS height must match its clipped drawing height independently from device pixel ratio');
         const alpha=(canvas,x,y)=>canvas.getContext('2d').getImageData(Math.floor(x*dpr),Math.floor(y*dpr),1,1).data[3];
         const paperLeft=Math.max(pad,ox),paperRight=Math.min(w,ox+sr.width),outsideX=paperRight<w-8?paperRight+5:paperLeft>pad+8?paperLeft-5:null;
-        if(outsideX===null||alpha(ruler,outsideX,rulerTop+pad-1)!==0)throw Error('Horizontal ruler outside the paper is not transparent');
+        const sample=(canvas,x,y)=>[...canvas.getContext('2d').getImageData(Math.floor(x*dpr),Math.floor(y*dpr),1,1).data];
+        if(outsideX===null||alpha(ruler,outsideX,rulerTop+pad-1)!==255)throw Error('Horizontal ruler strip stays opaque outside the paper');
+        if(sample(ruler,outsideX,rulerTop+pad-1).slice(0,3).join(',')!=='209,213,219')throw Error('Horizontal ruler outside paper uses workspace strip tone: '+sample(ruler,outsideX,rulerTop+pad-1));
         if(alpha(ruler,(paperLeft+paperRight)/2,rulerTop+pad-1)!==255)throw Error('Horizontal ruler over the paper lost its background');
+        if(sample(ruler,(paperLeft+paperRight)/2,rulerTop+pad-1).slice(0,3).join(',')!=='243,244,246')throw Error('Horizontal ruler over paper keeps light paper tone');
+        const cornerTone='209,213,219',cornerX=Math.max(1,pad/2),cornerY=rulerTop+Math.max(1,pad/2);
+        if(sample(ruler,cornerX,cornerY).slice(0,3).join(',')!==cornerTone)throw Error('Ruler intersection corner must stay a plain strip without unit badge or ticks: '+sample(ruler,cornerX,cornerY));
+        for(let dx=0;dx<pad;dx+=2){const tick=sample(ruler,dx,rulerTop+pad/2);if(tick[0]<120&&tick[1]<120&&tick[2]<120)throw Error('Horizontal ruler ticks must not cross the intersection corner');}
         const pageTop=Math.max(rulerTop+pad,oy),pageBottom=Math.min(h,oy+sr.height),outsideY=pageBottom<h-8?pageBottom+5:pageTop>rulerTop+pad+8?pageTop-5:null;
-        if(outsideY===null||alpha(leftRuler,pad-1,outsideY)!==0)throw Error('Vertical ruler outside the paper is not transparent');
+        if(outsideY===null||alpha(leftRuler,pad-1,outsideY)!==255)throw Error('Vertical ruler strip stays opaque outside the paper');
+        if(sample(leftRuler,pad-1,outsideY).slice(0,3).join(',')!=='209,213,219')throw Error('Vertical ruler outside paper uses workspace strip tone');
         if(alpha(leftRuler,1,(pageTop+pageBottom)/2)!==255)throw Error('Vertical ruler over the paper lost its background');
+        if(sample(leftRuler,1,(pageTop+pageBottom)/2).slice(0,3).join(',')!=='243,244,246')throw Error('Vertical ruler over paper keeps light paper tone');
         const wrap=frame.querySelector('.canvaswrap'),savedTransform=wrap.style.transform,outsideLabels=[];
         RulerLabels.vertical=(context,entry,thickness)=>{originalV(context,entry,thickness);if(entry.onPaper===false)outsideLabels.push(entry);};
         const outsideUnit=measureUnit(),outsideFactor=outsideUnit==='dots'?25.4/editing.dpi:outsideUnit==='in'?25.4:outsideUnit==='cm'?10:outsideUnit==='mil'?.0254:1,outsideScale=sr.height/svg.viewBox.baseVal.height*outsideFactor,outsideInterval=RulerLabels.labelInterval(outsideScale)*outsideScale,outsideShift=Math.max(180,rulerTop-oy+2*outsideInterval);wrap.style.transform='translate(0px, '+outsideShift+'px)';drawPreviewRuler();wrap.style.transform=savedTransform;drawPreviewRuler();RulerLabels.vertical=originalV;
@@ -56,12 +64,12 @@ app.on('browser-window-created',(_event,win)=>{
         const originalFrameHeight=frame.style.height,originalFrameFlex=frame.style.flex;frame.style.flex='none';frame.style.height=Math.max(200,h-100)+'px';drawPreviewRuler();
         const reducedHeight=frame.clientHeight,reducedSvg=svg.getBoundingClientRect(),reducedOy=RulerLabels.verticalOrigin(reducedSvg.top,frame.getBoundingClientRect().top,frame.clientTop),push=Math.max(0,reducedHeight-(reducedOy+reducedSvg.height)+30);
         wrap.style.transform='translate(0px, '+push+'px)';drawPreviewRuler();
-        const shiftedSvg=svg.getBoundingClientRect(),yTop=frame.getBoundingClientRect().top+frame.clientTop,paperBottom=shiftedSvg.bottom-yTop,expectedHeight=RulerLabels.visibleHeight(reducedHeight,paperBottom,window.innerHeight,yTop),actualHeight=parseFloat(leftRuler.style.height);
-        if(Math.abs(actualHeight-expectedHeight)>.5||actualHeight<=reducedHeight)throw Error('Vertical ruler must extend to the visible paper bottom when the page continues below the frame: '+JSON.stringify({actualHeight,expectedHeight,reducedHeight,paperBottom}));
+        const shiftedSvg=svg.getBoundingClientRect(),frameBox=frame.getBoundingClientRect(),yTop=frameBox.top+frame.clientTop,paperBottom=shiftedSvg.bottom-yTop,expectedHeight=RulerLabels.visibleHeight(reducedHeight,paperBottom,frameBox.bottom,yTop),actualHeight=parseFloat(leftRuler.style.height);
+        if(Math.abs(actualHeight-expectedHeight)>.5)throw Error('Vertical ruler must match the visible frame or paper span: '+JSON.stringify({actualHeight,expectedHeight,reducedHeight,paperBottom}));
         wrap.style.transform=savedTransform;frame.style.height=originalFrameHeight;frame.style.flex=originalFrameFlex;drawPreviewRuler();
         const thickness=parseFloat(document.getElementById('previewLeftRuler').style.width);
         if(thickness!==19.5)throw Error('Ruler strip was not enlarged by 50%');
-        return {thickness,fontSize:15,samples:samples.length,axes:['x','y'],units:['in','mm','dots'],paperBackground:true,outsidePaperTransparent:true,verticalRulerFillsViewport:true,zeroLabel:true,extendsToVisiblePaperBottom:true,outsidePaperNumbers:outsideLabels.length,visibleSpan:expectedSpan};
+        return {thickness,fontSize:15,samples:samples.length,axes:['x','y'],units:['in','mm','dots'],paperBackground:true,outsidePaperOpaqueStrip:true,verticalRulerFillsViewport:true,zeroLabel:true,extendsToVisiblePaperBottom:true,outsidePaperNumbers:outsideLabels.length,visibleSpan:expectedSpan};
       })()`);
       win.removeListener('show',hide);win.showInactive();await new Promise(resolve=>setTimeout(resolve,200));
       const shot=await win.webContents.capturePage();fs.mkdirSync(path.join(__dirname,'..','test-results'),{recursive:true});fs.writeFileSync(path.join(__dirname,'..','test-results','ruler-appearance.png'),shot.toPNG());

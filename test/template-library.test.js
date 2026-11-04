@@ -29,10 +29,11 @@ test('generated template catalog includes A4A Label and pagination page size', (
   assert.match(source, /templatebrowser\.bartendercloud\.com/);
 });
 
-test('main process exposes BarTender cloud template browser IPC', () => {
+test('main process routes legacy cloud IPC to the in-app Label templates flow', () => {
   const mainSource = fs.readFileSync(path.join(__dirname, '../gui/main.js'), 'utf8');
   assert.match(mainSource, /open-bartender-template-cloud/);
-  assert.match(mainSource, /templatebrowser\.bartendercloud\.com/);
+  assert.match(mainSource, /Label templates/);
+  assert.doesNotMatch(mainSource, /templatebrowser\.bartendercloud\.com/);
 });
 
 test('new document wizard banner shows Zebra ZT410-style printer artwork', () => {

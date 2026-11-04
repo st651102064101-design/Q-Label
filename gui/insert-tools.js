@@ -11,18 +11,10 @@
   const style=document.createElement('style');style.textContent='.barcode-menu{position:fixed;inset:auto;margin:0;z-index:3100;width:205px;padding:6px;border:1px solid var(--border);background:var(--card,#fff);color:var(--text);box-shadow:0 6px 20px #0003}.barcode-menu[hidden]{display:none}.barcode-menu button{display:block;width:100%;padding:8px;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}.barcode-menu button:hover,.barcode-list button:hover{background:#e8ecef}.barcode-menu .more-barcodes{display:flex;align-items:center;justify-content:space-between;gap:8px}.barcode-menu .more-barcodes-arrow{flex:none;width:16px;height:16px;margin-left:auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;color:var(--muted)}.barcode-menu small{display:block;padding:6px;color:var(--muted)}.barcode-picker{width:min(660px,90vw);padding:0;border:1px solid var(--border);border-radius:8px;background:var(--card,#fff);color:var(--text)}.barcode-picker::backdrop{background:#0006}.barcode-picker header,.barcode-picker footer{display:flex;align-items:center;justify-content:space-between;padding:12px 16px}.barcode-picker section{display:grid;grid-template-columns:160px 1fr;gap:12px;padding:0 16px}.barcode-picker nav{border:1px solid var(--border);padding:8px}.barcode-picker nav button,.barcode-list button{display:block;width:100%;text-align:left;padding:10px;border:0;background:transparent;color:inherit;cursor:pointer}.barcode-picker button[aria-selected=true]{background:#e8ecef;font-weight:600}.barcode-picker main>input{box-sizing:border-box;width:100%;padding:8px}.barcode-list{height:180px;overflow:auto;border:1px solid var(--border)}.barcode-preview{height:190px;border:1px solid var(--border);padding:10px;text-align:center;overflow:hidden}.barcode-preview svg{display:block;max-width:100%;height:145px;margin:auto}.barcode-picker footer{justify-content:flex-end;gap:8px}.barcode-picker footer button{padding:7px 24px}.barcode-picker header button{border:0;background:transparent;font-size:22px;color:inherit}';document.head.append(style);
   let selected='barcode128',category='all',previewToken=0;
   const label=type=>types.find(item=>item[0]===type)?.[1]||'Code 128';
-  const barcodeIconPaths={
-    barcode128:'M2 3h2v18H2zM5 3h1v18H5zM8 3h3v18H8zM12 3h1v18h-1zM15 3h2v18h-2zM19 3h1v18h-1zM22 3h1v18h-1z',
-    code39:'M2 3h3v18H2zM6 3h1v18H6zM9 3h3v18H9zM14 3h1v18h-1zM17 3h3v18h-3zM22 3h1v18h-1z',
-    code93:'M2 3h1v18H2zM4 3h2v18H4zM8 3h1v18H8zM10 3h3v18h-3zM15 3h1v18h-1zM18 3h2v18h-2zM22 3h1v18h-1z',
-    ean13:'M2 3h1v19H2zM4 3h1v19H4zM7 3h2v16H7zM10 3h1v16h-1zM12 3h1v19h-1zM14 3h1v19h-1zM17 3h3v16h-3zM22 3h1v19h-1z',
-    qrcode:'M2 2h8v8H2zM4 4v4h4V4zM14 2h8v8h-8zM16 4v4h4V4zM2 14h8v8H2zM4 16v4h4v-4zM13 12h3v3h-3zM19 12h3v2h-3zM16 15h3v4h-3zM12 18h2v4h-2zM19 20h3v2h-3z',
-    datamatrix:'M2 2h2v18h18v2H2zM6 2h2v2H6zM10 2h2v2h-2zM14 2h2v2h-2zM18 2h4v2h-4zM20 6h2v2h-2zM20 10h2v2h-2zM20 14h2v2h-2zM6 6h4v4H6zM12 6h2v2h-2zM16 6h2v4h-2zM6 12h2v6H6zM10 10h4v4h-4zM16 12h2v6h-2zM10 16h4v2h-4z'
-  };
   function addBarcodeIcon(button,type){
     const caption=document.createElement('span');caption.textContent=button.textContent;
     button.textContent='';button.classList.add('barcode-type-command');
-    button.insertAdjacentHTML('afterbegin',`<svg class="barcode-type-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="${barcodeIconPaths[type]}"/></svg>`);
+    window.BarcodeTypeIcons.append(button,type);
     button.append(caption);
   }
   const iconStyle=document.createElement('style');

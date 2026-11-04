@@ -145,6 +145,10 @@ test('phrase library manager changes real localized source data within the Prope
   [...dialog.querySelectorAll('button')].find(b=>b.textContent==='Use Phrase').click();
   assert.equal(Object.values(h.session.evaluate({}).objects)[0].text,'สวัสดี');h.session.cancel();h.dom.window.close();
 });
+test('global data source field picker starts with [none]',()=>{
+  const h=harness(),type=h.root.querySelector('[name="source.kind"]');type.value='global';type.dispatchEvent(new h.dom.window.Event('change'));
+  const key=h.root.querySelector('[name="source.key"]');assert.ok(key&&key.tagName==='SELECT');assert.equal(key.options[0].textContent,'[none]');assert.equal(key.value,'');h.dom.window.close();
+});
 test('clock source exposes and saves the unavailable-printer-clock policy',()=>{
   const h=harness(),type=h.root.querySelector('[name="source.kind"]');type.value='clock';type.dispatchEvent(new h.dom.window.Event('change'));
   const policy=h.root.querySelector('[name="source.fallback"]');assert.ok(policy);policy.value='omit';policy.dispatchEvent(new h.dom.window.Event('change'));
