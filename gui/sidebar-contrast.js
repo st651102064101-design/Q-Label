@@ -86,27 +86,51 @@
   }
   function render() {
     if (frame.querySelector('svg.is-object-moving')) return;
+    const next = frame.querySelector('.canvaswrap svg');
+    let copy = null, xml = '', width = 700, height = 1;
+    if (next) {
+      const box = next.viewBox.baseVal;
+      copy = next.cloneNode(true);
+      height = Math.max(1, Math.min(1400, Math.round(width*box.height/box.width)));
+      copy.setAttribute('width', width); copy.setAttribute('height', height);
+      // Selection chrome is not artwork: drop it so handle or zoom updates do not trigger a new raster.
+      copy.querySelectorAll('[data-editor-overlay],.multi-selection-chrome,.multi-selection-frame,.multi-selection-toolbar').forEach(node => node.remove());
+      xml = new XMLSerializer().serializeToString(copy);
+      if (next === paper && xml === lastXml && raster) return;
+    }
     const id = ++generation;
-    paper = frame.querySelector('.canvaswrap svg');
+    paper = next;
     raster = null; pixels = null; update();
     if (!paper) return;
-    const copy = paper.cloneNode(true), box = paper.viewBox.baseVal;
-    const width = 700, height = Math.max(1, Math.min(1400, Math.round(width*box.height/box.width)));
-    copy.setAttribute('width', width); copy.setAttribute('height', height);
-    const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], {type:'image/svg+xml'}));
+    lastXml = xml;
+    // A data URL avoids the blob store round trip that could stall the main thread while the browser process was busy painting.
+    const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
     const img = new Image();
     img.onload = () => {
-      URL.revokeObjectURL(url);
       if (id !== generation) return;
       raster = document.createElement('canvas'); raster.width=width; raster.height=height;
       const ctx=raster.getContext('2d'); ctx.fillStyle='white'; ctx.fillRect(0,0,width,height); ctx.drawImage(img,0,0,width,height);
       pixels = ctx.getImageData(0, 0, width, height).data;
       update();
     };
-    img.onerror = () => URL.revokeObjectURL(url);
+    img.onerror = () => { lastXml = ''; };
     img.src=url;
   }
-  const schedule = () => { clearTimeout(timer); if (frame.querySelector('svg.is-object-moving')) return; timer=setTimeout(render,80); };
+  // Only artwork changes need a new contrast raster. Selection handles, hover outlines and zoom/pan chrome change constantly and used to re-rasterise the whole paper each time, which made selected objects stutter.
+  const overlayNode = node => !!node && (node.nodeType === 1 ? node : node.parentElement)?.closest?.('[data-editor-overlay],defs[data-editor-chrome]');
+  const overlayMutation = record => {
+    if (!record || !record.target || record.type === undefined) return false;
+    if (record.type === 'attributes') return !!overlayNode(record.target);
+    const nodes = [...record.addedNodes, ...record.removedNodes];
+    return nodes.length > 0 && nodes.every(node => node.nodeType === 3 || !!overlayNode(node));
+  };
+  let lastRender = 0, lastXml = '';
+  const guardedRender = () => {
+    if (document.body.classList.contains('preview-navigating') || performance.now() - lastRender < 500) { timer = setTimeout(guardedRender, 250); return; }
+    lastRender = performance.now();
+    render();
+  };
+  const schedule = records => { if (Array.isArray(records) && records.length && records.every(overlayMutation)) return; clearTimeout(timer); if (frame.querySelector('svg.is-object-moving')) return; timer=setTimeout(guardedRender,80); };
   new MutationObserver(schedule).observe(frame,{childList:true,subtree:true,attributes:true,attributeFilter:['viewBox','transform','x','y','width','height']});
   frame.addEventListener('scroll', update); sidebar.addEventListener('scroll', update);
   new ResizeObserver(schedule).observe(frame);

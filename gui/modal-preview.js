@@ -20,9 +20,33 @@
     // distorted in Page Setup even though the saved template is unchanged.
     return `<svg x="${x}" y="${y}" width="${width}" height="${height}" viewBox="0 0 ${sw} ${sh}" preserveAspectRatio="xMidYMid meet" overflow="hidden" aria-hidden="true">${content}</svg>`;
   }
-  function render(target,template,unit='mm',artwork=false,workspace=false,section='Layout'){
+  // Landscape and Landscape 180 turn the sheet a quarter turn: the preview shows the unturned sheet rotated, so the roll
+  // continuation fades at the left and right of a tall label instead of above and below a wide one.
+  function unturnedTemplate(template){
+    const out=JSON.parse(JSON.stringify(template)),swap=(o,a,b)=>{if(o&&(a in o||b in o))[o[a],o[b]]=[o[b],o[a]];};
+    swap(out,'width_mm','height_mm');
+    if(out.page){swap(out.page,'width_mm','height_mm');swap(out.page,'rows','columns');swap(out.page,'left_mm','top_mm');swap(out.page,'right_mm','bottom_mm');swap(out.page,'gap_x_mm','gap_y_mm');}
+    if(out.margin_mm){swap(out.margin_mm,'left','top');swap(out.margin_mm,'right','bottom');}
+    return out;
+  }
+  function render(target,template,unit='mm',artwork=false,workspace=false,section='Layout',turned=false){
     if(!template)return;
-    const inPageSetup=!workspace&&!!target.closest?.('#pageSetupDialog');
+    if(!turned&&!workspace&&target.closest?.('#pageSetupDialog')&&String(template.page_orientation||'').startsWith('landscape')){
+      render(target,unturnedTemplate(template),unit,artwork,workspace,section,true);
+      const svg=target.querySelector('svg');
+      if(svg){
+        const [bx,by,bw,bh]=(svg.getAttribute('viewBox')||'0 0 250 340').split(/\s+/).map(Number),box={x:bx,y:by,width:bw,height:bh},group=document.createElementNS('http://www.w3.org/2000/svg','g');
+        group.setAttribute('data-turned-preview','90');group.setAttribute('transform','rotate(90 '+(box.x+box.width/2)+' '+(box.y+box.height/2)+')');
+        for(const child of [...svg.children])if(child.tagName!=='defs'&&!(child.tagName==='rect'&&child.getAttribute('fill')==='none'&&child.parentNode===svg&&child===svg.querySelector(':scope > rect')))group.append(child);
+        svg.append(group);
+        const caption=target.querySelector('small');
+        if(caption)caption.innerHTML=caption.innerHTML.replace(/(Page Size|Template Size): ([0-9.,]+) × ([0-9.,]+)( [^<]*)?/g,(m,label,a,b,unit)=>label+': '+b+' × '+a+(unit||''));
+      }
+      return;
+    }
+    const inPageSetup=!workspace&&(!!target.closest?.('#pageSetupDialog')||target.dataset?.paperLook==='page-setup');
+    // Every Page Setup tab except Shape draws the paper strip with the same cell sizes as the Layout tab (page and rows), so the tabs agree.
+    const layoutSized=section==='Layout'||inPageSetup;
     const pageSetupSingle=inPageSetup;
     const setupRollMedia=inPageSetup&&!['Sheet','Card','Page'].includes(String(template.stock?.printer_type||'Roll'));
     const catalogStock=section==='Stock'&&!workspace&&window.StockApply?.catalogStockFromTemplate?.(template);
@@ -47,7 +71,9 @@
     let page=frontDesign.page?.enabled?{...frontDesign.page}:(template.page?.enabled?{...template.page}:null);
     if(page&&!page.enabled&&scope!=='page')page=null;
     const rows=Math.max(1,Number(page?.rows)||1),columns=Math.max(1,Number(page?.columns)||1),itemW=page?.enabled&&!page.manual_template?(Number(page.width_mm)-Number(page.left_mm||0)-Number(page.right_mm||0)-(columns-1)*Number(page.gap_x_mm||0))/columns:(Number(frontDesign.width_mm)||Number(template.width_mm)),itemH=page?.enabled&&!page.manual_template?(Number(page.height_mm)-Number(page.top_mm||0)-Number(page.bottom_mm||0)-(rows-1)*Number(page.gap_y_mm||0))/rows:(Number(frontDesign.height_mm)||Number(template.height_mm));
-    const w=Number(page?.width_mm||(scope==='page'?template.width_mm:itemW)),h=Number(page?.height_mm||(scope==='page'?template.height_mm:itemH));
+    let w=Number(page?.width_mm||(scope==='page'?template.width_mm:itemW)),h=Number(page?.height_mm||(scope==='page'?template.height_mm:itemH));
+    // Roll stock in Page Setup: show the printed label strip filling the preview, like the Layout tab, not a tiny label on a large sheet.
+    if(inPageSetup&&setupRollMedia&&!layoutSized&&page?.enabled&&page.manual_template){const gx=Number(page.gap_x_mm)||0,gy=Number(page.gap_y_mm)||0,fitW=(Number(page.left_mm)||0)+(Number(page.right_mm)||0)+columns*itemW+(columns-1)*gx,fitH=(Number(page.top_mm)||0)+(Number(page.bottom_mm)||0)+rows*itemH+(rows-1)*gy;if(fitW>0&&fitW<w)w=fitW;if(fitH>0&&fitH<h)h=fitH;}
     if(!(w>0&&h>0)){target.textContent='Enter valid paper dimensions.';return;}
     const linerLeft=Math.max(0,Number(template.stock?.liner_left_mm)||0),linerRight=Math.max(0,Number(template.stock?.liner_right_mm)||0);
     const left=Number(page?.left_mm)||0,right=Number(page?.right_mm)||0,top=Number(page?.top_mm)||0,bottomMargin=Number(page?.bottom_mm)||0;
@@ -59,18 +85,18 @@
     const compactPagePreview=pageSetupSingle&&!setupRollMedia;
     const scale=Math.min(198/(w+linerLeft+linerRight),maxLabelH/(h+2*continuationGap)),x=(250-(w+linerLeft+linerRight)*scale)/2+linerLeft*scale;
     const viewH=compactPagePreview?Math.ceil(h*scale+viewMargin*2+8):340,y=compactPagePreview?viewMargin:(viewH-h*scale)/2,id='mp'+(++sequence);
-    const layoutCellW=page?.enabled&&section==='Layout'?(Number(page.width_mm)-Number(page.left_mm||0)-Number(page.right_mm||0)-(columns-1)*Number(page.gap_x_mm||0))/columns:itemW;
-    const layoutCellH=page?.enabled&&section==='Layout'?(Number(page.height_mm)-Number(page.top_mm||0)-Number(page.bottom_mm||0)-(rows-1)*Number(page.gap_y_mm||0))/rows:itemH;
+    const layoutCellW=page?.enabled&&layoutSized?(Number(page.width_mm)-Number(page.left_mm||0)-Number(page.right_mm||0)-(columns-1)*Number(page.gap_x_mm||0))/columns:itemW;
+    const layoutCellH=page?.enabled&&layoutSized?(Number(page.height_mm)-Number(page.top_mm||0)-Number(page.bottom_mm||0)-(rows-1)*Number(page.gap_y_mm||0))/rows:itemH;
     let labels='';const cols=columns,shape=itemDesign.label_shape||'rectangle';
     for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
-      const cellW=section==='Layout'?layoutCellW:itemW,cellH=section==='Layout'?layoutCellH:itemH;
+      const cellW=layoutSized?layoutCellW:itemW,cellH=layoutSized?layoutCellH:itemH;
       const lx=x+((page?.left_mm||0)+c*(cellW+(page?.gap_x_mm||0)))*scale,ly=y+((page?.top_mm||0)+r*(cellH+(page?.gap_y_mm||0)))*scale;
       const lw=cellW*scale,lh=cellH*scale,radius=Math.min(cellW/2,cellH/2,Math.max(0,Number(itemDesign.corner_radius_mm??2)))*scale,cellShape=shape==='ellipse'?`<ellipse data-preview-cell="true" data-label-shape="ellipse" cx="${lx+lw/2}" cy="${ly+lh/2}" rx="${lw/2}" ry="${lh/2}" fill="white" stroke="#222" stroke-width=".8"/>`:shape==='circle'?`<circle data-preview-cell="true" data-label-shape="circle" cx="${lx+lw/2}" cy="${ly+lh/2}" r="${Math.min(lw,lh)/2}" fill="white" stroke="#222" stroke-width=".8"/>`:`<rect data-preview-cell="true" data-label-shape="${shape}" x="${lx}" y="${ly}" width="${lw}" height="${lh}" rx="${shape==='rounded'?radius:0}" fill="white" stroke="#222" stroke-width=".8"/>`;
       if(!inPageSetup)labels+=`<g data-layout-cell="${r},${c}">${cellShape}</g>`;
     }
     const edge=x+w*scale,bottom=y+h*scale;
     let marks=section==='Printed Item Shape'?'':`M${x-5} ${y-20}V${bottom+20}M${edge+5} ${y-20}V${bottom+20}M${x} ${y-7}H${edge}M${x} ${bottom+7}H${edge}`;
-    if(section!=='Printed Item Shape')for(let c=0;c<=cols;c++){const cellW=section==='Layout'?layoutCellW:itemW,t=x+((page?.left_mm||0)+c*(cellW+(page?.gap_x_mm||0))-(c===cols?(page?.gap_x_mm||0):0))*scale;marks+=`M${t} ${y-20}V${y-5}M${t} ${bottom+5}V${bottom+20}`;}
+    if(section!=='Printed Item Shape')for(let c=0;c<=cols;c++){const cellW=layoutSized?layoutCellW:itemW,t=x+((page?.left_mm||0)+c*(cellW+(page?.gap_x_mm||0))-(c===cols?(page?.gap_x_mm||0):0))*scale;marks+=`M${t} ${y-20}V${y-5}M${t} ${bottom+5}V${bottom+20}`;}
     const fmt=v=>{const value=mmToUnit(v,unit,template.dpi);return unit==='in'?Number(value.toFixed(3)).toString():value.toFixed(2);};
     const labelLeft=x+left*scale,labelRight=x+(w-right)*scale,labelTop=y+top*scale,labelBottom=y+(h-bottomMargin)*scale;
     let dimensions='';
@@ -82,6 +108,11 @@
       const spec=specs[focused];
       if(spec&&!document.activeElement.disabled&&!document.activeElement.readOnly&&(focused!=='pageGapX'||columns>1)&&(focused!=='pageGapY'||rows>1))dimensions=focusDimension(focused,spec,id);
     }
+    // Page tab: focusing Paper width / Paper height draws an arrow across the whole paper.
+    if(!workspace&&section==='Page'){
+      const focused=document.activeElement?.id,field=document.activeElement,specs={pageW:{axis:'x',a:x,b:edge,position:Math.max(8,y-22),reference:y},pageH:{axis:'y',a:y,b:bottom,position:x-12,reference:x}};
+      if(specs[focused]&&!field.disabled&&!field.readOnly)dimensions=focusDimension(focused,specs[focused],id);
+    }
     const workspaceColor=localStorage.getItem('previewWorkspaceColor')||getComputedStyle(document.querySelector('.preview-pane')||document.body).getPropertyValue('--preview-workspace').trim()||'#d1d5db';
     const gridPitch=Math.max(2,Number(document.getElementById('gridStep')?.value||.5)*scale),gridDef=workspace&&document.getElementById('chkGrid')?.checked?`<pattern id="${id}grid" width="${gridPitch}" height="${gridPitch}" patternUnits="userSpaceOnUse"><circle cx="${gridPitch/2}" cy="${gridPitch/2}" r=".35" fill="#64748b" opacity=".65"/></pattern>`:'';target.innerHTML=`<svg viewBox="0 0 250 ${viewH}"${compactPagePreview?' preserveAspectRatio="xMidYMin meet" data-compact-page-preview="true"':''} role="img" aria-label="Paper and label layout preview"><defs>${gridDef}<marker id="${id}arrow" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="3.5" markerHeight="3.5" orient="auto-start-reverse"><path d="M 8 1 L 1 4 L 8 7" fill="none" stroke="#252a30" stroke-width="1.5"/></marker><marker id="${id}gapArrow" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="3.5" markerHeight="3.5" orient="auto-start-reverse"><path d="M 8 1 L 1 4 L 8 7" fill="none" stroke="#07883f" stroke-width="1.5"/></marker><filter id="${id}s"><feDropShadow dx="0" dy="2" stdDeviation="4" flood-opacity=".3"/></filter><clipPath id="${id}c"><rect x="${x}" y="${y}" width="${w*scale}" height="${h*scale}"/></clipPath></defs><rect width="250" height="${viewH}" fill="${workspaceColor}"/><rect x="${x}" y="${y}" width="${w*scale}" height="${h*scale}" fill="white" stroke="#111" stroke-width="1" shape-rendering="crispEdges"/><g clip-path="url(#${id}c)">${labels}</g><path d="${marks}" fill="none" stroke="#7b8490" stroke-width=".8" shape-rendering="crispEdges"/><g class="margin-dimensions">${dimensions}</g></svg><small>Template Size: ${fmt(itemW)} × ${fmt(itemH)} ${unit}</small>`;
     // Continuous backing fades locally beside the label, rather than at the viewport edges.
@@ -91,7 +122,7 @@
     if(paperSvg)paperSvg.style.background=pageSetupSingle?'linear-gradient(180deg,#c4d5ec,#8aa2c4)':workspaceColor;
     if(paperSvg&&pageSetupSingle)paperSvg.querySelector(':scope > rect')?.setAttribute('fill','none');
     const labelShape=itemDesign.label_shape||'rectangle';
-    const rollCellW=section==='Layout'?layoutCellW:itemW,rollCellH=section==='Layout'?layoutCellH:itemH;
+    const rollCellW=layoutSized?layoutCellW:itemW,rollCellH=layoutSized?layoutCellH:itemH;
     const rollX=x+left*scale,rollY=y+top*scale,rollW=(setupRollMedia?columns*rollCellW+(columns-1)*Number(page?.gap_x_mm||0):itemW)*scale,rollH=(setupRollMedia?rows*rollCellH+(rows-1)*Number(page?.gap_y_mm||0):itemH)*scale,rollEdge=rollX+rollW,rollBottom=rollY+rollH;
     const itemCorner=Math.min(itemW/2,itemH/2,Math.max(0,Number(template.corner_radius_mm??2)))*scale;
     let paperRx=0;
@@ -124,7 +155,7 @@
         // Outer fragments need visual clearance even when the actual internal row gap is zero.
         const capH=Math.max(8,Math.min(14,rollCellH*scale*.12)),gap=3,topEnd=rollY-gap,topStart=topEnd-capH,bottomStart=rollBottom+gap,bottomEnd=bottomStart+capH;
         if(base){base.setAttribute('y',topStart);base.setAttribute('height',bottomEnd-topStart);}
-        const sideL=x-linerLeft*scale,sideR=x+(w+linerRight)*scale,linerTop=topStart-5,linerBottom=bottomEnd+5;
+        const sideL=x-linerLeft*scale,sideR=(setupRollMedia&&!layoutSized&&rollEdge<x+w*scale?rollEdge+linerRight*scale:x+(w+linerRight)*scale),linerTop=topStart-5,linerBottom=bottomEnd+5;
         paperSvg.querySelector('defs').insertAdjacentHTML('beforeend',`<linearGradient id="${id}capFadeTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient><linearGradient id="${id}capLineTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a1a1a" stop-opacity="0"/><stop offset="1" stop-color="#1a1a1a"/></linearGradient><linearGradient id="${id}capFadeBottom" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><linearGradient id="${id}capLineBottom" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a1a1a"/><stop offset="1" stop-color="#1a1a1a" stop-opacity="0"/></linearGradient><linearGradient id="${id}linerFade" gradientUnits="userSpaceOnUse" x1="0" y1="${linerTop}" x2="0" y2="${linerBottom}"><stop offset="0" stop-color="#3a3a3a" stop-opacity="0"/><stop offset=".12" stop-color="#3a3a3a"/><stop offset=".88" stop-color="#3a3a3a"/><stop offset="1" stop-color="#3a3a3a" stop-opacity="0"/></linearGradient>`);
         continuationInner=`<line data-paper-liner="left" x1="${sideL}" y1="${linerTop}" x2="${sideL}" y2="${linerBottom}" stroke="url(#${id}linerFade)" stroke-width=".9"/><line data-paper-liner="right" x1="${sideR}" y1="${linerTop}" x2="${sideR}" y2="${linerBottom}" stroke="url(#${id}linerFade)" stroke-width=".9"/>`;
         for(const [name,y1,y2]of [['capFadeTop',topStart,topEnd],['capLineTop',topStart,topEnd],['capFadeBottom',bottomStart,bottomEnd],['capLineBottom',bottomStart,bottomEnd]]){
@@ -161,7 +192,7 @@
       }
       const continuationFilter=pageSetupSingle?'':' filter="url(#'+id+'labelLift)"';
       (base||paperSvg.querySelector(':scope > rect')).insertAdjacentHTML('afterend',`<g data-paper-continuation="true" data-paper-style="${setupRoll?'bartender-roll':bartenderSoft?'bartender':'mechanical'}" shape-rendering="geometricPrecision"${continuationFilter}>${continuationInner}</g>`);
-      if(setupRoll&&base){base.setAttribute('fill','#d0d0d0');base.setAttribute('stroke','none');base.removeAttribute('filter');base.removeAttribute('rx');}
+      if(setupRoll&&base){base.setAttribute('fill','#d0d0d0');base.setAttribute('stroke','none');base.removeAttribute('filter');base.removeAttribute('rx');if(setupRollMedia&&!layoutSized&&rollX-x+rollW<Number(base.getAttribute('width')))base.setAttribute('width',rollX-x+rollW);}
       else if(bartenderSoft&&base){base.setAttribute('fill','none');base.setAttribute('stroke','none');}
       else if(paperRx>0&&base&&!pageSetupSingle)base.setAttribute('filter',`url(#${id}labelLift)`);
       if(pageSetupSingle&&base){base.removeAttribute('rx');paperSvg.querySelector('clipPath rect')?.removeAttribute('rx');}
@@ -171,13 +202,13 @@
       const roundedFace=(itemDesign.label_shape||'rectangle')!=='rectangle';
       base.style.filter=roundedFace?'none':'drop-shadow(0 3px 6px rgba(0,0,0,.35))';
     }
-    if(pageSetupSingle&&page?.enabled&&(Math.abs(w-itemW)>.01||Math.abs(h-itemH)>.01)){const caption=target.querySelector('small');if(caption)caption.innerHTML=`Page Size: ${fmt(w)} × ${fmt(h)} ${unit}<br>`+caption.innerHTML;}
+    {const paperW=Number(page?.width_mm)||w,paperH=Number(page?.height_mm)||h;if(pageSetupSingle&&page?.enabled&&(Math.abs(paperW-itemW)>.01||Math.abs(paperH-itemH)>.01)){const caption=target.querySelector('small');if(caption)caption.innerHTML=`Page Size: ${fmt(paperW)} × ${fmt(paperH)} ${unit}<br>`+caption.innerHTML;}}
     if(!workspace){
       const svg=target.querySelector('svg'),content=svg.querySelector(':scope > g[clip-path]');
       const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
       let cells='',stockGuideLayers='';
       for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
-        const cellW=section==='Layout'?layoutCellW:itemW,cellH=section==='Layout'?layoutCellH:itemH;
+        const cellW=layoutSized?layoutCellW:itemW,cellH=layoutSized?layoutCellH:itemH;
         const lx=x+((page?.left_mm||0)+c*(cellW+(page?.gap_x_mm||0)))*scale,ly=y+((page?.top_mm||0)+r*(cellH+(page?.gap_y_mm||0)))*scale,lw=cellW*scale,lh=cellH*scale;
         const shape=itemDesign.label_shape||'rectangle',radius=Math.min(lw/2,lh/2,Math.max(0,Number(itemDesign.corner_radius_mm??2))*scale);
         const cellShape=shape==='ellipse'?`<ellipse data-preview-cell="true" data-label-shape="ellipse" cx="${lx+lw/2}" cy="${ly+lh/2}" rx="${lw/2}" ry="${lh/2}" fill="white" stroke="#222" stroke-width=".8"/>`:shape==='circle'?`<circle data-preview-cell="true" data-label-shape="circle" cx="${lx+lw/2}" cy="${ly+lh/2}" r="${Math.min(lw,lh)/2}" fill="white" stroke="#222" stroke-width=".8"/>`:`<rect data-preview-cell="true" data-label-shape="${shape}" x="${lx}" y="${ly}" width="${lw}" height="${lh}" rx="${shape==='rounded'?radius:0}" fill="white" stroke="#222" stroke-width=".8"/>`;
@@ -221,7 +252,7 @@
         }
         content.insertAdjacentHTML('beforeend',`<g data-die-cut-guides="true" pointer-events="none">${cuts}</g>`);
       }
-      const transforms=[];if(template.print_orientation==='inverted')transforms.push(`rotate(180 ${x+w*scale/2} ${y+h*scale/2})`);if(template.mirror)transforms.push(`translate(${2*x+w*scale} 0) scale(-1 1)`);content.setAttribute('transform',transforms.join(' '));
+      const transforms=[];if(template.print_orientation==='inverted')transforms.push(`rotate(180 ${x+w*scale/2} ${y+h*scale/2})`);{const mirrorW=setupRollMedia&&!layoutSized&&rollEdge-x<w*scale?rollEdge-x:w*scale;if(template.mirror)transforms.push(`translate(${2*x+mirrorW} 0) scale(-1 1)`);}content.setAttribute('transform',transforms.join(' '));
       if(template.negative){const filter=document.createElementNS('http://www.w3.org/2000/svg','filter');filter.id=id+'negative';filter.innerHTML='<feColorMatrix type="matrix" values="-1 0 0 0 1 0 -1 0 0 1 0 0 -1 0 1 0 0 0 1 0"/>';svg.querySelector('defs').append(filter);content.setAttribute('filter',`url(#${filter.id})`);}
       const stock=template.stock||{},linerLeft=Math.max(0,Number(stock.liner_left_mm)||0)*scale,linerRight=Math.max(0,Number(stock.liner_right_mm)||0)*scale;
       if(section==='Stock'){svg.insertAdjacentHTML('beforeend',`<g data-stock-type="${escape(stock.type||'die-cut')}"><rect data-liner="left" x="${x-linerLeft}" y="${y}" width="${linerLeft}" height="${h*scale}" fill="#b5c6d8" opacity=".7"/><rect data-liner="right" x="${edge}" y="${y}" width="${linerRight}" height="${h*scale}" fill="#b5c6d8" opacity=".7"/>${stock.type==='black-mark'?`<rect data-black-mark="true" x="${x}" y="${bottom+3}" width="${Math.min(w*scale,30)}" height="5" fill="#111"/>`:stock.type==='continuous'?'<text x="125" y="310" text-anchor="middle" font-size="10">Continuous media ↓</text>':`<path data-stock-gap="true" d="M${x} ${bottom+5}H${edge}" stroke="#07883f" stroke-width="1.8" stroke-dasharray="2.5 1.5"/><path data-gap-dimension="true" d="M${edge+2} ${bottom}V${bottom+7}" fill="none" stroke="#07883f" stroke-width="1.2" marker-start="url(#${id}gapArrow)" marker-end="url(#${id}gapArrow)"/><text data-gap-label="true" x="${edge+5}" y="${bottom+4}" dominant-baseline="middle" fill="#07883f" font-size="6" font-weight="700">Gap</text>`}</g>`);}
@@ -296,11 +327,15 @@
     }
   }
   window.PaperPreview={render,renderReferenceRoll,renderSingleSheet};
+  // Preview Settings borrows the Page Setup paper preview, including its pane size and caption style.
+  {const look=document.createElement('style');look.textContent='.modal-paper-preview.page-setup-look{box-sizing:border-box;padding:6px 0 6px 6px;align-self:start;overflow:hidden;scrollbar-gutter:auto}.workspace-dialog.preview-settings-dialog[open]{box-sizing:border-box;display:flex;flex-direction:column;width:min(780px,94vw);height:min(606px,92vh);max-height:92vh}.preview-settings-dialog>.modal-preview-layout{flex:1;min-height:0;overflow:hidden}.preview-settings-dialog .dialog-body{min-height:0;max-height:none;overflow:auto}.preview-settings-dialog>header,.preview-settings-dialog>footer{flex-shrink:0}.modal-preview-layout.page-setup-preview-layout{grid-template-columns:minmax(0,1fr) 210px;column-gap:6px}.modal-paper-preview.page-setup-look>svg{height:270px}.modal-paper-preview.page-setup-look>svg[data-compact-page-preview]{height:auto;max-height:220px}.modal-paper-preview.page-setup-look:has(svg[data-compact-page-preview]){padding-top:0}.modal-paper-preview.page-setup-look small{font-size:10px;margin-top:4px}.modal-paper-preview.page-setup-look .nw-stock-preview linearGradient[id$="background"] stop:first-child{stop-color:#c4d5ec}.modal-paper-preview.page-setup-look .nw-stock-preview linearGradient[id$="background"] stop:last-child{stop-color:#8aa2c4}';document.head.append(look);}
   const style=document.createElement('style');style.textContent='#pageSetupDialog .nw-stock-preview linearGradient[id$="background"] stop:first-child{stop-color:#c4d5ec}#pageSetupDialog .nw-stock-preview linearGradient[id$="background"] stop:last-child{stop-color:#8aa2c4}#pageSetupDialog .nw-stock-preview linearGradient[id$="fadeTop"] stop:first-child{stop-color:#c4d5ec}#pageSetupDialog .nw-stock-preview linearGradient[id$="fadeBottom"] stop:last-child{stop-color:#8aa2c4}.modal-preview-layout{display:grid;grid-template-columns:minmax(0,1fr) 338px;align-items:start}.modal-paper-preview{padding:12px;min-width:0;position:sticky;top:0;text-align:center}.modal-paper-preview>svg{width:100%;height:442px;display:block;border:1px solid #88939e}.modal-paper-preview small{display:block;font-size:11px;line-height:1.8;margin-top:9px;color:var(--text)}.margin-dimension{stroke:#252a30;stroke-width:.85;fill:none}.layout-gap-dimension{stroke:#252a30;stroke-width:1.2;fill:none}.margin-dimension-label{fill:#252a30;font:8px "Segoe UI",sans-serif;font-weight:600;paint-order:stroke;stroke:#ededed;stroke-width:2.5;stroke-linejoin:round}#pageSetupDialog>.modal-preview-layout{align-items:start;min-width:0;min-height:0;height:100%;overflow:hidden}#pageSetupDialog>.modal-preview-layout>main{box-sizing:border-box;width:100%;height:100%;min-width:0;min-height:0;max-height:none;overflow:auto;overflow-x:hidden;scrollbar-width:none;scrollbar-gutter:auto}#pageSetupDialog>.modal-preview-layout>main::-webkit-scrollbar{display:none;width:0;height:0}#pageSetupDialog .modal-paper-preview{box-sizing:border-box;min-height:0;max-height:100%;overflow:hidden;scrollbar-gutter:auto}#pageSetupDialog main{min-width:0}#stockPreview,#stockSizeNote{display:none!important}#newLabelWizard .nw-body{grid-template-columns:minmax(0,1fr) 338px}#newLabelWizard aside{display:block;background:none;padding:0}#newLabelWizard aside svg{max-height:442px;height:auto;width:100%}#newLabelWizard{width:min(850px,96vw)}@media(max-width:650px){.modal-preview-layout{grid-template-columns:minmax(0,1fr) 234px}.modal-paper-preview{padding:6px}.modal-paper-preview>svg{height:325px}#newLabelWizard .nw-body{grid-template-columns:minmax(0,1fr) 234px}#newLabelWizard aside{display:block}}';document.head.append(style);
   function attach(dialog,content,provider,artwork=false){
     if(!content)return;const wrapper=document.createElement('div');wrapper.className='modal-preview-layout';content.before(wrapper);wrapper.append(content);const aside=document.createElement('aside');aside.className='modal-paper-preview';wrapper.append(aside);
-    const workspace=dialog.querySelector('header strong')?.textContent==='Preview Settings';
-    const update=()=>{if(!dialog.open)return;const tab=dialog.querySelector('nav button[aria-selected=true]'),section=dialog.id==='pageSetupDialog'&&tab?.id.startsWith('tab')?tab.id.slice(3):tab?.textContent||'Layout';render(aside,provider(),typeof measureUnit==='function'?measureUnit():'mm',artwork,workspace,section);};
+    // Preview Settings shows exactly the same paper preview as Page Setup (Layout), not a separate workspace drawing.
+    const samePaperAsPageSetup=dialog.querySelector('header strong')?.textContent==='Preview Settings';
+    if(samePaperAsPageSetup){dialog.classList.add('preview-settings-dialog');wrapper.classList.add('page-setup-preview-layout');aside.dataset.paperLook='page-setup';aside.classList.add('page-setup-look');}
+    const update=()=>{if(!dialog.open)return;const tab=dialog.querySelector('nav button[aria-selected=true]'),section=samePaperAsPageSetup?'Layout':dialog.id==='pageSetupDialog'&&tab?.id.startsWith('tab')?tab.id.slice(3):tab?.textContent||'Layout';render(aside,provider(),typeof measureUnit==='function'?measureUnit():'mm',artwork,false,section);};
     const changed=event=>{
       const designControl=dialog.id==='pageSetupDialog'&&event.target.matches('#setupSeparateSides,#setupBackRotate,#setupPageTemplate,#setupDesignScope');
       // These controls commit from their own change handlers. Reading the
@@ -317,6 +352,7 @@
     new MutationObserver(update).observe(document.body,{attributes:true,attributeFilter:['class']});
     document.addEventListener('preview-updated',update);
   }
+  const matchingPreviewStyle=document.createElement('style');matchingPreviewStyle.textContent='@media(max-width:480px){.modal-preview-layout.page-setup-preview-layout{grid-template-columns:minmax(0,1fr) 34%}.modal-paper-preview.page-setup-look>svg{height:210px}}';document.head.append(matchingPreviewStyle);
   window.PaperPreview.attach=attach;
   attach(document.getElementById('pageSetupDialog'),document.querySelector('#pageSetupDialog main'),()=>editing);
   for(const dialog of document.querySelectorAll('.workspace-dialog'))if(!/History/.test(dialog.querySelector('header strong')?.textContent||''))attach(dialog,dialog.querySelector('.dialog-body'),()=>editing,true);

@@ -3,13 +3,11 @@
 (() => {
   window.QLabelBrandUi = {
     templateLibraryTitle: 'Label templates',
-    templateLibrarySubtitle: 'Browse designs from your Q LABEL library',
-    templateLibraryDialogTitle: 'Label templates — Q LABEL',
-    stockImportedCatalogLabel: 'Manufacturer catalog',
+    templateLibrarySubtitle: 'Browse designs from your Q-Label library',
+    templateLibraryDialogTitle: 'Label templates — Q-Label',
+    // The library holds only Q-Label's own templates.
+    templateLibraryEnabled: true,
+    stockImportedCatalogLabel: 'Common sizes',
     dataEntryEmptyHint: 'Add fields from an imported data entry form.',
-    wizardLibraryNotice:
-      'Some library designs open for preview only until Q LABEL finishes import support for that file.',
-    filterIconsBase: 'assets/template-browser',
-    usePackagedFilterIcons: true,
   };
 })();

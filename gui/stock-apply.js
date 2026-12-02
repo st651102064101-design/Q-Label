@@ -10,8 +10,7 @@
     if (Number(stock.placeholder_or_border_mm) > 0) {
       return Math.min(max, Number(stock.placeholder_or_border_mm));
     }
-    // BarTender roll wizard preview uses ~1/8" corner arcs on die-cut rectangles
-    // (calibrated against ADES AG 040312fo vs the prior 16% heuristic).
+    // Die-cut roll and page labels are drawn with small rounded corners: 8% of the short side, at most 1/8 inch.
     if (stock.shape === 0 && String(stock.printer_type || 'Roll') === 'Roll') {
       const shortSide = Math.min(stock.width_mm, stock.height_mm);
       return Math.min(max, shortSide * 0.08, 3.175);

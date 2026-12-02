@@ -5,6 +5,18 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {JSDOM}=require('jsdom');
 
+test('missing recent files show a clear status and remain removable in both views',async()=>{
+ const dom=new JSDOM('<!doctype html><body></body>',{runScripts:'dangerously',pretendToBeVisual:true,url:'http://localhost'}),w=dom.window;
+ const loaded=[];let removed='';
+ w.projectHomeData=()=>({templates:[{file:'lost.qlabel',name:'Lost label',path:'D:\\Labels\\lost.qlabel',missing:true,editable:true,width_mm:0,height_mm:0},{file:'present.qlabel',name:'Present label',editable:true,width_mm:40,height_mm:20}]});
+ w.zebra={loadTemplateRaw:async file=>{loaded.push(file);return null;}};w.confirmAction=async()=>true;w.removeProjectFromRecent=async file=>{removed=file;return {ok:true};};
+ w.eval(fs.readFileSync(require.resolve('../gui/project-home'),'utf8'));await w.showProjectHome();
+ const recent=w.document.getElementById('phRecent'),missing=recent.querySelector('[data-template-file="lost.qlabel"]'),present=recent.querySelector('[data-template-file="present.qlabel"]');
+ assert.equal(missing.getAttribute('aria-label'),'File not found: Lost label');assert.equal(missing.title,'File not found: D:\\Labels\\lost.qlabel');assert.match(missing.querySelector('.ph-project-name').textContent,/^File not found — Lost label$/);assert.equal(missing.querySelector('small').textContent,'File not found');assert.ok(missing.querySelector('.ph-thumb svg'));assert.ok(!missing.textContent.includes('0 × 0'));assert.equal(present.querySelector('.ph-project-name').textContent,'Present label');assert.deepEqual(loaded,['present.qlabel']);
+ w.document.querySelector('[data-home-view="grid"]').click();assert.equal(recent.dataset.view,'grid');assert.ok(missing.querySelector('.ph-thumb svg'));
+ w.document.querySelector('[data-home-view="list"]').click();assert.equal(recent.dataset.view,'list');missing.querySelector('.ph-delete').click();await new Promise(resolve=>setImmediate(resolve));assert.equal(removed,'lost.qlabel');dom.window.close();
+});
+
 test('recent projects switch between grid and accessible list and retain the preference',async()=>{
  const dom=new JSDOM('<!doctype html><body></body>',{runScripts:'dangerously',pretendToBeVisual:true,url:'http://localhost'}),w=dom.window;let opened='';
  w.projectHomeData=()=>({templates:[{file:'one.json',name:'One',width_mm:40,height_mm:20,editable:true}],recentFiles:[{file:'one.json',accessedAt:'2026-10-20T12:00:00Z'}]});w.zebra={loadTemplateRaw:async()=>null};w.selectProjectTemplate=async file=>{opened=file;return true;};
@@ -165,7 +177,7 @@ test('home brand image uses an SVG included in the packaged GUI',()=>{
 });
 
 test('missing recent project gives a missing-file dialog and does not switch projects',async()=>{
- const src=fs.readFileSync(require.resolve('../gui/renderer'),'utf8');const start=src.indexOf('function recentProjectKey('),end=src.indexOf('\nfunction setPreviewLoading(',src.indexOf('async function selectTemplate(',start));const fn=src.slice(start,end);const calls=[];const c={templates:[{file:'gone.json',name:'gone',path:'C:\\Users\\test\\Documents\\gone.json',missing:true}],current:{file:'open.json'},window:{getCloseState:()=>({dirty:false}),alert:message=>calls.push(message),prepareEditorNavigation:async()=>true},setPreviewLoading(){},rememberPrintPage(){throw Error('must not change project')},dismissStartupPresentation(){},console};require('node:vm').runInNewContext(fn,c);assert.equal(await c.selectTemplate('gone.json'),false);assert.equal(c.current.file,'open.json');assert.match(calls[0],/gone\.json/);assert.match(calls[0],/moved|renamed|deleted/i);
+ const src=fs.readFileSync(require.resolve('../gui/renderer'),'utf8');const start=src.indexOf('function recentProjectKey('),end=src.indexOf('\nfunction setPreviewLoading(',src.indexOf('async function selectTemplate(',start));const fn=src.slice(start,end);const calls=[];const c={templates:[{file:'gone.json',name:'gone',path:'C:\\Users\\test\\Documents\\gone.json',missing:true}],current:{file:'open.json'},window:{getCloseState:()=>({dirty:false}),alertAction:async options=>calls.push(options),prepareEditorNavigation:async()=>true},setPreviewLoading(){},rememberPrintPage(){throw Error('must not change project')},dismissStartupPresentation(){},console};require('node:vm').runInNewContext(fn,c);assert.equal(await c.selectTemplate('gone.json'),false);assert.equal(c.current.file,'open.json');assert.equal(calls[0].title,'File not found');assert.match(calls[0].message,/gone\.json/);assert.match(calls[0].message,/moved|renamed|deleted/i);
 });
 
 test('recent-row close hides saved and missing projects without deleting files',async()=>{
@@ -208,7 +220,7 @@ test('normal shortcut startup shows Project Home instead of a blank label',()=>{
  assert.match(source,/getLaunchLabelPath/);
  assert.doesNotMatch(source,/const startFile = \(settings\.lastTemplate/);
  assert.doesNotMatch(source,/else \{\s*openEditor\(blankTemplate\(\)\)/);
- assert.match(source,/if \(!openingDocument && !labelDocumentLaunchActive\) \{ window\.dismissNewLabelWizard\?\.\(\); window\.__QLABEL_STARTUP_SETTLED__ = true; window\.showProjectHome\?\.\(\); \}/);
+ assert.match(source,/if \(!openingDocument && !labelDocumentLaunchActive\) \{ window\.dismissNewLabelWizard\?\.\(\); window\.__QLABEL_STARTUP_SETTLED__ = true; if \(!editing && !\(await restoreAfterHotReload\(\)\)\) window\.showProjectHome\?\.\(\); \}/);
  assert.match(home,/qlabel-startup-home'\)\)revealStartupHome\(\)/);
  assert.match(html,/qlabel-startup-home/);
  assert.match(html,/frame\?\.classList\.remove\("preview-loading"\)/);
@@ -352,4 +364,34 @@ test('startup skeleton sweeps left to right and mirrors the Home sections',()=>{
  assert.match(html,/@keyframes homeSkeletonShimmer\{from\{background-position:120% 0\}to\{background-position:-120% 0\}\}/);
  assert.doesNotMatch(html,/qlabel-startup-home #startupHomeSkeleton i,[\s\S]{0,160}animation: none !important/);
  for(const part of ['sk-brand','sk-ico','sk-toggle','sk-section-end'])assert.ok(html.includes(part),part);
+});
+
+test('a reload for a source change reopens the open label instead of the project chooser',()=>{
+ const source=fs.readFileSync(require.resolve('../gui/renderer'),'utf8');
+ const home=fs.readFileSync(require.resolve('../gui/project-home'),'utf8');
+ const main=fs.readFileSync(require.resolve('../gui/main'),'utf8');
+ assert.match(source,/qlabel\.hotReloadRestore/);
+ assert.match(source,/window\.prepareHotReload=\(\)=>\{[\s\S]*sessionStorage\.setItem\(HOT_RELOAD_RESTORE_KEY/);
+ assert.match(source,/async function restoreAfterHotReload\(\)/);
+ assert.match(source,/await restoreAfterHotReload\(\)/);
+ // The late "project list is ready" reveal must not cover a label that is already open.
+ assert.match(home,/function revealStartupHome\(\)\{[\s\S]*?if\(typeof editing!=='undefined'&&editing\)\{liftStartupCover\(\);return;\}/);
+ // A dropped file or link must never navigate the window away from the app page.
+ assert.match(main,/webContents\.on\('will-navigate'/);
+ // While the label reopens after such a reload the project-chooser skeleton must not cover the window.
+ const html=fs.readFileSync(require.resolve('../gui/index.html'),'utf8');
+ assert.match(html,/qlabel\.hotReloadRestore[\s\S]*?if\(reopening\)\{document\.getElementById\("startupHomeSkeleton"\)\?\.remove\(\);return;\}/);
+});
+
+test('the window is never reloaded by the app: the source-file watcher and its reload were removed, and Ctrl+R and F5 are blocked',()=>{
+ const main=fs.readFileSync(require.resolve('../gui/main'),'utf8');
+ assert.doesNotMatch(main,/watchEditorFiles|QLABEL_HOT_RELOAD|reloadIgnoringCache/);
+ assert.match(main,/String\(input\.key\)\.toLowerCase\(\) === 'f5'/);
+});
+test('a drag that starts on the grey workspace draws a selection rectangle and a double click on the inline text editor opens Properties',()=>{
+ const source=fs.readFileSync(require.resolve('../gui/renderer'),'utf8');
+ assert.match(source,/_qlabelOutsideMarqueeBound[\s\S]{0,400}startMarqueeSelection\(event,live\)/);
+ assert.match(source,/marquee\.className = 'marquee-box'/,'the rubber band is a screen-space box that can leave the paper');
+ assert.match(source,/const editorTarget=event\.target\.closest\?\.\('#canvasTextEditor'\)/);
+ assert.match(source,/document\.addEventListener\('dblclick',event=>\{if\(event\.target\.closest\?\.\('#canvasTextEditor'\)/);
 });

@@ -41,14 +41,17 @@ test('disabled ribbon commands, fields, groups and unavailable formatting remain
   dom.window.close();
 });
 
-test('every editor ribbon tab, including Picture, remains available in the tab strip',()=>{
+test('every editor ribbon tab is created, and Picture is contextual to a selected picture',()=>{
   const root=path.resolve(__dirname,'..'),html=fs.readFileSync(path.join(root,'gui/index.html'),'utf8');
   const source=fs.readFileSync(path.join(root,'gui/ribbon.js'),'utf8');
   const tabNames=['File','Home','Insert','Layout','Picture','Data','View','Tools','Help'];
   for(const name of tabNames){
     assert.ok(source.includes(`tab('${name}')`),`${name} panel is created by Ribbon`);
   }
-  assert.doesNotMatch(source,/pictureButton\.hidden\s*=\s*true|pictureButton\.hidden\s*=\s*!isPicture/,'Picture tab is not hidden outside picture selection');
+  // The Picture tab is contextual: hidden at start, shown only while a picture is selected.
+  assert.match(source,/pictureButton\.hidden=true;pictureButton\.style\.display='none'/,'Picture tab starts hidden');
+  assert.match(source,/pictureButton\.hidden=!isPicture/,'Picture tab follows picture selection');
+  assert.match(source,/pictureButton\.style\.display=isPicture\?'':'none'/);
   assert.doesNotMatch(html,/\.edbar\s+:is\(button,input,select\):disabled\s*\{[^}]*display\s*:\s*none/i,'disabled ribbon controls are not globally hidden');
 });
 test('Insert ribbon has no standalone SVG tool and retains Picture and other drawing tools',()=>{
@@ -110,3 +113,9 @@ test('ribbon project title expands to the available space before Search and upda
   assert.equal(dom.window.getComputedStyle(document.getElementById('edTitle')).textOverflow,'ellipsis','long title truncates cleanly');
   dispose();dom.window.close();
 });
+
+test('selection-bound ribbon buttons use the same selection rule as deleteSelectedElement',()=>{
+  const source=fs.readFileSync(path.join(__dirname,'../gui/ribbon.js'),'utf8');
+  assert.match(source,/Number\.isInteger\(editorSel\)&&editing\.elements\?\.\[editorSel\]\?1:0/,'a lone editorSel enables Delete object even when the selection set is empty');
+});
+test('dev start and gui both use the Q-Label launcher',()=>{const pkg=require('../package.json');assert.equal(pkg.scripts.start,'node scripts/launch-qlabel.js');assert.equal(pkg.scripts.gui,pkg.scripts.start);assert.equal(pkg.scripts.prestart,undefined);assert.equal(pkg.scripts.pregui,undefined);});

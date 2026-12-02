@@ -7,7 +7,7 @@ const vm = require('node:vm');
 test('first text edit keeps the insertion undo point but snapshots existing or independently changed objects', () => {
   const source=fs.readFileSync(require.resolve('../gui/renderer.js'),'utf8');
   const start=source.indexOf("input.addEventListener('input',()=>{",source.indexOf('function focusTextProperty('));
-  const end=source.indexOf('\n  const applyTypographyFromElement=',start);
+  const end=source.indexOf('\n  const refreshCanvasTextLayoutFromElement=',start);
   assert.ok(start>=0&&end>start);
   const callback=source.slice(start,end).replace("input.addEventListener('input',",'').replace(/\);\s*$/,'');
   const run=(depth,undoLength)=>{let snapshots=0;const context={editing:{elements:[{type:'text',text:'Text',font_family:'Arial'}]},index:0,textSnapshotTaken:false,initialInsertionHistoryDepth:depth,undoStack:Array(undoLength),pushSnapshot(){snapshots++;},input:{value:'Hello'},syncLiveTextWidth(){},clickToType:false,dataEditPaperTyping:false,touchEditor(){}};vm.createContext(context);vm.runInContext('('+callback+')()',context);return {snapshots,text:context.editing.elements[0].text};};

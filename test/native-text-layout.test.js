@@ -12,8 +12,8 @@ test('native text anchor tracks edited content width without changing original p
  const a=api.computeBoxes({elements:[el]},{} )[0];el.text='ABCDEF';const b=api.computeBoxes({elements:[el]},{} )[0];
  assert.ok(Math.abs((a.x+a.w/2)-40)<1e-9);assert.ok(Math.abs((b.x+b.w/2)-40)<1e-9);assert.equal(b.y,30);assert.ok(b.w>a.w);
 });
-test('single-line text shrinks to stay inside its text box width',()=>{
- const api=preview(),el={type:'text',text:'DANGER',font_family:'Arial',font_size_pt:48,bold:true,x_mm:0,y_mm:0,text_wrap:false,text_auto_fit:false,text_box_width_mm:8,text_box_height_mm:12,width_mm:8,height_mm:12};
+test('single-line text with Auto Fit shrinks to stay inside its text box width',()=>{
+ const api=preview(),el={type:'text',text:'DANGER',font_family:'Arial',font_size_pt:48,bold:true,x_mm:0,y_mm:0,text_wrap:false,text_auto_fit:true,text_box_width_mm:8,text_box_height_mm:12,width_mm:8,height_mm:12};
  const svg=api.renderElement(el,203,{},{}),size=Number((svg.match(/font-size="([^"]+)"/)||[])[1]);
  assert.ok(size>0);
  const natural=48*25.4/72;
@@ -66,4 +66,13 @@ test('circle text uses the same ellipse and letter size as the menu tile',()=>{
 test('html markup draws bold text inside the wrap box',()=>{
  const api=preview(),svg=api.renderElement({type:'text',text:'Sample <b>Text</b>',font_family:'Arial',text_markup:'html',text_wrap:true,text_box_width_mm:36,text_box_border:true},203,{},{});
  assert.match(svg,/font-weight="700"/);assert.match(svg,/>T<\/text>/);
+});
+test('the text box frame of a tool preset is a design aid and is not drawn in preview, export or print pages',()=>{
+ const api=preview(),el={type:'text',text:'AaBbCc',font_family:'Times New Roman',text_effect:'Arch up',text_box_width_mm:28,text_box_height_mm:14,text_box_border:true,x_mm:2,y_mm:2};
+ assert.match(api.renderElement(el,203,{},{}),/data-text-box="true"/,'the tool tile preview still shows the frame');
+ for(const extras of [{paperPage:true,designSheet:true},{mode:'print',paperPage:true,designSheet:true}]){
+  const page=api.renderPreviewSVG({width_mm:50,height_mm:30,dpi:203,elements:[el]},{},null,{},extras);
+  assert.doesNotMatch(page,/data-text-box/,'the placed object has no light-green frame on the page');
+  assert.equal((page.match(/<text /g)||[]).length,6,'the glyphs are still drawn');
+ }
 });

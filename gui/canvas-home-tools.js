@@ -37,8 +37,33 @@
   /** Select (mouse) via A when Data Edit is armed but the user has not started typing yet. */
   function canShortcutActivateSelect() {
     if (!root.DataEditTool?.isActive?.()) return false;
+    // A paper text box that is open takes the letters as typing; the A key must never switch tools while it exists.
+    if (document.getElementById('canvasTextEditor')?.isConnected) return false;
     return canvasInlineEditorEmpty();
   }
+
+  // Select commits an active inline edit before changing tools. A user who has typed text
+  // must never lose it merely by returning to the mouse selection tool.
+  function commitPaperTyping() {
+    const typing = document.getElementById('canvasTextEditor');
+    if (typing?.isConnected) {
+      if (root.CanvasTextEditor?.commit) root.CanvasTextEditor.commit();
+      else typing.blur();
+    }
+    const barcodeTyping = document.getElementById('canvasBarcodeEditor');
+    if (barcodeTyping?.isConnected) barcodeTyping.blur();
+    // The caret and selection helpers live outside the label; hide any left behind so no caret keeps blinking after Select.
+    for (const id of ['canvasTextCaret', 'canvasTextSelection', 'canvasBarcodeCaret', 'canvasBarcodeCaretLine']) {
+      const helper = document.getElementById(id);
+      if (helper && !(typing?.isConnected) && !(barcodeTyping?.isConnected)) helper.hidden = true;
+    }
+  }
+  // Pressing Select runs before the editor naturally loses focus, so commit on press.
+  document.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || !event.target?.closest?.('.canvas-select-tool-toggle')) return;
+    // Switching on press prevents a native blur from rebuilding the ribbon under the pointer.
+    activateSelect({ focusPreview: false });
+  }, true);
 
   function activateSelect(options = {}) {
     selectPreferred = true;
@@ -47,6 +72,9 @@
     } else {
       root.cancelSidebarPlacement?.();
     }
+    // Data Edit owns the object commands. Leave that mode before committing so the commit redraw
+    // cannot briefly expose Cut, Copy, Paste, Duplicate, or Delete object in the ribbon.
+    commitPaperTyping();
     syncButtons();
     if (options.focusPreview !== false) {
       document.getElementById('previewFrame')?.focus({ preventScroll: true });

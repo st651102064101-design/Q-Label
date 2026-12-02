@@ -50,3 +50,18 @@ test('picture artwork is clipped to the object frame when rotated', () => {
   assert.match(svg, /overflow="hidden"/);
   assert.match(svg, /data-color-picture="true"/);
 });
+
+test('editor design view shows artwork that overflows the label, print view stays clipped', () => {
+  const w = new JSDOM('', { runScripts: 'outside-only' }).window;
+  w.eval(fs.readFileSync(path.join(__dirname, '../gui/object-data.js'), 'utf8'));
+  w.eval(fs.readFileSync(path.join(__dirname, '../gui/preview.js'), 'utf8'));
+  const template = {
+    width_mm: 50,
+    height_mm: 25,
+    elements: [{ type: 'box', x_mm: 40, y_mm: 5, width_mm: 30, height_mm: 8 }],
+  };
+  const editor = w.LabelPreview.renderPreviewSVG(template, {}, [0], {}, { designSheet: true, editorPlaceholders: true });
+  assert.doesNotMatch(editor, /clip-path="url\(#label-content-clip\)"/);
+  const design = w.LabelPreview.renderPreviewSVG(template, {}, [0], {}, { designSheet: true });
+  assert.match(design, /clip-path="url\(#label-content-clip\)"/);
+});

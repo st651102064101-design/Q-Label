@@ -12,12 +12,12 @@
         case 'database-missing':throw Error('Data source '+name+': database connection is unavailable or deleted.');
         case 'date':{
           const pattern=source.format||'YYYY-MM-DD';
-          if(window.SourceTypes){value=window.SourceTypes.parseAndFormat(now,{kind:'date',pattern,locale:source.locale||'en-US',timeZone:source.timeZone==='UTC'?'UTC':undefined},{locale:source.locale,timeZone:source.timeZone==='UTC'?'UTC':undefined}).text;}
+          if(typeof window!=='undefined'&&window.SourceTypes){value=window.SourceTypes.parseAndFormat(now,{kind:'date',pattern,locale:source.locale||'en-US',timeZone:source.timeZone==='UTC'?'UTC':undefined},{locale:source.locale,timeZone:source.timeZone==='UTC'?'UTC':undefined}).text;}
           else value=format(pattern);break;
         }
         case 'time':{
           const pattern=source.format||'HH:mm:ss';
-          if(window.SourceTypes){value=window.SourceTypes.parseAndFormat(now,{kind:'time',pattern,locale:source.locale||'en-US',timeZone:source.timeZone==='UTC'?'UTC':undefined},{locale:source.locale,timeZone:source.timeZone==='UTC'?'UTC':undefined}).text;}
+          if(typeof window!=='undefined'&&window.SourceTypes){value=window.SourceTypes.parseAndFormat(now,{kind:'time',pattern,locale:source.locale||'en-US',timeZone:source.timeZone==='UTC'?'UTC':undefined},{locale:source.locale,timeZone:source.timeZone==='UTC'?'UTC':undefined}).text;}
           else value=format(pattern);break;
         }
         case 'serial':value=String(Number(source.start??1)+Number(source.step??1)*Number(context.serialIndex??context.index??0)).padStart(Number(source.digits||0),'0');break;

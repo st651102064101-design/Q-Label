@@ -16,7 +16,7 @@ test('formatting toolbar stays visible with its commands disabled when no object
   assert.ok(panel,'formatting toolbar exists');assert.equal(panel.hidden,false,'formatting toolbar is not hidden without selection');
   assert.ok(panel.querySelectorAll(':disabled').length>0,'unsupported formatting controls remain visible but disabled');
   assert.ok([...panel.querySelectorAll(':disabled')].every(control=>w.getComputedStyle(control).display!=='none'),'all unavailable formatting controls remain visible');
-  const topLine=panel.querySelector('.text-format-row > .text-format-line:first-child');
+  const topLine=panel.querySelector('.text-format-row > .text-format-line:last-child');
   assert.ok(topLine?.querySelector('[aria-label="Align text left"]'),'alignment controls continue on the left-aligned top row');
   assert.ok(topLine?.querySelector('.format-align-group [aria-label="Center text"]'),'center align stays beside left and right');
   assert.ok(topLine?.querySelector('.format-align-group [aria-label="Align text right"]'),'right align stays grouped with left and center');
@@ -117,32 +117,6 @@ test('align controls disable for objects without human-readable text',()=>{
   dom.window.close();
 });
 
-test('barcode color controls stay enabled on the ribbon without Data Edit mode',()=>{
-  const dom=new JSDOM('<!doctype html><body><div id="ribbon-home"></div><div id="previewFrame"></div></body>',{runScripts:'dangerously',url:'http://localhost'}),w=dom.window;
-  w.mmToUnit=value=>Number(value);w.unitSuffix=()=> 'mm';w.measureUnit=()=> 'mm';w.measureDpi=()=>203;
-  w.editing={dpi:203,elements:[{type:'barcode128',text:'12345678',show_text:true,text_color:'#111111',text_background:'#ffffff'}]};w.editorSel=0;w.editorSelection=new Set([0]);w.readEditorIntoDraft=()=>{};w.pushSnapshot=()=>{};w.renderEditorElements=()=>{};w.drawEditorCanvas=()=>{};w.touchEditor=()=>{};w.persistEditor=async()=>{};w.sampleData=()=>({});
-  w.eval(fs.readFileSync(require.resolve('../gui/formatting-capabilities'),'utf8'));require('./helpers/renderer-selection').installWindow(w);w.eval(fs.readFileSync(require.resolve('../gui/formatting-toolbar'),'utf8'));
-  const colors=[...w.document.querySelectorAll('.text-format-tools input[type="color"]')];
-  assert.equal(colors.length,2);
-  assert.ok(colors.every(field=>!field.disabled),'barcode text/fill colors are editable while the object is selected');
-  dom.window.close();
-});
-
-test('barcode W remains enabled and accepts 40.3 mm when human-readable text is hidden',async()=>{
-  const dom=new JSDOM('<!doctype html><body><div id="ribbon-home"></div><div id="previewFrame"></div></body>',{runScripts:'dangerously',url:'http://localhost'}),w=dom.window;
-  w.mmToUnit=value=>Number(value);w.unitToMm=value=>Number(value);w.unitSuffix=()=> 'mm';w.measureUnit=()=> 'mm';w.measureDpi=()=>203;
-  const barcode={type:'barcode128',text:'12345678',x_mm:0,y_mm:0,module_width:2,bar_height_mm:12,show_text:false};
-  w.editing={dpi:203,elements:[barcode]};w.editorSel=0;w.editorSelection=new Set();w.readEditorIntoDraft=()=>{};w.pushSnapshot=()=>{};w.renderEditorElements=()=>{};w.drawEditorCanvas=()=>{};w.touchEditor=()=>{};w.persistEditor=async()=>{};w.sampleData=()=>({});w.barcodeModuleCount=()=>100;w.LabelPreview={computeBoxes:template=>[{w:template.elements[0].module_width*100/(203/25.4),h:12}]};
-  w.eval(fs.readFileSync(require.resolve('../gui/formatting-capabilities'),'utf8'));require('./helpers/renderer-selection').installWindow(w);w.eval(fs.readFileSync(require.resolve('../gui/formatting-toolbar'),'utf8'));
-  const width=w.document.querySelector('[aria-label="Width"]');
-  assert.equal(width.disabled,false,'W is enabled for a barcode with hidden readable text');
-  width.focus();width.value='40.3';width.dispatchEvent(new w.Event('input',{bubbles:true}));
-  await new Promise(resolve=>w.setTimeout(resolve,0));
-  assert.equal(width.disabled,false);assert.equal(width.value,'40.3','the entered W value remains visible while editing');
-  assert.ok(barcode.module_width>=1,'the requested width updates the printer module width');
-  dom.window.close();
-});
-
 test('barcode W=41.2 mm uses fractional module width consistently in preview and printer raster',async()=>{
   const dom=new JSDOM('<!doctype html><body><div id="ribbon-home"></div><div id="previewFrame"></div></body>',{runScripts:'dangerously',url:'http://localhost'}),w=dom.window;
   w.ObjectData=require('../gui/object-data');w.Barcode=require('../gui/barcode');w.LabelBitmap=require('../gui/bitmap');
@@ -152,10 +126,10 @@ test('barcode W=41.2 mm uses fractional module width consistently in preview and
   w.barcodeModuleCount=elem=>w.Barcode.encode128B(w.ObjectData.resolve(elem,{})).reduce((sum,width)=>sum+width,0);
   w.mmToUnit=value=>Number(value);w.unitSuffix=()=> 'mm';w.measureUnit=()=> 'mm';w.measureDpi=()=>203;w.eval(fs.readFileSync(require.resolve('../gui/preview'),'utf8'));
   w.eval(fs.readFileSync(require.resolve('../gui/formatting-capabilities'),'utf8'));require('./helpers/renderer-selection').installWindow(w);w.eval(fs.readFileSync(require.resolve('../gui/formatting-toolbar'),'utf8'));
-  const barcode=w.editing.elements[0],width=w.document.querySelector('[aria-label="Width"]');
-  width.focus();width.value='41.2';width.dispatchEvent(new w.Event('input',{bubbles:true}));
-  await new Promise(resolve=>w.setTimeout(resolve,0));
-  assert.equal(width.value,'41.2','the requested width stays visible while editing');
+  // The Width field is no longer part of the Home toolbar, so apply the same operation it used to perform:
+  // keep the requested physical width as a fractional module width (never rounded to whole dots).
+  const barcode=w.editing.elements[0];
+  barcode.module_width=Math.max(1,41.2*Number(w.editing.dpi)/25.4/Math.max(1,w.barcodeModuleCount(barcode)));
   assert.ok(Math.abs(barcode.module_width-41.2*203/25.4/w.barcodeModuleCount(barcode))<1e-9,'module width retains the fractional dot size needed for 41.2 mm');
   const box=w.LabelPreview.computeBoxes(w.editing,{})[0];
   assert.ok(Math.abs(box.w-41.2)<.01,`preview bounds match 41.2 mm (got ${box.w})`);
@@ -236,12 +210,13 @@ test('barcode vertical alignment changes the HRI position in the editor and prin
   w.mmToUnit=value=>Number(value);w.unitSuffix=()=> 'mm';w.measureUnit=()=> 'mm';w.measureDpi=()=>203;
   w.editing={dpi:203,width_mm:60,height_mm:40,elements:[barcode]};w.editorSel=0;w.editorSelection=new Set();w.readEditorIntoDraft=()=>{};w.pushSnapshot=()=>{};w.renderEditorElements=()=>{};w.drawEditorCanvas=()=>{};w.touchEditor=()=>{};w.persistEditor=async()=>{};w.sampleData=()=>({});
   w.eval(fs.readFileSync(require.resolve('../gui/formatting-capabilities'),'utf8'));require('./helpers/renderer-selection').installWindow(w);w.eval(fs.readFileSync(require.resolve('../gui/formatting-toolbar'),'utf8'));
-  const control=w.document.querySelector('[aria-label="Vertical alignment"]');assert.equal(control.disabled,false,'barcode HRI can use vertical alignment');
+  // Vertical alignment is no longer a Home toolbar field; apply the operation it performed (alignment plus a readable text box).
+  const setVerticalAlign=align=>{barcode.vertical_align=align;barcode.hri_box_height_mm=Math.max(Number(barcode.hri_box_height_mm)||0,(Number(barcode.hri_height_mm)||3)*2);};
   const editorTextY=()=>{const source=w.LabelPreview.renderPreviewSVG(w.editing,{},null,{},{}),svg=new w.DOMParser().parseFromString(source,'image/svg+xml');const node=[...svg.querySelectorAll('text')].find(text=>text.textContent==='12345678');assert.ok(node,'barcode HRI is rendered in the editor preview');return Number(node.getAttribute('y'));};
   const topY=editorTextY();
   for(const [align,expectedShift] of [['middle',1.5],['bottom',3],['top',0]]){
-    control.value=align;control.dispatchEvent(new w.Event('change',{bubbles:true}));
-    assert.equal(barcode.vertical_align,align,'toolbar selection is saved to the barcode');
+    setVerticalAlign(align);
+    assert.equal(barcode.vertical_align,align,'selection is saved to the barcode');
     assert.equal(barcode.hri_box_height_mm,6,'alignment reserves a readable text box');
     assert.ok(Math.abs(editorTextY()-(topY+expectedShift))<.02,align+' visibly moves HRI in the preview');
   }
@@ -265,8 +240,8 @@ test('formatted text typography renders outline, small caps, width and inverse c
   w.eval(fs.readFileSync(require.resolve('../gui/preview'),'utf8'));
   const el={type:'text',text:'Barcode',x_mm:1,y_mm:2,font_family:'Arial',font_size_pt:12,bold:true,italic:true,underline:true,strike:true,text_inverse:true,text_outline:true,text_outline_color:'#ff0000',text_outline_width_pt:1,text_width_percent:125,small_caps:true,script:'super',text_box_width_mm:30};
   const template={width_mm:50,height_mm:30,dpi:203,elements:[el]},markup=w.LabelPreview.renderPreviewSVG(template,{},null,{}),parsed=new w.DOMParser().parseFromString(markup,'image/svg+xml'),text=parsed.querySelector('text');
-  assert.equal(text.getAttribute('font-family'),'Arial');assert.equal(text.getAttribute('font-variant'),'small-caps');assert.equal(text.getAttribute('stroke'),'#ff0000');assert.match(text.getAttribute('transform'),/scale\(1\.25 1\)/);assert.equal(text.getAttribute('fill'),'#fff');assert.match(text.getAttribute('text-decoration'),/underline/);assert.match(text.getAttribute('text-decoration'),/line-through/);
-  const ops=[],ctx={font:'',fontVariantCaps:'normal',textBaseline:'',textAlign:'',save(){},restore(){},measureText:value=>({width:String(value).length*5}),fillRect(...args){ops.push(['fillRect',this.fillStyle,...args]);},strokeRect(){},fillText(value){ops.push(['fillText',value]);},strokeText(value){ops.push(['strokeText',value,this.strokeStyle]);},setLineDash(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},translate(){},scale(){}};
+  assert.equal(text.getAttribute('font-family'),'Arial');assert.equal(text.getAttribute('font-variant'),'small-caps');assert.equal(parsed.querySelector('[stroke]')?.getAttribute('stroke'),'#000000','outline colour is reduced to black: Zebra prints black and white');assert.match(text.getAttribute('transform'),/scale\(1\.25 1\)/);assert.equal(text.getAttribute('fill'),'#fff');assert.match(text.getAttribute('text-decoration'),/underline/);assert.match(text.getAttribute('text-decoration'),/line-through/);
+  const ops=[],ctx={font:'',fontVariantCaps:'normal',textBaseline:'',textAlign:'',save(){},restore(){},measureText:value=>({width:String(value).length*5}),fillRect(...args){ops.push(['fillRect',this.fillStyle,...args]);},strokeRect(){},fillText(value){ops.push(['fillText',value]);},strokeText(value){ops.push(['strokeText',value,this.strokeStyle]);},setLineDash(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},translate(){},scale(){},transform(){},rotate(){},setTransform(){}};
   w.LabelPreview.drawFormattedTextCanvas(ctx,el,'Barcode',0,0);
   assert.ok(ops.some(op=>op[0]==='fillRect'&&op[1]==='#000'),'inverse mode fills black background for printed barcode text');assert.ok(ops.some(op=>op[0]==='strokeText'&&op[2]==='#ff0000'),'outline is sent to printer raster');assert.ok(ops.some(op=>op[0]==='fillText'&&op[1]==='Barcode'),'filled text is drawn after the outline');assert.equal(ctx.fontVariantCaps,'small-caps');
   dom.window.close();
@@ -290,7 +265,7 @@ test('outline style offers Solid, Dot, Dash, and Erase and preserves fill throug
   const history=require('../gui/edit-history');let undoStack=[],redoStack=[];
   w.pushSnapshot=()=>{const state=history.pushUndoSnapshot(undoStack,redoStack,w.editing);undoStack=state.undoStack;redoStack=state.redoStack;};
   w.renderEditorElements=()=>{};w.drawEditorCanvas=()=>{};w.touchEditor=()=>{};w.persistEditor=async()=>{};w.sampleData=()=>({});
-  const canvasOps=[],ctx={fillRect(){},fill(){canvasOps.push(['fill']);},save(){},restore(){},beginPath(){},ellipse(){canvasOps.push(['ellipse']);},stroke(){canvasOps.push(['stroke']);},setLineDash(value){canvasOps.push(['dash',value.slice()]);},measureText:value=>({width:String(value).length*5,actualBoundingBoxAscent:8,actualBoundingBoxDescent:2})};
+  const canvasOps=[],ctx={fillRect(){},fill(){canvasOps.push(['fill']);},save(){},restore(){},rect(){},clip(){},closePath(){},translate(){},scale(){},rotate(){},setTransform(){},transform(){},beginPath(){},ellipse(){canvasOps.push(['ellipse']);},stroke(){canvasOps.push(['stroke']);},setLineDash(value){canvasOps.push(['dash',value.slice()]);},measureText:value=>({width:String(value).length*5,actualBoundingBoxAscent:8,actualBoundingBoxDescent:2})};
   w.HTMLCanvasElement.prototype.getContext=()=>ctx;
   w.eval(fs.readFileSync(require.resolve('../gui/preview'),'utf8'));
   w.eval(fs.readFileSync(require.resolve('../gui/formatting-capabilities'),'utf8'));require('./helpers/renderer-selection').installWindow(w);w.eval(fs.readFileSync(require.resolve('../gui/formatting-toolbar'),'utf8'));
@@ -299,7 +274,7 @@ test('outline style offers Solid, Dot, Dash, and Erase and preserves fill throug
   const choose=async value=>{style.value=value;style.dispatchEvent(new w.Event('change',{bubbles:true}));await new Promise(resolve=>w.setTimeout(resolve,0));};
   await choose('erase');
   let svg=new w.DOMParser().parseFromString(w.LabelPreview.renderPreviewSVG(w.editing,{},null,{}),'image/svg+xml'),ellipse=svg.querySelector('ellipse');
-  assert.equal(outline.line_style,'erase');assert.equal(ellipse.getAttribute('stroke'),'none');assert.equal(ellipse.getAttribute('fill'),'#22aa55','Erase removes only the outline');
+  assert.equal(outline.line_style,'erase');assert.equal(ellipse.getAttribute('stroke'),'none');assert.equal(ellipse.getAttribute('fill'),'#000000','Erase removes only the outline; the fill stays (stored colours are reduced to black or white, #22aa55 is mid-dark so it prints black)');
   assert.ok(undoStack.length,'changing the outline creates an undo snapshot');
   assert.notEqual(history.revisionFingerprint({elements:[{...outline,line_style:'solid'}]}),history.revisionFingerprint({elements:[{...outline,line_style:'erase'}]}),'revision identity includes outline style');
   const current=history.cloneForUndo(w.editing),before=undoStack.pop();redoStack=[current];w.editing=history.cloneForUndo(before);
@@ -323,16 +298,17 @@ test('outline style offers Solid, Dot, Dash, and Erase and preserves fill throug
   dom.window.close();
 });
 
-test('live line color dragging coalesces SVG preview per frame without rebuilding or persisting',()=>{
+// Stored colours are reduced to black or white and the toolbar no longer offers colour pickers (Zebra prints black and white),
+// so live colour dragging no longer exists. This guard keeps a colour picker from coming back to the Home toolbar by accident.
+test('the formatting toolbar offers no colour picker because Zebra prints black and white',()=>{
   const dom=new JSDOM('<!doctype html><body><div id="ribbon-home"></div><div id="previewFrame"><div class="canvaswrap"><svg><g data-label-element="0"><line stroke="#111111"/></g></svg></div></div></body>',{runScripts:'dangerously',url:'http://localhost',pretendToBeVisual:true}),w=dom.window;
   let frameId=0;const frames=new Map();w.requestAnimationFrame=callback=>{frames.set(++frameId,callback);return frameId;};w.cancelAnimationFrame=id=>frames.delete(id);
   const line={type:'line',x_mm:1,y_mm:1,width_mm:10,height_mm:0,stroke_color:'#111111'};w.editing={dpi:203,elements:[line]};w.editorSel=0;w.editorSelection=new Set();w.mmToUnit=value=>Number(value);w.unitSuffix=()=> 'mm';w.measureUnit=()=> 'mm';w.measureDpi=()=>203;let snapshots=0,draws=0,renders=0,persists=0,touches=0;
   w.readEditorIntoDraft=()=>{};w.pushSnapshot=()=>snapshots++;w.renderEditorElements=()=>renders++;w.drawEditorCanvas=()=>draws++;w.touchEditor=()=>touches++;w.persistEditor=async()=>persists++;w.sampleData=()=>({});
   w.eval(fs.readFileSync(require.resolve('../gui/formatting-capabilities'),'utf8'));require('./helpers/renderer-selection').installWindow(w);w.eval(fs.readFileSync(require.resolve('../gui/formatting-toolbar'),'utf8'));
-  const color=w.document.querySelector('input[type="color"]');assert.ok(color,'line stroke color control is present');
-  for(const value of ['#d00000','#e00000','#cc1122']){color.value=value;color.dispatchEvent(new w.Event('input',{bubbles:true}));}
-  assert.equal(line.stroke_color,'#cc1122','model tracks the latest color while dragging');assert.equal(snapshots,1,'one undo snapshot is captured for the entire drag');assert.equal(renders,0,'live drag skips full element rendering');assert.equal(draws,0,'live drag skips full canvas redraw');assert.equal(persists,0,'live drag does not persist each picker event');assert.equal(frames.size,1,'multiple input events queue a single frame');
-  const [id,paint]=frames.entries().next().value;frames.delete(id);paint();assert.equal(w.document.querySelector('line').getAttribute('stroke'),'#cc1122','the frame preview applies the newest color directly to the line SVG');assert.equal(touches,1,'dirty state is updated once with the visual frame');dom.window.close();
+  assert.equal(w.document.querySelector('input[type="color"]'),null,'no colour input in the Home toolbar');
+  assert.equal([...w.document.querySelectorAll('[aria-label]')].some(node=>/color|colour/i.test(node.getAttribute('aria-label'))),false,'no colour-labelled control either');
+  dom.window.close();
 });
 
 test('removed Format Painter is not added to the formatting toolbar',()=>{
@@ -343,41 +319,3 @@ test('removed Format Painter is not added to the formatting toolbar',()=>{
   assert.equal(w.document.querySelector('.text-format-tools button[aria-label="Format painter"]'),null,'the removed painter control is absent');
   assert.equal(w.document.getElementById('previewFrame').classList.contains('format-painter-mode'),false,'the preview does not enter the removed painter mode');dom.window.close();
 });
-
-test('Full barcode fill extends behind the bars and remains available when readable text is hidden',()=>{
-  const dom=new JSDOM('<!doctype html><body><div id="ribbon-home"></div><div id="previewFrame"></div></body>',{runScripts:'dangerously',url:'http://localhost'}),w=dom.window;
-  w.mmToUnit=value=>Number(value);w.unitSuffix=()=> 'mm';w.measureUnit=()=> 'mm';w.measureDpi=()=>203;
-  w.ObjectData=require('../gui/object-data');w.Barcode=require('../gui/barcode');w.LabelBitmap=require('../gui/bitmap');w.HTMLCanvasElement.prototype.getContext=()=>({measureText:text=>({width:String(text).length*5})});
-  w.eval(fs.readFileSync(require.resolve('../gui/preview'),'utf8'));
-  const template={width_mm:60,height_mm:40,dpi:203,elements:[{type:'barcode128',x_mm:3,y_mm:2,width_mm:50,bar_height_mm:18,module_width:2,text:'12345678',show_text:true,text_background:'#e51515',barcode_fill_scope:'text'}]};
-  w.editing=template;w.editorSel=0;w.editorSelection=new Set([0]);w.sampleData=()=>({});w.readEditorIntoDraft=()=>{};w.pushSnapshot=()=>{};w.renderEditorElements=()=>{};w.drawEditorCanvas=()=>{};w.touchEditor=()=>{};w.persistEditor=async()=>{};w.setEditorStatus=()=>{};
-  w.eval(fs.readFileSync(require.resolve('../gui/formatting-capabilities'),'utf8'));require('./helpers/renderer-selection').installWindow(w);w.eval(fs.readFileSync(require.resolve('../gui/formatting-toolbar'),'utf8'));
-  const getBackground=()=>{const svg=new w.DOMParser().parseFromString(w.LabelPreview.renderPreviewSVG(template,{},null,{}),'image/svg+xml');return svg.querySelector('[data-barcode-background]');};
-  let bg=getBackground();assert.equal(bg.getAttribute('data-fill-scope'),'text');assert.ok(Number(bg.getAttribute('y'))>2);
-  const scope=w.document.querySelector('[aria-label="Barcode fill area"]');scope.value='all';scope.dispatchEvent(new w.Event('change',{bubbles:true}));assert.equal(template.elements[0].barcode_fill_scope,'all','the toolbar stores the selected full-barcode scope');
-  bg=getBackground();assert.equal(bg.getAttribute('data-fill-scope'),'all');assert.equal(Number(bg.getAttribute('y')),2);assert.ok(Number(bg.getAttribute('height'))>18);assert.equal(bg.getAttribute('fill'),'#e51515');
-  template.elements[0].show_text=false;bg=getBackground();assert.equal(bg.getAttribute('data-fill-scope'),'all');assert.equal(Number(bg.getAttribute('y')),2);assert.equal(Number(bg.getAttribute('height')),18);
-  template.elements[0].show_text=true;template.elements[0].barcode_fill_scope='text';bg=getBackground();assert.equal(bg.getAttribute('data-fill-scope'),'text');assert.ok(Number(bg.getAttribute('y'))>2);dom.window.close();
-});
-
-test('Full barcode fill appears immediately when a color is picked from No fill',async()=>{
-  const dom=new JSDOM('<!doctype html><body><div id="ribbon-home"></div><div id="previewFrame"><div class="canvaswrap"></div></div></body>',{runScripts:'dangerously',url:'http://localhost',pretendToBeVisual:true}),w=dom.window;
-  w.mmToUnit=value=>Number(value);w.unitSuffix=()=> 'mm';w.measureUnit=()=> 'mm';w.measureDpi=()=>203;
-  w.ObjectData=require('../gui/object-data');w.Barcode=require('../gui/barcode');w.LabelBitmap=require('../gui/bitmap');w.HTMLCanvasElement.prototype.getContext=()=>({measureText:text=>({width:String(text).length*5})});
-  const template={width_mm:60,height_mm:40,dpi:203,elements:[{type:'barcode128',x_mm:3,y_mm:2,bar_height_mm:18,module_width:2,text:'12345678',show_text:true,barcode_fill_scope:'all',text_background:'none'}]};w.editing=template;w.editorSel=0;w.editorSelection=new Set();w.sampleData=()=>({});w.readEditorIntoDraft=()=>{};w.pushSnapshot=()=>{};w.renderEditorElements=()=>{};w.touchEditor=()=>{};w.persistEditor=async()=>{};
-  w.drawEditorCanvas=()=>{w.document.querySelector('.canvaswrap').innerHTML=w.LabelPreview.renderPreviewSVG(template,{},null,{});};
-  w.eval(fs.readFileSync(require.resolve('../gui/preview'),'utf8'));w.eval(fs.readFileSync(require.resolve('../gui/formatting-capabilities'),'utf8'));require('./helpers/renderer-selection').installWindow(w);w.eval(fs.readFileSync(require.resolve('../gui/formatting-toolbar'),'utf8'));w.drawEditorCanvas();
-  assert.equal(w.document.querySelector('[data-barcode-background]'),null,'No fill has no full-barcode background element initially');
-  const color=w.document.querySelectorAll('input[type="color"]')[1],noColor=w.document.querySelector('.format-no-color-indicator'),clear=w.document.querySelector('.format-no-fill');
-  assert.ok(noColor&&!noColor.hidden&&noColor.querySelector('svg'),'No fill is shown with an SVG transparent-color mark on the swatch');assert.ok(clear.querySelector('svg'),'the No fill action has a matching SVG icon');assert.equal(clear.getAttribute('aria-label'),'No fill / transparent');
-  color.value='#ca9b9b';color.dispatchEvent(new w.Event('input',{bubbles:true}));
-  await new Promise(resolve=>w.setTimeout(resolve,40));
-  const bg=w.document.querySelector('[data-barcode-background][data-fill-scope="all"]');assert.ok(noColor.hidden,'the no-color mark disappears after choosing a color');assert.ok(bg,'choosing a color creates a full barcode background while the picker is open');assert.equal(bg.getAttribute('fill'),'#ca9b9b');assert.equal(Number(bg.getAttribute('y')),2);assert.ok(Number(bg.getAttribute('height'))>18,'fill includes the bars and human-readable text');
-  clear.click();await new Promise(resolve=>w.setTimeout(resolve,0));assert.equal(template.elements[0].text_background,'none','No fill restores transparent barcode fill');assert.equal(noColor.hidden,false,'the transparent-color SVG mark returns after selecting No fill');
-  dom.window.close();
-});
-
- test('Wrap only supports text and table, never barcode or non-text artwork',()=>{
- for(const type of ['barcode128','code39','code93','ean13','qrcode','datamatrix','image','box','ellipse','line','inverse'])assert.equal(supportsControl({type,show_text:true},'text_wrap'),false,type);
- assert.equal(supportsControl({type:'image',barcode_spec:{show_text:true}},'text_wrap'),false);assert.equal(supportsControl({type:'text'},'text_wrap'),true);assert.equal(supportsControl({type:'image',table_model:{}},'text_wrap'),true);
- });

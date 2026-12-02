@@ -13,16 +13,22 @@
 
   const customCategory='Custom';
   const symbols=Array.from({length:5},(_,i)=>({name:`TIS Mark 0${i+1}`,category:'TIS',src:`assets/TIS/mark0${i+1}.png`}));
-  const fontCatalog=[...(window.WordSymbols||[]),...(window.HalalSymbols||[])];
-  for(const font of fontCatalog)for(const symbol of font.symbols||[])symbols.push({...symbol,category:font.name});
+  // Standard symbol fonts (Wingdings, Webdings, Symbol ...) store only character codes. The picture is drawn from the font installed on this computer.
+  // The glyph is drawn with a canvas, which uses the same installed font lookup as the page text, and cached as a PNG.
+  function glyphSource(family,codepoint){let cached;return ()=>{if(cached!==undefined)return cached;const canvas=document.createElement('canvas');canvas.width=100;canvas.height=100;const ctx=canvas.getContext('2d');ctx.fillStyle='#000';ctx.textAlign='center';ctx.textBaseline='alphabetic';ctx.font=`72px "${String(family).replace(/["\\]/g,'')}"`;ctx.fillText(String.fromCodePoint(codepoint),50,78);cached=canvas.toDataURL('image/png');return cached;};}
+  function catalogEntry(font,symbol){const entry={...symbol,category:font.name};if(!symbol.src&&font.font&&symbol.codepoint!=null){const source=glyphSource(font.font,symbol.codepoint);Object.defineProperty(entry,'src',{enumerable:true,get:source});}return entry;}
+  // Standard fonts list code point ranges; each code point becomes one symbol.
+  function symbolsOf(font){if(font.symbols)return font.symbols;const out=[];for(const [start,end] of font.ranges||[])for(let code=start;code<=end;code++)out.push({name:`${font.name} U+${code.toString(16).toUpperCase().padStart(4,'0')}`,codepoint:code});return out;}
+  const fontCatalog=[...(window.WordSymbols||[]),...(window.StandardSymbols||[]),...(window.HalalSymbols||[])];
+  for(const font of fontCatalog)for(const symbol of symbolsOf(font))symbols.push(catalogEntry(font,symbol));
   const baseSymbols=symbols.slice();
   const categories=[...new Set([...symbols.map(symbol=>symbol.category),customCategory])];
   let fontCatalogFlight;
   function ensureFontCatalog(){
-    if(window.WordSymbols||!window.QLabelStartup)return Promise.resolve();
-    return fontCatalogFlight||(fontCatalogFlight=window.QLabelStartup.loadScript('word-symbols.js').then(()=>{
+    if((window.WordSymbols&&window.StandardSymbols)||!window.QLabelStartup)return Promise.resolve();
+    return fontCatalogFlight||(fontCatalogFlight=Promise.all([window.QLabelStartup.loadScript('word-symbols.js'),window.QLabelStartup.loadScript('standard-symbols.js')]).then(()=>{
       const selectedKey=symbolKey(symbols[selected]);
-      for(const font of window.WordSymbols||[])for(const symbol of font.symbols||[])baseSymbols.push({...symbol,category:font.name});
+      for(const font of [...(window.WordSymbols||[]),...(window.StandardSymbols||[])])for(const symbol of symbolsOf(font))baseSymbols.push(catalogEntry(font,symbol));
       symbols.splice(0,symbols.length,...baseSymbols,...customSymbols);
       selected=selectedKey?symbols.findIndex(symbol=>symbolKey(symbol)===selectedKey):-1;
       categories.splice(0,categories.length,...new Set([...symbols.map(symbol=>symbol.category),customCategory]));

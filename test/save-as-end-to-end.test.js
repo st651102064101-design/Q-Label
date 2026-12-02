@@ -59,11 +59,14 @@ function harness(t, options = {}) {
   const originalPath = path.join(userTemplates, 'Original.json');
   const originalBytes = JSON.stringify(fixture(), null, 2);
   fs.writeFileSync(originalPath, originalBytes, 'utf8');
-  const markup = options.realEditorFunctions ? read('index.html').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '') : '<!doctype html><input id="name"><textarea></textarea><select><option>value</option></select><div contenteditable="true"></div><button>Save</button>';
+  const markup = options.realEditorFunctions ? read('index.html').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '') : '<!doctype html><input id="name"><textarea></textarea><select><option>value</option></select><div contenteditable="true"></div><button>Save</button><div id="settingsModal"><div></div></div><div id="helpModal"><div></div></div><button id="helpBtn"></button><button id="helpClose"></button><button id="importTplBtn"></button><button id="newTemplateBtn"></button><input id="tplSearch">';
   const dom = new JSDOM(markup, { runScripts: 'dangerously' });
   t.after(() => { dom.window.close(); fs.rmSync(root, { recursive: true, force: true }); });
   const w = dom.window;
   w.structuredClone = structuredClone;
+  w.el = id => w.document.getElementById(id);
+  // The sliced shortcut block also contains startup code that reads the saved print history.
+  w.settings = { history: [], unit: 'mm' }; w.renderHistory = () => {};
   w.editing = options.noEditor ? null : fixture();
   w.current = { file: 'Original.json', editable: true };
   w.alert = message => calls.alerts.push(String(message));
@@ -139,6 +142,7 @@ function installRealEditorFunctions(w, calls, renderer) {
   w.el = id => w.document.getElementById(id);
   w.settings = { unit: 'mm' }; w.editorSel = null; w.readingForSave = true;
   w.measureUnit = () => 'mm'; w.unitToMm = w.mmToUnit = value => Number(value);
+  w.mmPerUnit = () => 1;
   w.getConnection = () => ({ type: 'ip' });
   w.PrintGeometry = productionRequire('./print-geometry');
   w.EditHistory = productionRequire('./edit-history');
@@ -147,6 +151,7 @@ function installRealEditorFunctions(w, calls, renderer) {
   const printerStart = renderer.indexOf('function applyProjectPrinter(');
   w.eval(renderer.slice(printerStart, renderer.indexOf('window.rememberProjectPrinter=', printerStart)));
   w.rememberRecentTemplate = () => {};
+  w.eval('var templateSizeEditing=false;var measurementUnitChanging=false;');
   const start = renderer.indexOf('const pageFields =');
   w.eval(renderer.slice(start, renderer.indexOf('function refreshEditorUI()', start)));
   const readStart = renderer.indexOf('function readEditorIntoDraft()');

@@ -1,0 +1,17 @@
+# XML nested records — 2026-11-05
+
+Source display version0.1792, package1.0.520. For a nested XML record path with at least one repeated group, the importer combines records from that path in document order, including singleton groups before or after repeated groups. Empty records become blank cells. Mixed scalar/object records retain scalar content in `#text`. The parent table and its original values remain available. No synthetic parent ID or automatic parent-child join is created.
+
+RED: real-file provider cases previously either rejected duplicate table names or silently omitted a singleton child from a later parent. Isolated regressions also reproduced dropped earlier singletons, missing empty records, and exceeding the existing10,000-row limit after combining groups.
+
+An independent review identified two further data-loss hazards: mixed scalar/object nested arrays could be omitted, and distinct field paths could collapse to the same dotted field name. Both were reproduced and addressed in the single fix pass. Ambiguous flattened XML fields and conflicting nested record paths now produce an error instead of silently overwriting or merging values. This validation applies only to XML; existing XML whose field names collide can now be rejected. The existing10,000-row limit applies to the combined table; the sparse-expansion guard from0.1790 remains in force.
+
+GREEN: `node --test test/database-xml-nested.test.js test/database-xml-empty.test.js test/database-xml-optional.test.js test/database-setup.test.js test/database-file-provider.test.js test/database-text-encoding.test.js` passed96/96, zero skips. Tests cover actual file/provider preview and materialization, records before and after repeated groups, empty/scalar values, duplicate path and field rejection, changed-file refresh, cache retention after malformed refresh, and prepared print copies. The browser bundle returned the complete nested sequence. A separate10,000-child/330,807-byte fixture parsed in121ms on this machine; this is not a general performance guarantee or peak-memory measurement.
+
+Isolated Electron `test/database-provider-runtime.js --xml --utf16 --nested` passed native selection of the child table, UTF-16 LE import, UTF-16 BE refresh, disk save and reopen. The earlier `--empty` case also passed after the runtime fixture was extended. These use owned temporary inputs and profile; no physical printer job was sent.
+
+Limitations: a nested path where every parent has exactly one child has no repeating group to trigger child table discovery. XML arrays consisting entirely of scalar values or entirely of empty elements remain outside this change. Parent-child relationships are not inferred. Customer XML, physical printing and full BarTender parity remain unverified. The full basic suite for0.1792 is in progress.
+
+The preceding0.1791 full run completed with1,869 tests,1,768 passed,101 failed,0 cancelled/skipped; all three legacy stages passed. Two unrelated test files were absent from the documented inventory. Evidence: `.loop/xml-empty-basic-result.json` and `.loop/xml-empty-basic.log`; no global pass is claimed.
+
+Full basic suite for v0.1792 completed: 1,903 tests, 1,805 passed, 98 failed, 0 cancelled or skipped. Three legacy stages passed; five unrelated test files were not listed in UNIT_TEST_BASIC.md. Evidence: `.loop/xml-nested-basic-result.json`, `.loop/xml-nested-basic.log`. The earlier in-progress statement above records the state at the time.

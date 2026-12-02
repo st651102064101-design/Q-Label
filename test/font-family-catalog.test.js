@@ -10,7 +10,7 @@ test('font-family normalization trims, deduplicates case-insensitively, and sort
   assert.deepEqual(normalizeFontFamilies([' Font 10 ','Arial','Font 2','ARIAL',' Cambria ','','  ',null]),['Arial','Cambria','Font 2','Font 10']);
 });
 
-test('installed Windows font families include every discovered family and retain bundled choices',async()=>{
+test('installed Windows font families include every discovered family and retain system fallback choices',async()=>{
   let requested=false;
   const families=await getInstalledFontFamilies({platform:'win32',fallbackFamilies:['Arial','Wingdings'],runPowerShell:async()=>{requested=true;return 'Cambria\r\nArial\r\nCustom Display\r\n';}});
   assert.equal(requested,true,'Windows enumerates installed font families');
@@ -29,7 +29,9 @@ test('formatting font picker loads installed families and uses a fast custom dro
   const dom=new JSDOM('<!doctype html><body><div id="ribbon-home"></div><div id="previewFrame"></div></body>',{runScripts:'dangerously',url:'http://localhost'}),w=dom.window;
   w.mmToUnit=value=>Number(value);w.unitToMm=value=>Number(value);w.unitSuffix=()=> 'mm';w.measureUnit=()=> 'mm';w.measureDpi=()=>203;
   w.editing={dpi:203,elements:[{type:'text',text:'Sample',font_family:'Cambria',font_size_pt:12}]};w.editorSel=0;w.editorSelection=new Set();w.readEditorIntoDraft=()=>{};w.pushSnapshot=()=>{};w.renderEditorElements=()=>{};w.drawEditorCanvas=()=>{};w.touchEditor=()=>{};w.persistEditor=async()=>{};w.sampleData=()=>({});
-  w.document.fonts={load:async()=>[]};w.zebra={getInstalledFontFamilies:async()=>['Cambria','Aptos','Arial']};
+  w.document.fonts={load:async()=>[]};
+  // Text formatting in the Home toolbar needs an active text session (Data Edit); a merely selected object leaves it disabled.
+  w.DataEditTool={isActive:()=>true};w.FontPolicy=require('../gui/font-policy');w.zebra={getInstalledFontFamilies:async()=>['Cambria','Aptos','Arial','Seagull: Test','BarTender Font']};
   w.eval(fs.readFileSync(require.resolve('../gui/formatting-capabilities'),'utf8'));
   require('./helpers/renderer-selection').installWindow(w);w.eval(fs.readFileSync(require.resolve('../gui/formatting-toolbar'),'utf8'));
   w.eval(fs.readFileSync(require.resolve('../gui/font-family-picker'),'utf8'));

@@ -1,14 +1,14 @@
 (function(root){
   'use strict';
-  const APP_NAME='Q Label';
+  const APP_NAME='Q-Label';
   function normalizeDisplayVersion(version){
     const raw=String(version??'').trim().replace(/^v/i,'');
     if(!raw)return '';
     return /^\d+(?:\.\d{1,2})?$/.test(raw)?Number(raw).toFixed(3):raw;
   }
   function windowTitle(version){
-    const value=normalizeDisplayVersion(version);
-    return value?`${APP_NAME} (${value})`:APP_NAME;
+    // The version is shown in the app itself (ribbon and sidebar), never in the window or Task Manager title.
+    return APP_NAME;
   }
   function documentWindowTitle(documentName){
     const name=String(documentName||'').trim().replace(/\.(json|qlabel)$/i,'');

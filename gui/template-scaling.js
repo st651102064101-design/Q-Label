@@ -35,7 +35,7 @@
     if(qr){for(const key of ['width_mm','height_mm','magnification'])scaleValue(element,key,uniform);return;}
     if(text&&rule==='proportional'){
       for(const key of proportionalTextKeys)scaleValue(element,key,uniform);
-      for(const key of ['text_ranges','rich_text_ranges'])if(Array.isArray(element[key]))for(const run of element[key])if(isObject(run))scaleValue(run,'font_size_pt',uniform);
+      for(const key of ['text_ranges','rich_text_ranges','text_runs'])if(Array.isArray(element[key]))for(const run of element[key])if(isObject(run))scaleValue(run,'font_size_pt',uniform);
       return;
     }
     if(barcode){
@@ -63,7 +63,7 @@
     if(text){
       scaleValue(element,'text_box_width_mm',sx);scaleValue(element,'letter_spacing_mm',sx);
       scaleValue(element,'text_box_height_mm',sy);scaleValue(element,'font_size_pt',sy);
-      for(const key of ['text_ranges','rich_text_ranges'])if(Array.isArray(element[key]))for(const run of element[key])if(isObject(run))scaleValue(run,'font_size_pt',sy);
+      for(const key of ['text_ranges','rich_text_ranges','text_runs'])if(Array.isArray(element[key]))for(const run of element[key])if(isObject(run))scaleValue(run,'font_size_pt',sy);
       return;
     }
     if(element.table_model){

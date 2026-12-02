@@ -75,6 +75,20 @@
     page.bottom_mm = bottomMargin;
     return out;
   }
+  // A printed border sitting exactly on the label edge is cut off by the printhead's
+  // non-printable margin, the feed tolerance and the stock's rounded corners (top, left
+  // and bottom disappear). Print it this far inside the edge; a template can override
+  // it with print_border_inset_mm (0 restores the old edge-to-edge border).
+  const DEFAULT_PRINT_BORDER_INSET_MM = 1.5;
+  function printBorderInsetMm(template) {
+    const value = template && template.print_border_inset_mm;
+    if (value == null || value === '') return DEFAULT_PRINT_BORDER_INSET_MM;
+    const mm = Number(value);
+    if (!Number.isFinite(mm) || mm < 0) return DEFAULT_PRINT_BORDER_INSET_MM;
+    // Never let the inset consume the whole label.
+    const limit = Math.min(Number(template.width_mm) || Infinity, Number(template.height_mm) || Infinity) / 4;
+    return Math.min(mm, Number.isFinite(limit) ? limit : mm);
+  }
   function printerLabelTopMm(connection, settings = {}) {
     const key = connection.printer || `${connection.type}:${connection.ip || connection.usb || ''}`;
     const saved = settings.printerVerticalOffsets?.[key];
@@ -82,6 +96,18 @@
     const mm = saved == null ? 0 : Number(saved);
     if (!Number.isFinite(mm)) throw new Error('Invalid printer vertical offset');
     return mm;
+  }
+  // Horizontal offset saved for this printer (Settings > Printing). Positive moves the print right.
+  // The printer reports 24 dots/mm for 600 dpi; the true density is 600/25.4. Label heights must use the true value.
+  function trueDotsPerMm(reported) {
+    const mm = Number(reported); if (!(mm > 0)) return mm;
+    const nominal = [203, 300, 406, 600, 1200].find((dpi) => Math.abs(mm * 25.4 - dpi) / dpi < 0.03);
+    return nominal ? nominal / 25.4 : mm;
+  }
+  function printerHorizontalMm(connection, settings = {}) {
+    const key = connection.printer || `${connection.type}:${connection.ip || connection.usb || ""}`;
+    const mm = Number(settings.printerHorizontalOffsets?.[key] ?? 0);
+    return Number.isFinite(mm) ? Math.max(-5, Math.min(5, mm)) : 0;
   }
   function printerLabelTopDots(connection, dpi, settings = {}) {
     const mm = printerLabelTopMm(connection,settings);
@@ -104,6 +130,54 @@
       cells: page ? Math.max(1, Number(page.rows) || 1) * Math.max(1, Number(page.columns) || 1) : 1,
     };
   }
+  // One row and one column means the label is the whole sheet: it fills the paper inside the page margins.
+  // The label size is derived from the paper, so a template left at an older size can never print in a corner.
+  // A catalog stock is the exception: it records its own label size (many roll stocks are wider than one label), so a
+  // template that carries a catalog stock keeps that size.
+  function singleSheetPage(template) {
+    const page = template && template.page && template.page.enabled ? template.page : null;
+    if (!page) return null;
+    const stock = template.stock;
+    if (stock && (Number(stock.paper_width_mm) > 0 || Number(stock.paper_height_mm) > 0)) return null;
+    const rows = Math.max(1, Number(page.rows) || 1), columns = Math.max(1, Number(page.columns) || 1);
+    return rows * columns > 1 ? null : page;
+  }
+  function sheetLabelSize(template) {
+    const page = singleSheetPage(template);
+    if (!page) return null;
+    const width = Number(page.width_mm) - (Number(page.left_mm) || 0) - (Number(page.right_mm) || 0);
+    const height = Number(page.height_mm) - (Number(page.top_mm) || 0) - (Number(page.bottom_mm) || 0);
+    return width > 0 && height > 0 ? { width_mm: width, height_mm: height } : null;
+  }
+  // The other direction: when the label size is edited, the paper is the label plus the page margins.
+  function sheetPaperSize(template) {
+    const page = singleSheetPage(template);
+    if (!page) return null;
+    const width = Number(template.width_mm) + (Number(page.left_mm) || 0) + (Number(page.right_mm) || 0);
+    const height = Number(template.height_mm) + (Number(page.top_mm) || 0) + (Number(page.bottom_mm) || 0);
+    return Number(template.width_mm) > 0 && Number(template.height_mm) > 0 ? { width_mm: width, height_mm: height } : null;
+  }
+  function templateScaling() {
+    if (root.TemplateScaling) return root.TemplateScaling;
+    try { return typeof require === 'function' ? require('./template-scaling') : null; } catch (_) { return null; }
+  }
+  // Returns null when the template already fills the sheet (or has no single-sheet layout). Otherwise a copy whose size
+  // is the sheet size; the artwork is scaled with it so a design that filled the old label still fills the new one.
+  function fitTemplateToSheet(template, options = {}) {
+    const to = sheetLabelSize(template);
+    if (!to) return null;
+    const from = { width_mm: Number(template.width_mm), height_mm: Number(template.height_mm) };
+    const known = from.width_mm > 0 && from.height_mm > 0;
+    if (known && Math.abs(from.width_mm - to.width_mm) < 0.01 && Math.abs(from.height_mm - to.height_mm) < 0.01) return null;
+    let out = JSON.parse(JSON.stringify(template)), scaled = false;
+    const scaling = options.scaleArtwork !== false && known ? templateScaling() : null;
+    if (scaling) {
+      const result = scaling.scaleDocument(out, from, to);
+      if (result.ok) { out = result.document; scaled = true; }
+    }
+    out.width_mm = to.width_mm; out.height_mm = to.height_mm;
+    return { template: out, scaled, from, to };
+  }
   // Place a full-sheet bitmap so print origin + x_mm lands at paper (0, 0).
   function sheetImageElement(layout, graphic) {
     const multi = Number(layout.cells) > 1;
@@ -122,6 +196,9 @@
     const media=template.print_media;if(!media)return {...template,print_border:false,print_background:false,elements:[image]};
     const width=Number(media.width_mm),height=Number(media.height_mm);
     if(!(width>0&&height>0))throw Error('Measured label width and height must be positive.');
+    // Actual size (sticker ruler): keep the page bitmap at 1:1 from the print origin. The printer
+    // stops at the measured label length, so the page is cropped to it instead of being scaled.
+    if(media.fit==='none')return {...template,width_mm:Number(image.width_mm)||width,height_mm:Math.min(height,Number(image.height_mm)||height),page:{enabled:false},margin_mm:{left:0,right:0,top:0,bottom:0},print_border:false,print_background:false,elements:[{...image,x_mm:0,y_mm:0}]};
     if(paperLayout(template).cells>1){
       // The raster contains one authored label, while the printer repeats that
       // label at each configured page cell. Fit only within this cell and keep
@@ -182,7 +259,7 @@
     if(maxX>=0){left=Math.min(left,viewport.x+minX*viewport.w/width);top=Math.min(top,viewport.y+minY*viewport.h/height);right=Math.max(right,viewport.x+(maxX+1)*viewport.w/width);bottom=Math.max(bottom,viewport.y+(maxY+1)*viewport.h/height);}
     return {x:left,y:top,w:right-left,h:bottom-top};
   }
-  const api = { printerDpi, normalizeTemplate, fitToPrinterPrintableArea, printerLabelTopMm, printerLabelTopDots, paperLayout, sheetImageElement, fitSheetToMeasuredMedia, printContentBounds, rasterInkViewport };
+  const api = { printBorderInsetMm, printerDpi, normalizeTemplate, fitToPrinterPrintableArea, printerLabelTopMm, printerLabelTopDots, printerHorizontalMm, trueDotsPerMm, paperLayout, sheetLabelSize, sheetPaperSize, fitTemplateToSheet, sheetImageElement, fitSheetToMeasuredMedia, printContentBounds, rasterInkViewport };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PrintGeometry = api;
 })(typeof window !== 'undefined' ? window : globalThis);

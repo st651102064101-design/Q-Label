@@ -30,6 +30,7 @@ let elementClipboard = null;
 let elementClipboardSources = null;
 let lastPastePointMm = null;
 let pendingDataEditPaperPlacement = null;
+let pendingDataEditOpen = null;
 let pendingImageDropMm = null;
 let pendingImageFormat = 'image';
 let pendingImageReplaceIndex = null;
@@ -64,8 +65,14 @@ function hideNativeDragImage(event){
   event.dataTransfer?.setDragImage(blank,0,0);
   requestAnimationFrame(()=>blank.remove());
 }
+// While an object is dragged in from the Insert panel the text editor box (a child of <body>, outside the label frame) must not
+// catch the drop: the editor is open over the label, so the drop landed on it and the new object was silently lost.
+// Records the last press on an object's glyphs or frame so the editor it opens can show its caret at once.
+document.addEventListener('pointerdown',event=>{if(event.target?.closest?.('.hit[data-hit]'))window.__glyphPressAt=Date.now();},true);
+(()=>{const style=document.createElement('style');style.textContent='body.is-insert-dragging #canvasTextEditor,body.is-insert-dragging #canvasBarcodeEditor,body.is-insert-dragging #canvasTextSelection,body.is-insert-dragging #canvasTextCaret{pointer-events:none!important}';document.head.append(style);})();
 function armInsertDrag(event,payload){
   if(!payload)return;
+  document.body.classList.add('is-insert-dragging');
   activeInsertPayload=payload;
   const transfer=event?.dataTransfer;
   if(transfer){
@@ -97,6 +104,13 @@ function dispatchLabelInsertDrop(clientX,clientY,payload){
 window.dispatchLabelInsertDrop=dispatchLabelInsertDrop;
 let sidebarPlacement=null,placementGhost=null,placementFrame=null,placementPointer=null;
 function cancelSidebarPlacement(){sidebarPlacement=null;placementGhost?.remove();placementGhost=null;if(placementFrame!==null)cancelAnimationFrame(placementFrame);placementFrame=null;}
+function catalogBarcodePlacementDraft(payload){
+  const bitmap=payload?.preview,spec=payload?.value;
+  const widthPx=Number(bitmap?.bitmap_width),heightPx=Number(bitmap?.bitmap_height),hex=String(bitmap?.bitmap_hex||'');
+  if(!(widthPx>0)||!(heightPx>0)||!hex||!spec)return null;
+  const dpi=Number(editing?.dpi)||203,widthMm=widthPx*25.4/dpi;
+  return {type:'image',transparent_background:false,width_mm:widthMm,height_mm:widthMm*heightPx/widthPx,bitmap_width:widthPx,bitmap_height:heightPx,bitmap_hex:hex,barcode_spec:structuredClone(spec)};
+}
 function fieldPlacementValue(payload){
   if(payload?.kind==='object-value')return String(payload.value??'');
   if(payload?.kind!=='field')return '';
@@ -147,7 +161,7 @@ document.addEventListener('keydown',event=>{if(sidebarPlacement&&event.key==='Es
 document.addEventListener('dragstart',cancelSidebarPlacement,true);
 document.addEventListener('click',event=>{
   // The ribbon Barcode button opens its dropdown; only menu entries and drags place an object.
-  if(event.target.closest?.('#insertBarcodeTool,#insertTextTool,#insertPictureTool'))return;
+  if(event.target.closest?.('#insertBarcodeTool,#insertEncoderTool,#insertTextTool,#insertPictureTool'))return;
   if(event.target.closest?.('#sidebarDataFields .source-item,#sidebarDataFields .source-group-header.source-category-draggable'))return;
   const source=event.target.closest?.('#insertSidebar .insert-tool,[data-add],[data-insert-tool],.shape-preset-choice,.bc-card,#addImageBtn');
   const payload=source&&window.ToolPlacement.payload(source);
@@ -156,7 +170,7 @@ document.addEventListener('click',event=>{
     armSidebarPlacement(source,payload);
     if(source.closest('.tool-menu'))window.LineMenus?.close();
     source.closest('dialog')?.close();
-    if(source.closest('.barcode-menu'))window.closeBarcodeMenu?.();return;
+    if(source.closest('.barcode-menu'))window.closeBarcodeMenu?.();if(source.closest('.encoder-menu'))window.closeEncoderMenu?.();return;
   }
 },true);
 document.addEventListener('pointerdown',event=>{
@@ -179,8 +193,11 @@ document.addEventListener('pointerdown',event=>{
   }
   preview.setAttribute('width','0');preview.setAttribute('height','0');preview.style.display='none';
   const shapeDraft=payload.kind==='shape-preset'?{shape_preset:payload.value,thickness_mm:.3,fill_color:'none',stroke_color:'#111111'}:payload.kind==='recent-object'&&payload.value.shape_preset?payload.value:null;
-  const primitiveDraft=payload.kind==='tool'?createInsertElementDraft(payload.value):payload.kind==='recent-object'?payload.value:null;
+  const primitiveDraft=payload.kind==='tool'?createInsertElementDraft(payload.value):payload.kind==='recent-object'?payload.value:payload.kind==='catalog-barcode'?catalogBarcodePlacementDraft(payload):null;
   if(primitiveDraft?.type==='text'&&payload.textStyle)Object.assign(primitiveDraft,payload.textStyle);
+  const sizeSingleLineText=payload.kind==='tool'&&payload.value==='text'&&payload.textStyle&&!payload.textStyle.text_wrap&&!payload.textStyle.text_effect&&!payload.textStyle.text_markup&&!payload.textStyle.text_runs;
+  const ensurePlacementTextFont=item=>{if(sizeSingleLineText&&item?.type==='text'&&!(Number(item.font_size_pt)>0))item.font_size_pt=Math.max(1,(Number(item.height_mm)||3)*.9*72/25.4);};
+  ensurePlacementTextFont(primitiveDraft);
   const isLine=primitiveDraft?.type==='line';
   const linePreview=isLine?document.createElementNS(ns,'line'):null;
   if(linePreview){linePreview.setAttribute('stroke',primitiveDraft.stroke_color||'#111');linePreview.setAttribute('stroke-width',primitiveDraft.thickness_mm||.3);linePreview.setAttribute('pointer-events','none');svg.append(linePreview);}
@@ -203,17 +220,28 @@ document.addEventListener('pointerdown',event=>{
     preview.style.display=w>0&&h>0?'':'none';
     if(isLine){preview.style.display='none';outline.style.display='none';linePreview.setAttribute('x1',point.x);linePreview.setAttribute('y1',point.y);linePreview.setAttribute('x2',end.x);linePreview.setAttribute('y2',end.y);return;}
     if(shapeDraft&&w>0&&h>0){preview.setAttribute('viewBox',`0 0 ${w} ${h}`);preview.innerHTML=window.ShapeTools.render({...shapeDraft,width_mm:w,height_mm:h},0,0);}
+    else if(payload.kind==='tool'&&payload.value==='image'&&w>0&&h>0){
+      // A picture that has no file yet: keep showing its icon, scaled to the dragged frame, instead of an empty box.
+      preview.setAttribute('preserveAspectRatio','xMidYMid meet');
+    }
     else if(primitiveDraft&&w>0&&h>0){
       const draft=structuredClone(primitiveDraft),data=sampleData(editing);
       const original=window.LabelPreview.computeBoxes({...editing,elements:[draft]},data)[0];
       if(original){
-        applyElementBox(draft,{x:0,y:0,w:Math.max(.3,w),h:Math.max(.3,h)},original);
+        applyElementBox(draft,{x:0,y:0,w:Math.max(.3,w),h:Math.max(.3,h)},original,{sizeSingleLineText});
         draft.x_mm=0;draft.y_mm=0;draft.text_box_border=false;
         const box=window.LabelPreview.computeBoxes({...editing,margin_mm:{left:0,top:0},elements:[draft]},data)[0];
-        preview.setAttribute('viewBox',`0 0 ${Math.max(.01,box.w)} ${Math.max(.01,box.h)}`);
-        preview.setAttribute('width',Math.max(.01,box.w));preview.setAttribute('height',Math.max(.01,box.h));
+        const renderedWidth=Math.max(.01,box.w),renderedHeight=Math.max(.01,box.h),renderedX=Math.min(point.x,end.x),renderedY=Math.min(point.y,end.y);
+        // Barcode modules and matrix magnification are quantized when an object
+        // is committed. Draw that same post-quantization box while dragging.
+        preview.setAttribute('x',renderedX);preview.setAttribute('y',renderedY);preview.setAttribute('viewBox',`0 0 ${renderedWidth} ${renderedHeight}`);
+        preview.setAttribute('width',renderedWidth);preview.setAttribute('height',renderedHeight);
+        outline.setAttribute('x',renderedX);outline.setAttribute('y',renderedY);outline.setAttribute('width',renderedWidth);outline.setAttribute('height',renderedHeight);
         preview.removeAttribute('stroke');preview.removeAttribute('stroke-width');
-        preview.innerHTML=window.LabelPreview.renderElement(draft,editing.dpi||203,data,qrCache);
+        // Editor placeholders let a picture without its bitmap draw its icon instead of throwing (which also stopped the drop).
+        // The editor canvas renders native barcodes as design-sheet raster artwork.
+        // Use the identical mode while placing, so bars and HRI do not change on drop.
+        preview.innerHTML=window.LabelPreview.renderElement(draft,editing.dpi||203,data,qrCache,{editorPlaceholders:true,designSheet:true,mode:'design'});
         if(draft.type==='text'){
           const ink=textInkBounds(svg,preview);
           if(ink){outline.setAttribute('x',ink.x);outline.setAttribute('y',ink.y);outline.setAttribute('width',ink.w);outline.setAttribute('height',ink.h);}
@@ -221,6 +249,16 @@ document.addEventListener('pointerdown',event=>{
       }
     }
   };
+  // Matrix artwork is supplied asynchronously. Start it at placement time and
+  // repaint the temporary SVG when it arrives, rather than letting the first
+  // render after drop be the first one with the real Data Matrix/QR artwork.
+  if(primitiveDraft?.type==='qrcode'||primitiveDraft?.type==='datamatrix'){
+    const placementData=sampleData(editing),value=window.ObjectData.resolve(primitiveDraft,placementData);
+    if(value){
+      const refreshMatrixPreview=()=>{if(preview.isConnected&&raf===null)raf=requestAnimationFrame(update);};
+      void ensureQR(primitiveDraft.type==='qrcode'?[value]:[],refreshMatrixPreview,primitiveDraft.type==='datamatrix'?[value]:[]);
+    }
+  }
   const move=ev=>{latest=ev;if(raf===null)raf=requestAnimationFrame(update);};
   const cleanup=()=>{if(raf!==null)cancelAnimationFrame(raf);outline.remove();preview.remove();linePreview?.remove();window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',cancel);document.removeEventListener('keydown',escape,true);document.removeEventListener('keyup',escape,true);};
   const cancel=()=>{cleanup();cancelSidebarPlacement();};
@@ -230,10 +268,14 @@ document.addEventListener('pointerdown',event=>{
     const dragged=Math.hypot(ev.clientX-startClient.x,ev.clientY-startClient.y)>4;
     const origin=dragged?{x:Math.min(point.x,end.x),y:Math.min(point.y,end.y)}:point;
     const client=new DOMPoint(origin.x,origin.y).matrixTransform(svg.getScreenCTM());
-    const count=editing.elements.length;activeInsertPayload=payload;
+    activeInsertPayload=payload;
     const drop=new Event('drop',{bubbles:true,cancelable:true});Object.assign(drop,{clientX:client.x,clientY:client.y,inverseTargetIndex,dataTransfer:{getData:()=>JSON.stringify(payload)}});frame.dispatchEvent(drop);
-    if(dragged&&isLine&&editing.elements.length===count+1){const item=editing.elements[count],model=window.LineGeometry.fromEndpoints(point,end,item.thickness_mm);model.x_mm-=Number(editing.margin_mm?.left)||0;model.y_mm-=Number(editing.margin_mm?.top)||0;Object.assign(item,model);renderEditorElements();drawEditorCanvas();touchEditor();return;}
-    if(dragged&&editing.elements.length===count+1){const item=editing.elements[count],box=window.LabelPreview.computeBoxes(editing,sampleData(editing)).find(box=>box.index===count);if(box){applyElementBox(item,{x:origin.x,y:origin.y,w:Math.max(.3,Math.abs(end.x-point.x)),h:Math.max(.3,Math.abs(end.y-point.y))},box);if(item.type==='inverse'&&inverseTargetIndex>=0)alignInverseToTargetBottom(item,inverseTargetIndex);renderEditorElements();drawEditorCanvas();touchEditor();}}
+    // insertEditorElement refreshes the draft and can replace every object instance.
+    // editorSel is deliberately maintained by the insertion/reorder path, unlike object identity.
+    const inserted=Number.isInteger(editorSel)&&editorSel>=0?editing.elements[editorSel]:editing.elements.at(-1);
+    if(dragged&&isLine&&inserted){const model=window.LineGeometry.fromEndpoints(point,end,inserted.thickness_mm);model.x_mm-=Number(editing.margin_mm?.left)||0;model.y_mm-=Number(editing.margin_mm?.top)||0;Object.assign(inserted,model);renderEditorElements();drawEditorCanvas();touchEditor();return;}
+    if(dragged&&inserted){const item=inserted;ensurePlacementTextFont(item);const box=window.LabelPreview.computeBoxes(editing,sampleData(editing)).find(box=>editing.elements[box.index]===item);if(!box&&item.type==='inverse'){/* No measured box for an inverse object: size it straight from the dragged rectangle. */item.x_mm=Math.max(0,origin.x-(editing.margin_mm?.left||0));item.y_mm=Math.max(0,origin.y-(editing.margin_mm?.top||0));item.width_mm=Math.max(.3,Math.abs(end.x-point.x));item.height_mm=Math.max(.3,Math.abs(end.y-point.y));if(inverseTargetIndex>=0)alignInverseToTargetBottom(item,inverseTargetIndex);placeInverseBelowCovered(item);renderEditorElements();drawEditorCanvas();touchEditor();}
+    if(box){applyElementBox(item,{x:origin.x,y:origin.y,w:Math.max(.3,Math.abs(end.x-point.x)),h:Math.max(.3,Math.abs(end.y-point.y))},box,{sizeSingleLineText});if(item.type==='inverse'){if(inverseTargetIndex>=0)alignInverseToTargetBottom(item,inverseTargetIndex);placeInverseBelowCovered(item);}renderEditorElements();drawEditorCanvas();touchEditor();}}
   };
   window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',cancel);document.addEventListener('keydown',escape,true);document.addEventListener('keyup',escape,true);
 },true);
@@ -316,11 +358,33 @@ function updateMeasureLabels() {
   if (el('edW')) el('edW').step = dimensionStep;
   if (el('edH')) el('edH').step = dimensionStep;
   const suffix=unitSuffix();
-  for(const id of ['pageTop','pageBottom','pageLeft','pageRight','pageGapX','pageGapY','stockLeft','stockRight','setVerticalOffset']){const input=el(id),label=input?.previousElementSibling;if(label)label.textContent=label.textContent.replace(/\s*\([^)]*\)\s*$/,'')+` (${suffix})`;}
+  for(const id of ['pageTop','pageBottom','pageLeft','pageRight','pageGapX','pageGapY','stockLeft','stockRight','setVerticalOffset','setHorizontalOffset']){const input=el(id),label=input?.previousElementSibling;if(label)label.textContent=label.textContent.replace(/\s*\([^)]*\)\s*$/,'')+` (${suffix})`;}
   const gridLabel=document.querySelector('[data-i18n="set.gridStep"]');if(gridLabel)gridLabel.textContent=`Grid step (${suffix})`;
   for(const id of ['setStep','gridStep']){const select=el(id);if(select)for(const option of select.options)option.textContent=`${mmToUnit(Number(option.value),measureUnit(),measureDpi())} ${suffix}`;}
   const offset=el('setVerticalOffset');if(offset){offset.step=String(step);const connection=getConnection(),key=connection.printer||`${connection.type}:${connection.ip||connection.usb||''}`;offset.min=String(mmToUnit(-5,measureUnit(),measureDpi()));offset.max=String(mmToUnit(5,measureUnit(),measureDpi()));if(document.activeElement!==offset)offset.value=String(mmToUnit(settings?.printerVerticalOffsets?.[key]??1.2,measureUnit(),measureDpi()));const help=offset.nextElementSibling;if(help)help.textContent=`Positive moves the print down; negative moves it up. Saved separately for each printer. Default: +${mmToUnit(1.2,measureUnit(),measureDpi())} ${suffix}.`;}
 }
+
+// Page Setup, object properties and the new-label wizard share one system
+// measurement unit. A suffix selector must change that shared value, not only
+// its own HTML select element.
+window.setMeasurementUnit=function(nextUnit){
+  const next=UNITS[nextUnit]?nextUnit:'mm',previous=measureUnit();
+  if(next===previous)return;
+  // Read the current controls before conversion so their physical mm values
+  // survive a unit change exactly.
+  if(editing)readEditorIntoDraft();
+  measurementUnitChanging=true;
+  try{
+    settings.unit=next;
+    if(editing){editing.unit=next;if(editing.page)editing.page.unit=next;}
+    if(el('setUnit'))el('setUnit').value=next;
+    updateMeasureLabels();
+    if(editing){refreshEditorUI();touchEditor();}
+  }finally{measurementUnitChanging=false;}
+  window.zebra.saveSettings({unit:next});
+  document.dispatchEvent(new CustomEvent('measurement-unit-changed',{detail:{unit:next,previousUnit:previous}}));
+  if(editing)updateEditorPreview();
+};
 
 function fillPh(str, data) {
   if (typeof str !== 'string') return '';
@@ -485,6 +549,7 @@ function getConnection() {
 function setStatus(kind, msg) { setEditorStatus(kind, msg); }
 function applyTheme(t) {
   document.body.classList.toggle('dark', t === 'dark');
+  window.zebra?.setTitleBarTheme?.(t);
   const b = el('themeBtn'); if (b) b.textContent = t === 'dark' ? '☀️' : '🌙';
 }
 
@@ -536,7 +601,8 @@ function fillSettingsModal() {
   initSettingsNav();
   const connection = getConnection();
   const key = connection.printer || `${connection.type}:${connection.ip || connection.usb || ''}`;
-  el('setVerticalOffset').value = mmToUnit(settings.printerVerticalOffsets?.[key] ?? 1.2, settings.unit||'mm', measureDpi());
+  el('setVerticalOffset').value = mmToUnit(settings.printerVerticalOffsets?.[key] ?? 0, settings.unit||'mm', measureDpi());
+  if (el('setHorizontalOffset')) el('setHorizontalOffset').value = mmToUnit(settings.printerHorizontalOffsets?.[key] ?? 0, settings.unit||'mm', measureDpi());
   el('setTheme').value = document.body.classList.contains('dark') ? 'dark' : 'light';
   el('setCopies').value = defaultCopies || 1;
   el('setDarkness').value = printDarkness === '' ? '' : printDarkness;
@@ -555,6 +621,8 @@ function commitSettings() {
   settings.printerVerticalOffsets = settings.printerVerticalOffsets || {};
   const previousUnit=settings.unit||'mm';
   settings.printerVerticalOffsets[key] = Math.max(-5, Math.min(5, unitToMm(el('setVerticalOffset').value, previousUnit, measureDpi())));
+  settings.printerHorizontalOffsets = settings.printerHorizontalOffsets || {};
+  if (el('setHorizontalOffset')) settings.printerHorizontalOffsets[key] = Math.max(-5, Math.min(5, unitToMm(el('setHorizontalOffset').value, previousUnit, measureDpi())));
   const theme = el('setTheme').value;
   applyTheme(theme);
   defaultCopies = Math.max(1, Number(el('setCopies').value) || 1);
@@ -573,6 +641,7 @@ function commitSettings() {
   window.zebra.saveSettings({
     theme, defaultCopies, darkness: printDarkness, speed: printSpeed,
     printerVerticalOffsets: settings.printerVerticalOffsets,
+    printerHorizontalOffsets: settings.printerHorizontalOffsets,
     defaultLanguage: 'zpl', gridShow: editorGrid.show, gridSnap: editorGrid.snap, gridStep: editorGrid.step,
     unit,
   });
@@ -1035,13 +1104,16 @@ async function showHistoryPreview(index) {
   dialog.querySelector('#histPreviewReprint').onclick = () => { dialog.close(); reprint(index); };
   dialog.showModal();
 }
+// The list view is windowed, so a long history costs nothing to show; the file only keeps pictures of the newest prints.
+const HISTORY_LIMIT = 300, HISTORY_PREVIEWS = 20, HISTORY_ROW_HEIGHT = 34, HISTORY_GRID_PAGE = 60;
 async function recordHistory(payload, count) {
   const stored = { ...payload };
   delete stored.recordTemplates;
   if (Array.isArray(stored.rows) && stored.rows.length > 500) stored.rows = stored.rows.slice(0, 500);
   const entry = { ts: Date.now(), templateName: current ? current.name : (payload.file || 'Label'), count, payload: stored, preview: '' };
   history.unshift(entry);
-  history = history.slice(0, 15);
+  history = history.slice(0, HISTORY_LIMIT);
+  history.forEach((item, position) => { if (position >= HISTORY_PREVIEWS && item.preview) item.preview = ''; });
   renderHistory();
   entry.preview = await captureHistoryPreview(stored);
   window.zebra.saveSettings({ history });
@@ -1051,60 +1123,165 @@ function renderHistory() {
   const box = el('historyBox'), listEl = el('historyList');
   if (!box || !listEl) return;
   box.style.display = 'block';
+  let controls = box.querySelector('.hist-controls');
+  if (!controls) {
+    controls = document.createElement('div');
+    controls.className = 'hist-controls';
+    controls.innerHTML = '<label for="historySearch">Search history</label><input id="historySearch" type="search" placeholder="Search printed text"><span class="hist-count" aria-live="polite"></span><div class="hist-toggle" role="group" aria-label="View"><button type="button" data-history-view="list" data-q-action-styled="true">List</button><button type="button" data-history-view="grid" data-q-action-styled="true">Grid</button></div>';
+    box.insertBefore(controls, listEl);
+    let searchTimer = 0;
+    controls.querySelector('input').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(renderHistory, 160); });
+    controls.querySelectorAll('[data-history-view]').forEach(button => button.addEventListener('click', () => {
+      if (listEl.dataset.view === button.dataset.historyView) return;
+      listEl.dataset.view = button.dataset.historyView;
+      renderHistory();
+    }));
+  }
+  if (!listEl.dataset.view) listEl.dataset.view = 'list';
+  controls.querySelectorAll('[data-history-view]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.historyView === listEl.dataset.view)));
+  const query = controls.querySelector('input').value.trim().toLocaleLowerCase();
+  const matchesPrintedText = (entry, when) => {
+    const values = [entry.templateName, entry.count, when, entry.payload?.file];
+    const visitData = value => {
+      if (typeof value === 'string') {
+        if (value.length <= 16384 && !/^data:/i.test(value)) values.push(value);
+      } else if (typeof value === 'number' || typeof value === 'boolean') values.push(value);
+      else if (Array.isArray(value)) value.forEach(visitData);
+      else if (value && typeof value === 'object') {
+        for (const key of Object.keys(value)) {
+          if (!/bitmap|image|artwork|base64|binary/i.test(key)) visitData(value[key]);
+        }
+      }
+    };
+    const payload = entry.payload || {};
+    visitData(payload.data); visitData(payload.rows); visitData(payload.multiItems);
+    const visitElements = elements => {
+      if (!Array.isArray(elements)) return;
+      for (const element of elements) {
+        if (!element || typeof element !== 'object') continue;
+        values.push(element.text, element.barcode_spec?.text, element.data_prefix, element.data_suffix);
+      }
+    };
+    visitElements(payload.template?.elements);
+    for (const page of payload.template?.template_pages || []) visitElements(page?.design?.elements);
+    return values.some(value => value != null && String(value).toLocaleLowerCase().includes(query));
+  };
   listEl.replaceChildren();
+  listEl.onscroll = null;
+  const countEl = controls.querySelector('.hist-count');
   if (!history.length) {
+    countEl.textContent = '';
     const empty = document.createElement('p');
     empty.className = 'hist-empty';
     empty.textContent = t('dyn.historyEmpty');
     listEl.append(empty);
     return;
   }
+  // Formatting a date is slow at this scale: do it only for rows that are shown (or searched).
+  const whenOf = entry => new Date(entry.ts).toLocaleString(undefined, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const found = [];
   history.forEach((entry, index) => {
-    const when = new Date(entry.ts).toLocaleString(undefined, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-    const item = document.createElement('article');
-    item.className = 'hist-item' + (entry.preview || entry.payload?.template ? ' has-preview' : '');
-    const thumb = document.createElement('button');
-    thumb.type = 'button';
-    thumb.className = 'hist-thumb';
-    thumb.title = t('dyn.historyView');
-    thumb.setAttribute('aria-label', t('dyn.historyView'));
-    if (entry.preview) {
-      const image = document.createElement('img');
-      image.src = entry.preview;
-      image.alt = entry.templateName || t('dyn.historyPreview');
-      thumb.append(image);
-    } else {
-      const svgWrap = document.createElement('div');
-      svgWrap.className = 'hist-thumb-svg';
-      const svg = liveHistorySvg(entry);
-      if (svg) svgWrap.innerHTML = svg;
-      else svgWrap.classList.add('is-empty');
-      thumb.append(svgWrap);
-    }
-    thumb.onclick = () => showHistoryPreview(index);
-    const meta = document.createElement('div');
-    meta.className = 'meta';
-    const title = document.createElement('b');
-    title.textContent = `${entry.templateName || 'Label'} — ${entry.count} ${t('dyn.labels')}`;
-    const time = document.createElement('small');
-    time.textContent = when;
-    meta.append(title, document.createElement('br'), time);
-    const actions = document.createElement('div');
-    actions.className = 'hist-actions';
-    const view = document.createElement('button');
-    view.type = 'button';
-    view.className = 'ghost';
-    view.textContent = t('dyn.historyView');
-    view.onclick = () => showHistoryPreview(index);
-    const reprintBtn = document.createElement('button');
-    reprintBtn.type = 'button';
-    reprintBtn.className = 'ghost';
-    reprintBtn.textContent = t('dyn.reprint');
-    reprintBtn.onclick = () => reprint(index);
-    actions.append(view, reprintBtn);
-    item.append(thumb, meta, actions);
-    listEl.append(item);
+    if (query && !matchesPrintedText(entry, whenOf(entry))) return;
+    found.push({ entry, index });
   });
+  countEl.textContent = query ? found.length + ' / ' + history.length : String(history.length);
+  if (!found.length) {
+    const empty = document.createElement('p');
+    empty.className = 'hist-empty';
+    empty.textContent = 'No matching print history.';
+    listEl.append(empty);
+    return;
+  }
+  const actionButton = (label, onclick) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'ghost';
+    button.dataset.qActionStyled = 'true';
+    button.textContent = label;
+    button.onclick = onclick;
+    return button;
+  };
+  if (listEl.dataset.view === 'list') {
+    // Compact one-line rows without pictures. Only the rows in view exist in the page, so tens of thousands of rows stay light.
+    const spacer = document.createElement('div');
+    spacer.className = 'hist-spacer';
+    spacer.style.height = found.length * HISTORY_ROW_HEIGHT + 'px';
+    listEl.append(spacer);
+    let first = -1, last = -1;
+    const draw = () => {
+      const top = listEl.scrollTop, height = listEl.clientHeight || 400;
+      const from = Math.max(0, Math.floor(top / HISTORY_ROW_HEIGHT) - 6), to = Math.min(found.length, Math.ceil((top + height) / HISTORY_ROW_HEIGHT) + 6);
+      if (from === first && to === last) return;
+      first = from; last = to;
+      const rows = document.createDocumentFragment();
+      for (let n = from; n < to; n++) {
+        const { entry, index } = found[n];
+        const when = whenOf(entry);
+        const row = document.createElement('div');
+        row.className = 'hist-row';
+        row.style.top = n * HISTORY_ROW_HEIGHT + 'px';
+        const title = document.createElement('span');
+        title.className = 'hist-row-title';
+        title.textContent = (entry.templateName || 'Label') + ' \u2014 ' + entry.count + ' ' + t('dyn.labels');
+        const time = document.createElement('span');
+        time.className = 'hist-row-time';
+        time.textContent = when;
+        row.append(title, time, actionButton(t('dyn.historyView'), () => showHistoryPreview(index)), actionButton(t('dyn.reprint'), () => reprint(index)));
+        rows.append(row);
+      }
+      spacer.replaceChildren(rows);
+    };
+    listEl.onscroll = () => requestAnimationFrame(draw);
+    listEl.scrollTop = 0;
+    draw();
+    return;
+  }
+  // Grid keeps its pictures, so it shows one page at a time.
+  const drawGrid = limit => {
+    listEl.replaceChildren();
+    found.slice(0, limit).forEach(({ entry, index }) => {
+      const when = whenOf(entry);
+      const item = document.createElement('article');
+      item.className = 'hist-item' + (entry.preview || entry.payload?.template ? ' has-preview' : '');
+      const thumb = document.createElement('button');
+      thumb.type = 'button';
+      thumb.className = 'hist-thumb';
+      thumb.title = t('dyn.historyView');
+      thumb.setAttribute('aria-label', t('dyn.historyView'));
+      if (entry.preview) {
+        const image = document.createElement('img');
+        image.src = entry.preview;
+        image.alt = entry.templateName || t('dyn.historyPreview');
+        thumb.append(image);
+      } else {
+        const svgWrap = document.createElement('div');
+        svgWrap.className = 'hist-thumb-svg';
+        const svg = liveHistorySvg(entry);
+        if (svg) svgWrap.innerHTML = svg;
+        else svgWrap.classList.add('is-empty');
+        thumb.append(svgWrap);
+      }
+      thumb.onclick = () => showHistoryPreview(index);
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      const title = document.createElement('b');
+      title.textContent = `${entry.templateName || 'Label'} \u2014 ${entry.count} ${t('dyn.labels')}`;
+      const time = document.createElement('small');
+      time.textContent = when;
+      meta.append(title, document.createElement('br'), time);
+      const actions = document.createElement('div');
+      actions.className = 'hist-actions';
+      actions.append(actionButton(t('dyn.historyView'), () => showHistoryPreview(index)), actionButton(t('dyn.reprint'), () => reprint(index)));
+      item.append(thumb, meta, actions);
+      listEl.append(item);
+    });
+    if (found.length > limit) {
+      const more = actionButton('Show more (' + (found.length - limit) + ' left)', () => drawGrid(limit + HISTORY_GRID_PAGE));
+      more.className = 'hist-more';
+      listEl.append(more);
+    }
+  };
+  drawGrid(HISTORY_GRID_PAGE);
 }
 async function reprint(i) {
   const h = history[i]; if (!h) return;
@@ -1235,9 +1412,10 @@ function reopenSameProjectIfActive(targetFile) {
 async function selectTemplate(file, startup = false, preloaded = null) {
   const requested=findTemplateByFile(file);
   const targetFile=requested?.file||file;
-  if(requested?.missing){if(!startup)window.alert(`Sorry, we couldn't find your file. Was it moved, renamed, or deleted?\n(${requested.path})`);return false;}
+  if(requested?.missing){if(!startup)await window.alertAction({title:'File not found',message:`The file may have been moved, renamed, or deleted.\n${requested.path || targetFile}`});return false;}
   if (!startup && reopenSameProjectIfActive(targetFile)) return true;
   if(!startup&&window.getCloseState?.().dirty&&!await window.prepareEditorNavigation())return false;
+  const navigationGeneration = window.__qlabelNavigationGeneration = (window.__qlabelNavigationGeneration || 0) + 1;
   if (!startup) {
     dismissStartupPresentation();
     window.hideProjectHome?.();
@@ -1275,16 +1453,17 @@ async function selectTemplate(file, startup = false, preloaded = null) {
           ? await startupRequest(`label ${targetFile}`, () => window.zebra.loadTemplateRaw(targetFile), null)
           : await window.zebra.loadTemplateRaw(targetFile);
       } catch (error) {
+        if (navigationGeneration !== window.__qlabelNavigationGeneration) return false;
         current = previousCurrent;
-        if (!startup && requested?.editable && /not found|ENOENT/i.test(String(error))) window.alert(`Sorry, we couldn't find your file. Was it moved, renamed, or deleted?\n(${requested.path || targetFile})`);
+        if (!startup && requested?.editable && /not found|ENOENT/i.test(String(error))) await window.alertAction({title:'File not found',message:`The file may have been moved, renamed, or deleted.\n${requested.path || targetFile}`});
         else if (!startup) window.alert(String(error));
         return false;
       }
     }
+    if (navigationGeneration !== window.__qlabelNavigationGeneration) return false;
     if(!loaded){if(startup){current=null;openEditor(blankTemplate());}return false;}
     rememberRecentTemplate(targetFile);
     rawTemplate = window.PrintGeometry.normalizeTemplate(loaded, getConnection());
-    window.DraftSheet?.fitDraftSheetToArtwork(rawTemplate);
     seedTemplateValues(rawTemplate, targetFile);
 
     renderTemplateList();
@@ -1344,6 +1523,7 @@ function blankTemplate() {
 
 const pageFields = {pageW:'width_mm', pageH:'height_mm', pageTop:'top_mm', pageBottom:'bottom_mm', pageLeft:'left_mm', pageRight:'right_mm', pageGapX:'gap_x_mm', pageGapY:'gap_y_mm'};
 function pageSetupFocusedFieldId(){
+  if(measurementUnitChanging)return null;
   const dialog=document.getElementById('pageSetupDialog');
   const active=document.activeElement;
   if(!dialog?.open||!active?.id||!dialog.contains(active))return null;
@@ -1355,10 +1535,19 @@ window.dismissFloatingCanvasEditors=()=>{
   document.getElementById('canvasBarcodeEditor')?.blur();
   document.querySelector('.table-cell-editor')?.blur();
 };
-function formatPageGapInput(valueMm,unit,dpi){return Number(mmToUnit(valueMm,unit,dpi)).toFixed(1);}
+function formatPageGapInput(valueMm,unit,dpi){return Number(mmToUnit(valueMm,unit,dpi)).toFixed(2);}
+function formatPageMarginInput(valueMm,unit,dpi){
+  const value=Number(valueMm)/mmPerUnit(unit,dpi);
+  if(!Number.isFinite(value))return '';
+  const [whole,fraction='']=value.toFixed(4).split('.');
+  return whole+'.'+fraction.replace(/0+$/,'').padEnd(2,'0');
+}
 function readPageFieldMm(id,key,unit){
   const input=el(id),previous=editing.page?.[key];
-  if(['top_mm','bottom_mm','left_mm','right_mm'].includes(key)&&Number.isFinite(previous)&&input.value===formatPageGapInput(previous,unit,editing.dpi))return previous;
+  if(['top_mm','bottom_mm','left_mm','right_mm'].includes(key)&&Number.isFinite(previous)&&input.value===formatPageMarginInput(previous,unit,editing.dpi))return previous;
+  // Changing only the measurement unit rewrites every field in the new unit (2 decimals for cm); reading that text back
+  // would round the paper to 73.9 mm. A field that still shows the stored value keeps it exactly.
+  if(Number.isFinite(previous)&&[formatPageMarginInput(previous,unit,editing.dpi),formatPageGapInput(previous,unit,editing.dpi),String(mmToUnit(previous,unit,editing.dpi))].includes(input.value))return previous;
   return Math.max(0,unitToMm(input.value,unit,editing.dpi));
 }
 function refreshPageGapControls(p){
@@ -1367,17 +1556,47 @@ function refreshPageGapControls(p){
   el('pageGapX').disabled=cols<2||!manual;el('pageGapY').disabled=rows<2||!manual;
   if(el('pageGapManual')){el('pageGapManual').checked=manual;el('pageGapManual').disabled=false;el('pageGapManual').title='Calculate the gap automatically or enter it manually.';}
 }
-for(const id of ['pageTop','pageBottom','pageLeft','pageRight'])el(id).addEventListener('blur',event=>{const input=event.currentTarget;if(input.value!==''&&Number.isFinite(Number(input.value)))input.value=Number(input.value).toFixed(1);});
+// One row and one column: the label is the whole sheet, so its size always follows the paper and the page margins.
+function applySingleSheetTemplate(page,{writeDom=false,unit,preserveId=null}={}){
+  const sheet=window.PrintGeometry.sheetLabelSize({page});
+  if(!sheet)return false;
+  editing.width_mm=sheet.width_mm;editing.height_mm=sheet.height_mm;
+  if(writeDom){const u=unit||(settings&&settings.unit)||'mm';if(preserveId!=='edW')el('edW').value=mmToUnit(sheet.width_mm,u,editing.dpi);if(preserveId!=='edH')el('edH').value=mmToUnit(sheet.height_mm,u,editing.dpi);}
+  return true;
+}
+window.applySingleSheetTemplate=applySingleSheetTemplate;
+function syncTemplateSizeFields(p){
+  const locked=!p.manual_template;
+  el('edW').readOnly=false;el('edH').readOnly=false;el('edW').disabled=locked;el('edH').disabled=locked;
+  el('edW').title=el('edH').title='';
+}
+// The label size was edited in a single sheet: the paper is the label plus the page margins, so the Page tab follows.
+function applySingleSheetPaper(){
+  const paper=window.PrintGeometry.sheetPaperSize(editing);
+  if(!paper)return false;
+  editing.page={...editing.page,width_mm:paper.width_mm,height_mm:paper.height_mm};
+  const unit=(settings&&settings.unit)||'mm';
+  if(el('pageW')&&document.activeElement!==el('pageW'))el('pageW').value=mmToUnit(paper.width_mm,unit,editing.dpi);
+  if(el('pageH')&&document.activeElement!==el('pageH'))el('pageH').value=mmToUnit(paper.height_mm,unit,editing.dpi);
+  return true;
+}
+window.applySingleSheetPaper=applySingleSheetPaper;
+// True while a Width/Height edit of the label is being read back, so the paper follows it before the page fields are read.
+let templateSizeEditing=false;
+let measurementUnitChanging=false; // true while the unit selector rewrites page fields; read by pageSetupFocusedFieldId
 function refreshPageSetup() {
   const p=editing.page || {};el('pageEnabled').checked=!!p.enabled; const pageUnit=(settings&&settings.unit)||'mm';
-  el('pageTemplateManual').checked=!!p.manual_template;if(el('pageGapManual')){el('pageGapManual').checked=!p.manual_template||!!p.manual_gap;el('pageGapX').disabled=el('pageGapY').disabled=!el('pageGapManual').checked;}
+  el('pageTemplateManual').checked=p.manual_template!==false;if(el('pageGapManual')){el('pageGapManual').checked=!p.manual_template||!!p.manual_gap;el('pageGapX').disabled=el('pageGapY').disabled=!el('pageGapManual').checked;}
   const rows=Math.max(1,Number(p.rows)||1),cols=Math.max(1,Number(p.columns)||1);
   refreshPageGapControls(p);
-  el('edW').readOnly=false;el('edH').readOnly=false;el('edW').disabled=!p.manual_template;el('edH').disabled=!p.manual_template;
+  syncTemplateSizeFields(p);
   const preserveId=pageSetupFocusedFieldId();
   for(const [id,key] of Object.entries(pageFields)){if(id===preserveId)continue;el(id).step='any';el(id).value=mmToUnit(p[key] ?? (key==='width_mm'?editing.width_mm:key==='height_mm'?editing.height_mm:0), pageUnit, editing.dpi);}
-  for(const id of ['pageGapX','pageGapY']){if(id===preserveId)continue;el(id).step='0.1';el(id).value=formatPageGapInput(p[pageFields[id]]??0,pageUnit,editing.dpi);}
-  for(const id of ['pageTop','pageBottom','pageLeft','pageRight']){if(id===preserveId)continue;el(id).step='0.1';el(id).value=formatPageGapInput(p[pageFields[id]]??0,pageUnit,editing.dpi);}
+  for(const id of ['pageGapX','pageGapY']){if(id===preserveId)continue;el(id).step='0.01';el(id).value=formatPageGapInput(p[pageFields[id]]??0,pageUnit,editing.dpi);}
+  const marginDefault=key=>p[key]??((key==='left_mm'||key==='right_mm')&&p.left_mm===undefined&&p.right_mm===undefined?1.27:0);
+  const mirrorMargins=p.manual_template!==false;
+  for(const id of ['pageTop','pageBottom','pageLeft','pageRight']){el(id).step='0.0001';if(id===preserveId)continue;const key=pageFields[id];const source=mirrorMargins&&id==='pageRight'?'left_mm':mirrorMargins&&id==='pageBottom'?'top_mm':key;el(id).value=formatPageMarginInput(marginDefault(source),pageUnit,editing.dpi);}
+  el('pageRight').disabled=mirrorMargins;el('pageBottom').disabled=mirrorMargins;
   if(preserveId!=='pageRows')el('pageRows').value=p.rows || 1;
   if(preserveId!=='pageCols')el('pageCols').value=p.columns || 1;
   if(p.enabled&&!p.manual_template){const w=(Number(p.width_mm)-Number(p.left_mm||0)-Number(p.right_mm||0)-(cols-1)*Number(p.gap_x_mm||0))/cols,h=(Number(p.height_mm)-Number(p.top_mm||0)-Number(p.bottom_mm||0)-(rows-1)*Number(p.gap_y_mm||0))/rows;if(w>0&&h>0){editing.width_mm=w;editing.height_mm=h;if(preserveId!=='edW')el('edW').value=mmToUnit(w,pageUnit,editing.dpi);if(preserveId!=='edH')el('edH').value=mmToUnit(h,pageUnit,editing.dpi);}}
@@ -1389,11 +1608,27 @@ function readPageSetup(options={}) {
   const p={...editing.page,enabled:el('pageEnabled').checked,unit,manual_template:el('pageTemplateManual').checked,manual_gap:el('pageGapManual')?.checked??false,rows:Math.max(1,Math.min(100,Math.floor(Number(el('pageRows').value)||1))),columns:Math.max(1,Math.min(100,Math.floor(Number(el('pageCols').value)||1)))};
 
   for(const [id,key] of Object.entries(pageFields)) p[key]=readPageFieldMm(id,key,unit);
+  if(p.manual_template){p.right_mm=p.left_mm;p.bottom_mm=p.top_mm;if(writeDom){if(preserveId!=='pageRight')el('pageRight').value=formatPageMarginInput(p.right_mm,unit,editing.dpi);if(preserveId!=='pageBottom')el('pageBottom').value=formatPageMarginInput(p.bottom_mm,unit,editing.dpi);}}
+  el('pageRight').disabled=el('pageBottom').disabled=!!p.manual_template;
+  // With one column (or one row) there is nothing to separate, so that gap follows the other one,
+  // the same way Right and Bottom follow Left and Top.
+  if(p.manual_gap){
+    const followX=p.columns<2&&(p.rows>=2||preserveId==='pageGapY'),followY=p.rows<2&&(p.columns>=2||preserveId==='pageGapX');
+    if(followX){p.gap_x_mm=p.gap_y_mm;if(writeDom&&preserveId!=='pageGapX')el('pageGapX').value=formatPageGapInput(p.gap_x_mm,unit,editing.dpi);}
+    else if(followY){p.gap_y_mm=p.gap_x_mm;if(writeDom&&preserveId!=='pageGapY')el('pageGapY').value=formatPageGapInput(p.gap_y_mm,unit,editing.dpi);}
+  }
+  const sizeBeforeLayout={width_mm:editing.width_mm,height_mm:editing.height_mm};
+  if(p.enabled)applySingleSheetTemplate(p,{writeDom,unit,preserveId});
+  // Without a separate paper size the paper is the label: editing it resizes the label. A catalog stock keeps its own label size.
+  else if(options.paperEdited&&!(Number(editing.stock?.paper_width_mm)>0||Number(editing.stock?.paper_height_mm)>0)){
+    const [key,field]=options.paperEdited==='pageW'?['width_mm','edW']:['height_mm','edH'];
+    if(p[key]>0){editing[key]=p[key];if(writeDom)el(field).value=mmToUnit(p[key],unit,editing.dpi);}
+  }
   if(p.enabled&&p.manual_template&&!p.manual_gap){p.gap_x_mm=p.columns>1?Math.max(0,(p.width_mm-p.left_mm-p.right_mm-p.columns*editing.width_mm)/(p.columns-1)):0;p.gap_y_mm=p.rows>1?Math.max(0,(p.height_mm-p.top_mm-p.bottom_mm-p.rows*editing.height_mm)/(p.rows-1)):0;if(writeDom){if(preserveId!=='pageGapX')el('pageGapX').value=formatPageGapInput(p.gap_x_mm,unit,editing.dpi);if(preserveId!=='pageGapY')el('pageGapY').value=formatPageGapInput(p.gap_y_mm,unit,editing.dpi);}}
-  if(p.enabled&&(p.width_mm-p.left_mm-p.right_mm-(p.columns-1)*p.gap_x_mm<=0||p.height_mm-p.top_mm-p.bottom_mm-(p.rows-1)*p.gap_y_mm<=0)){setEditorStatus('err','Margins and gaps leave no printable label area.');return false;}
+  if(p.enabled&&(p.width_mm-p.left_mm-p.right_mm-(p.columns-1)*p.gap_x_mm<=0||p.height_mm-p.top_mm-p.bottom_mm-(p.rows-1)*p.gap_y_mm<=0)){editing.width_mm=sizeBeforeLayout.width_mm;editing.height_mm=sizeBeforeLayout.height_mm;if(writeDom){if(preserveId!=='edW')el('edW').value=mmToUnit(editing.width_mm,unit,editing.dpi);if(preserveId!=='edH')el('edH').value=mmToUnit(editing.height_mm,unit,editing.dpi);}setEditorStatus('err','Margins and gaps leave no printable label area.');return false;}
   editing.page=p;
   if(writeDom){
-    refreshPageGapControls(p);el('edW').readOnly=false;el('edH').readOnly=false;el('edW').disabled=!p.manual_template;el('edH').disabled=!p.manual_template;
+    refreshPageGapControls(p);syncTemplateSizeFields(p);
     if(p.enabled&&!p.manual_template){
       const w=(p.width_mm-p.left_mm-p.right_mm-(p.columns-1)*p.gap_x_mm)/p.columns;
       const h=(p.height_mm-p.top_mm-p.bottom_mm-(p.rows-1)*p.gap_y_mm)/p.rows;
@@ -1412,8 +1647,9 @@ function commitLayoutCountsWithUsableGaps(){
   if(!(printableWidth>0&&printableHeight>0))return false;
   if(columns>1&&printableWidth-(columns-1)*p.gap_x_mm<=0)p.gap_x_mm=0;
   if(rows>1&&printableHeight-(rows-1)*p.gap_y_mm<=0)p.gap_y_mm=0;
-  editing.page=p;refreshPageGapControls(p);el('edW').readOnly=false;el('edH').readOnly=false;el('edW').disabled=!p.manual_template;el('edH').disabled=!p.manual_template;
+  editing.page=p;refreshPageGapControls(p);syncTemplateSizeFields(p);
   if(!p.manual_template){const width=(printableWidth-(columns-1)*p.gap_x_mm)/columns,height=(printableHeight-(rows-1)*p.gap_y_mm)/rows;if(width>0&&height>0){editing.width_mm=width;editing.height_mm=height;el('edW').value=mmToUnit(width,unit,editing.dpi);el('edH').value=mmToUnit(height,unit,editing.dpi);}}
+  if(p.enabled)applySingleSheetTemplate(p,{writeDom:true,unit});
   return true;
 }
 
@@ -1424,6 +1660,8 @@ function refreshEditorUI() {
   refreshPageSetup();
   el('printBackground').checked = !!editing.print_background;
   el('backgroundOpacity').value = Math.round((editing.background?.opacity || 0.5) * 100);
+  // With no background uploaded there is nothing to manage: hide Remove, Print and Opacity.
+  for(const id of ['clearBackgroundBtn','printBackground','backgroundOpacity']){const node=el(id),target=id==='backgroundOpacity'||id==='printBackground'?node.closest('label'):node;if(target)target.style.display=editing.background?'':'none';}
   el('edDesc').value = editing.description || '';
   editing.unit = (settings && settings.unit) || 'mm';
   el('edDpi').value = String(editing.dpi || 203); el('edTear').value = editing.tear_off ?? 0;
@@ -1458,23 +1696,6 @@ function migrateDatabaseFieldAliases(template) {
   const nextSources={...sources},nextFields={...fields};
   for(const [oldName,newName] of Object.entries(renames)){nextSources[newName]=nextSources[oldName];delete nextSources[oldName];nextFields[newName]=nextFields[oldName];delete nextFields[oldName];if(template.values&&Object.hasOwn(template.values,oldName)){template.values[newName]??=template.values[oldName];delete template.values[oldName];}if(template.field_meta&&Object.hasOwn(template.field_meta,oldName)){template.field_meta[newName]=template.field_meta[oldName];delete template.field_meta[oldName];}}
   template.data_sources=nextSources;template.database_connection.fields=nextFields;return true;
-}
-
-async function encodeLibraryDecomposedBarcodes(template) {
-  if (!template?.bartender_library_template?.objects_decomposed || !window.zebra?.barcodeEncode) return;
-  let resolved = null;
-  try { resolved = window.SourceResolver?.evaluateDocument?.(template); } catch (_) { resolved = null; }
-  for (const element of template.elements || []) {
-    const bcid = element.barcode_spec?.bcid || (element.type === 'datamatrix' ? 'datamatrix' : '');
-    if (!bcid) continue;
-    const text = String(resolved?.objects?.[element.id]?.text ?? element.barcode_spec?.text ?? element.text ?? ' ').trim() || ' ';
-    try {
-      const result = await window.zebra.barcodeEncode({ ...(element.barcode_spec || {}), bcid, text, show_text: false });
-      if (!result?.ok) continue;
-      if (!element.barcode_spec) element.barcode_spec = { bcid: 'datamatrix', text, show_text: false };
-      element.barcode_bars = { bitmap_width: result.bitmap_width, bitmap_height: result.bitmap_height, bitmap_hex: result.bitmap_hex };
-    } catch (_) { /* preview still works with placeholder until user edits */ }
-  }
 }
 
 function syncWindowDocumentTitle() {
@@ -1647,7 +1868,6 @@ async function commitLoadedLabelToEditor(absPath, loaded) {
   importedRows = null;
   csvRaw = null;
   rawTemplate = window.PrintGeometry.normalizeTemplate(loaded, getConnection());
-  window.DraftSheet?.fitDraftSheetToArtwork(rawTemplate);
   seedTemplateValues(rawTemplate, targetFile);
   editing = null;
   openEditor(rawTemplate, { deferSavedBaseline: true, deferUiRefresh: true });
@@ -1726,7 +1946,7 @@ async function openLabelDocumentFromPathOnce(absPath, preloadedJson = null) {
   } catch (error) {
     setEditorStatus('err', String(error.message || error));
     window.zebra?.documentReady?.({error:String(error.message||error)});
-    window.alert(`Could not open this Q LABEL document.\n${absPath}\n${error.message||error}`);
+    window.alert(`Could not open this Q-Label document.\n${absPath}\n${error.message||error}`);
   } finally {
     finishLabelDocumentLaunch();
     ensureEditorPreviewVisible();
@@ -1754,8 +1974,18 @@ function syncEditorSavedBaselineFromUi() {
   }
 }
 
+// Page Setup, an object gesture or an inline editor pause canvas drawing. A document that opens must not inherit
+// that pause from the previous one, or the old artwork stays on screen.
+function releaseCanvasDrawBlockers(){
+  for(const id of ['canvasTextEditor','canvasBarcodeEditor']){document.getElementById(id)?.blur();document.getElementById(id)?.remove();}
+  window.pageSetupCanvasSnapshot=null;
+  const setup=document.getElementById('pageSetupDialog');if(setup?.open)setup.close();
+  activeObjectGesture=false;deferredGestureDraw=false;deferredDataEditCanvasDraw=false;
+}
+
 function openEditor(raw,{markEncodedDirty=true,deferSavedBaseline=false,deferUiRefresh=false}={}) {
   dismissNewLabelWizard();
+  releaseCanvasDrawBlockers();
   autoSavePolicy.cancel();editorDirty=false;
   editing = JSON.parse(JSON.stringify(raw));
   // Multi-page documents keep each page's objects in template_pages[i].design.
@@ -1786,8 +2016,11 @@ function openEditor(raw,{markEncodedDirty=true,deferSavedBaseline=false,deferUiR
     editing.margin_mm = { top: 0, bottom: 0, left: 0, right: 0 };
     editing.__layoutMigratedV012 = true;
   }
-  const migratedLayout = editing.__layoutMigratedV012 === true;
+  let migratedLayout = editing.__layoutMigratedV012 === true;
   delete editing.__layoutMigratedV012;
+  // One row and one column: the label is the whole sheet. A template left smaller than its paper (older files, or edits made
+  // before the size followed the paper) printed in a corner; fit it to the sheet and carry the artwork along with it.
+  {const fitted=window.PrintGeometry.fitTemplateToSheet(editing);if(fitted){editing=fitted.template;migratedLayout=true;}}
   seedTemplateValues(editing, current && current.file);
   editorSel = null; editorSelection.clear(); undoStack = []; redoStack = []; editRevisions=[]; editHistoryFile=current?.file||null;
   el('edName').value = (current && current.file ? current.file.replace(/\.(json|qlabel)$/i, '') : editing.name) || 'nuovo-modello';
@@ -1812,15 +2045,6 @@ function openEditor(raw,{markEncodedDirty=true,deferSavedBaseline=false,deferUiR
   if (current?.file && rawTemplate) {
     if (deferSavedBaseline) queueMicrotask(() => syncEditorSavedBaselineFromUi());
     else syncEditorSavedBaselineFromUi();
-  }
-  if (editing.bartender_library_template?.objects_decomposed) {
-    const openedDocument=editing;
-    void encodeLibraryDecomposedBarcodes(openedDocument).then(() => {
-      if (editing!==openedDocument) return;
-      refreshEditorUI();
-      drawEditorCanvas?.();
-      if(markEncodedDirty)touchEditor();
-    });
   }
 }
 
@@ -1981,6 +2205,7 @@ function copySelectedElement(cut = false) {
   readEditorIntoDraft();
   elementClipboard = indices.map(i=>JSON.parse(JSON.stringify(editing.elements[i])));
   elementClipboardSources=editing.dataSourceSchemaVersion===1?structuredClone({sourceDocumentId:editing.sourceDocumentId,sourceDefinitions:editing.sourceDefinitions}):null;
+  try{window.zebra?.writeCopiedObjects?.(JSON.stringify({elements:elementClipboard,sources:elementClipboardSources}));}catch(_){}
   document.dispatchEvent(new Event('editor-clipboard-change'));
   if (cut) {
     pushSnapshot();
@@ -1995,7 +2220,15 @@ function copySelectedElement(cut = false) {
   return true;
 }
 
+// Takes the objects copied from any project or window (system clipboard) when there are any; otherwise this window's own copy.
+function loadCopiedObjects() {
+  try{
+    const json=window.zebra?.readCopiedObjects?.();if(!json)return;
+    const payload=JSON.parse(json);if(Array.isArray(payload?.elements)&&payload.elements.length){elementClipboard=payload.elements;elementClipboardSources=payload.sources||null;}
+  }catch(_){}
+}
 function pasteElement(point=null) {
+  loadCopiedObjects();
   if (!editing || !elementClipboard) return false;
   const paper=designPaperBounds(),requested=point||lastPastePointMm;
   const target=requested&&requested.x>=paper.x&&requested.x<=paper.x+paper.width&&requested.y>=paper.y&&requested.y<=paper.y+paper.height
@@ -2336,7 +2569,7 @@ function multiSelectionChromeMarkup(selectedBoxes,scale){
   const {left,top,width,height}=multiSelectionBounds(selectedBoxes);
   const groupLabel=groupedSelectionLabel(selectedBoxes.map(b=>b.index));
   const nameHtml=groupLabel?window.EditorSelectionRender.renderGroupSelectionName({x:left,y:top,w:width,h:height},groupLabel,scale):'';
-  const tools=window.LineControls?window.LineControls.render([{x:left,y:top},{x:left+width,y:top+height}],selectedBoxes[0].index,scale,selectedBoxes.every(b=>editing.elements[b.index].locked),{showEndpoints:false,kind:'selection',showTools:false}):'';
+  const tools=window.LineControls?window.LineControls.render([{x:left,y:top},{x:left+width,y:top+height}],selectedBoxes[0].index,scale,selectedBoxes.every(b=>editing.elements[b.index].locked),{showEndpoints:false,kind:'selection'}):'';
   const toolbar=tools?`<g class="multi-selection-toolbar">${tools}</g>`:'';
   return `<g class="multi-selection-chrome">${nameHtml}<rect class="multi-selection-frame" x="${left}" y="${top}" width="${width}" height="${height}" fill="none" stroke="#16a34a" stroke-width="1" stroke-dasharray="5 4" vector-effect="non-scaling-stroke" pointer-events="none"/>${toolbar}</g>`;
 }
@@ -2368,13 +2601,22 @@ function editorOverlayPixelsPerMm(svg=liveOverlay()){
   const matrix=svg?.getScreenCTM?.();
   return Math.max(.01,Math.hypot(matrix?.a||1,matrix?.b||0));
 }
+let editorOverlayZoomSyncTimer=null;
 function syncEditorOverlayToPreviewZoom(){
+  // The selection chrome lives inside the transformed paper, so it already follows pan and zoom. Rebuilding it every frame (forced layouts plus ribbon and filmstrip refreshes) made selected pictures stutter, so wait until the motion settles.
+  if(document.body?.classList.contains('preview-navigating')){
+    clearTimeout(editorOverlayZoomSyncTimer);
+    editorOverlayZoomSyncTimer=setTimeout(()=>{editorOverlayZoomSyncTimer=null;syncEditorOverlayToPreviewZoom();},220);
+    return;
+  }
+  clearTimeout(editorOverlayZoomSyncTimer);editorOverlayZoomSyncTimer=null;
   if(!editing||activeObjectGesture)return;
   const svg=liveOverlay();
   if(!svg?._editorBoxes?.length)return;
   if(!editorSelection.size&&!(Number.isInteger(editorSel)&&editorSel>=0))return;
   updateCanvasSelection();
-  document.dispatchEvent(new Event('preview-updated'));
+  // Pan and zoom never change the label content, so only listeners tied to an open inline text editor need this event (ribbon and filmstrip refreshes cost ~100 ms with a picture selected).
+  if(document.getElementById('canvasTextEditor')?.isConnected||document.getElementById('canvasBarcodeEditor')?.isConnected)document.dispatchEvent(new Event('preview-updated'));
 }
 
 function updateCanvasSelection(){
@@ -2470,7 +2712,7 @@ function renderEditorElements() {
     if (open) {
       const bar = document.createElement('div'); bar.className = 'elhead'; bar.style.marginTop = '8px';
       const typeSel = document.createElement('select');
-      ['text', 'barcode128', 'code39', 'code93', 'ean13', 'datamatrix', 'qrcode', 'box', 'ellipse', 'inverse', 'line', ...(elem.type === 'image' ? ['image'] : [])].forEach((t) => { const o = document.createElement('option'); o.value = t; o.textContent = t; if (t === elem.type) o.selected = true; typeSel.appendChild(o); });
+      ['text', 'barcode128', 'code39', 'code93', 'ean13', 'datamatrix', 'qrcode', 'box', 'ellipse', 'inverse', 'line', ...(elem.type === 'image' ? ['image'] : []), ...(elem.type === 'rfid' ? ['rfid'] : [])].forEach((t) => { const o = document.createElement('option'); o.value = t; o.textContent = t; if (t === elem.type) o.selected = true; typeSel.appendChild(o); });
       typeSel.onchange = () => { readEditorIntoDraft(); pushSnapshot(); editing.elements[i].type = typeSel.value; renderEditorElements(); drawEditorCanvas(); };
       const lbl = document.createElement('input'); lbl.type = 'text'; lbl.placeholder = t('dyn.elLabelPh'); lbl.value = elem.label || ''; lbl.dataset.prop = 'label'; lbl.style.flex = '1';
       const en = document.createElement('label'); en.className = 'checkbox'; en.style.margin = '0';
@@ -2610,8 +2852,12 @@ function readEditorIntoDraft() {
   const u = editing.unit || measureUnit();
   const wNode = el('edW');
   const hNode = el('edH');
-  if (wNode) editing.width_mm = unitToMm(wNode.value, u, editing.dpi);
-  if (hNode) editing.height_mm = unitToMm(hNode.value, u, editing.dpi);
+  // A label cannot be zero, negative or not a number wide: such an entry is ignored and the last valid size stays.
+  // (a field that still shows the stored size, in whatever unit, keeps the exact millimetres)
+  const sameShown = (node, mmNow) => Number.isFinite(Number(mmNow)) && node.value === String(mmToUnit(mmNow, u, editing.dpi));
+  if (wNode && !sameShown(wNode, editing.width_mm)) { const mm = unitToMm(wNode.value, u, editing.dpi); if (Number.isFinite(mm) && mm > 0) editing.width_mm = mm; }
+  if (hNode && !sameShown(hNode, editing.height_mm)) { const mm = unitToMm(hNode.value, u, editing.dpi); if (Number.isFinite(mm) && mm > 0) editing.height_mm = mm; }
+  if (templateSizeEditing) applySingleSheetPaper();
   readPageSetup();
   // Preserve legacy per-template padding from imported templates. The Page
   // setup controls page margins and no longer edits this legacy field.
@@ -2738,11 +2984,37 @@ function showUnsavedClosePrompt({closeWindow=true}={}){
   });
 }
 function approveAppWindowClose(){if(window.zebra.supportsWindowClosePrompt&&window.zebra.approveWindowClose)window.zebra.approveWindowClose();else window.close();}
+const HOT_RELOAD_RESTORE_KEY='qlabel.hotReloadRestore';
 window.prepareHotReload=()=>{
-  // User requested immediate updates, even when there are unsaved edits.
-  // Do not silently save those edits; the renderer reload discards them.
+  // Source files changed, so the window reloads right away (even with unsaved edits). The reload used to
+  // throw the open label away and land on the project chooser; keep the open label in session storage so
+  // the next start reopens it, edits included.
+  try{
+    if(editing){
+      try{readEditorIntoDraft();}catch{}
+      sessionStorage.setItem(HOT_RELOAD_RESTORE_KEY,JSON.stringify({time:Date.now(),file:current?.file||null,dirty:!!editorDirty,template:editing}));
+    }else sessionStorage.removeItem(HOT_RELOAD_RESTORE_KEY);
+  }catch(error){console.warn('Could not keep the open label across the reload:',error);try{sessionStorage.removeItem(HOT_RELOAD_RESTORE_KEY);}catch{}}
   return true;
 };
+// Reopens the label that was open when the window was reloaded for a source change. Returns true when restored.
+async function restoreAfterHotReload(){
+  let state=null;
+  try{const raw=sessionStorage.getItem(HOT_RELOAD_RESTORE_KEY);sessionStorage.removeItem(HOT_RELOAD_RESTORE_KEY);state=raw?JSON.parse(raw):null;}catch{return false;}
+  if(!state?.template||Date.now()-Number(state.time||0)>120000)return false;
+  try{
+    if(state.file&&findTemplateByFile(state.file)){if(!await selectTemplate(state.file))return false;}
+    else{
+      dismissStartupPresentation();window.hideProjectHome?.();
+      el('editorView').style.display='block';el('previewControls').style.display='flex';el('previewHint').style.display='block';
+      current=null;rawTemplate=window.PrintGeometry.normalizeTemplate(state.template,getConnection());
+    }
+    openEditor(state.template,{markEncodedDirty:false});
+    editorDirty=!!state.dirty;
+    ensureEditorPreviewVisible?.();
+    return true;
+  }catch(error){console.warn('Could not reopen the label after the reload:',error);return false;}
+}
 async function persistEditor(force = autoSaveEnabled, options = {}) {
   autoSavePolicy.cancel();
   if (!editorDirty || !editing || (!force && !autoSaveEnabled)) return false;
@@ -2838,9 +3110,12 @@ function sampleData(tpl) {
     else if ((tpl.field_meta || {})[name] && tpl.field_meta[name].options && tpl.field_meta[name].options[0]) data[name] = tpl.field_meta[name].options[0];
     else data[name] = '';
   });
-  try{const context={globals:settings.dataSourceGlobals,libraries:settings.dataSourceLibraries,recordIndex:databasePreviewRecord,index:databasePreviewRecord};return window.SourcePreview?window.SourcePreview.resolve(tpl,data,context):window.DataSourceEngine?window.DataSourceEngine.resolve(tpl,data,context):data;}catch(error){setEditorStatus('err',error.message);return data;}
+  try{const context={globals:settings.dataSourceGlobals,libraries:settings.dataSourceLibraries,recordIndex:databasePreviewRecord,index:databasePreviewRecord,design:true};return window.SourcePreview?window.SourcePreview.resolve(tpl,data,context):window.DataSourceEngine?window.DataSourceEngine.resolve(tpl,data,context):data;}catch(error){setEditorStatus('err',error.message);return data;}
 }
-document.addEventListener('source-inputs-ready',()=>{if(editing)updateEditorPreview();});
+// Typing in the on-canvas text editor changes the data, the source inputs are prepared again and this event redrew the canvas under the
+// editor: it lost focus and closed after the first character. While the editor is open it shows the text itself; the canvas is drawn
+// when the editor commits.
+document.addEventListener('source-inputs-ready',()=>{if(!editing)return;const editor=document.getElementById('canvasTextEditor');if(editor?.isConnected&&document.activeElement===editor)return;updateEditorPreview();});
 
 let lastValueNames = '';
 function renderEditorValues() {
@@ -2952,12 +3227,14 @@ const insertElementDefaults={
   code39:{label:'Code 39',type:'code39',x_mm:3,y_mm:3,bar_height_mm:10,module_width:2,show_text:true,text:'{{campo}}'},
   code93:{label:'Code 93',type:'code93',x_mm:3,y_mm:3,bar_height_mm:10,module_width:2,show_text:true,text:'{{campo}}'},
   ean13:{label:'EAN-13',type:'ean13',x_mm:3,y_mm:3,bar_height_mm:12,module_width:2,show_text:true,text:'{{campo}}'},
-  qrcode:{label:'QR Code',type:'qrcode',x_mm:3,y_mm:3,magnification:4,text:'{{campo}}'},
-  datamatrix:{label:'Data Matrix',type:'datamatrix',x_mm:3,y_mm:3,magnification:5,text:'{{campo}}'},
+  qrcode:{label:'QR Code',type:'qrcode',x_mm:3,y_mm:3,magnification:4,text:'12345678'},
+  datamatrix:{label:'Data Matrix',type:'datamatrix',x_mm:3,y_mm:3,magnification:5,text:'12345678'},
   box:{label:'Rectangle',type:'box',x_mm:2,y_mm:2,width_mm:20,height_mm:12,thickness_mm:0.3},
   ellipse:{label:'Ellipse',type:'ellipse',x_mm:2,y_mm:2,width_mm:20,height_mm:12,thickness_mm:0.3},
   inverse:{label:'Inverse',type:'inverse',x_mm:2,y_mm:2,width_mm:20,height_mm:12},
   line:{label:'Line',type:'line',x_mm:2,y_mm:10,width_mm:20,height_mm:0,thickness_mm:0.3},
+  // RFID Encoder: defaults live in rfid-encoder.js so printing, the dialog and the insert menu share them.
+  get rfid(){return window.RfidEncoder?.defaults();},
 };
 let textClickTimer=null,textClickGeneration=0;
 function cancelTextClick(){clearTimeout(textClickTimer);textClickGeneration++;}
@@ -2968,10 +3245,34 @@ function editorHitRasterTemplate(template){
   return {...template,dpi:96};
 }
 function textCharIndexAtPoint(svg,index,clientX,clientY){
-  const textNode=svg?.querySelector('[data-label-element="'+index+'"] text');
-  if(!textNode)return -1;
+  // Formatted text renders one <text> per character run (data-char-start = its offset in the text), so test every node.
+  const nodes=svg?[...svg.querySelectorAll('[data-label-element="'+index+'"] text')]:[];
+  if(!nodes.length)return -1;
   const pt=svg.createSVGPoint();pt.x=clientX;pt.y=clientY;
-  try{const matrix=textNode.getScreenCTM();if(!matrix)return -1;return textNode.getCharNumAtPosition(pt.matrixTransform(matrix.inverse()));}catch{return -1;}
+  // Plain multiline text draws one <text> per line without data-char-start: find where each line begins in the whole text.
+  const text=String(editing?.elements?.[index]?.text??'');let from=0;
+  for(const node of nodes){
+    let start=Number(node.dataset.charStart)||0;
+    if(node.dataset.charStart===undefined){const content=node.textContent,at=text.indexOf(content,from);start=at>=0?at:from;from=start+content.length;}
+    try{const matrix=node.getScreenCTM();if(!matrix)continue;const local=node.getCharNumAtPosition(pt.matrixTransform(matrix.inverse()));if(local>=0)return start+local;}catch{}
+  }
+  return -1;
+}
+// Caret position under the pointer measured on the open textarea, which is what the user sees (the hidden SVG text is not redrawn on each keystroke).
+// Returns -1 outside the editor box. Rotated, effect and mixed-style text is drawn differently and keeps the SVG lookup.
+function canvasTextEditorCaretAtPoint(input,element,clientX,clientY){
+  if(!input||element?.text_runs?.length||element?.text_effect||Number(element?.rotation_deg)||element?.flip_x||element?.flip_y)return -1;
+  const rect=input.getBoundingClientRect();
+  if(!(rect.width>0&&rect.height>0)||clientX<rect.left||clientX>rect.right||clientY<rect.top||clientY>rect.bottom)return -1;
+  const context=document.createElement('canvas').getContext('2d');context.font=input.style.fontWeight+' '+input.style.fontSize+' '+input.style.fontFamily;
+  const x=(clientX-rect.left)*input.offsetWidth/rect.width,y=(clientY-rect.top)*input.offsetHeight/rect.height;
+  const lines=input.value.split('\n'),row=Math.max(0,Math.min(lines.length-1,Math.floor(y/(parseFloat(input.style.lineHeight)||input.offsetHeight/lines.length))));
+  const line=lines[row],spare=input.clientWidth-context.measureText(line).width,left=input.style.textAlign==='center'?spare/2:input.style.textAlign==='right'?spare:0;
+  // Step by grapheme so the caret never lands between a Thai consonant and its vowel or tone mark.
+  const ends=[0];for(const part of new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(line))ends.push(part.index+part.segment.length);
+  let best=0,distance=Infinity;
+  for(const end of ends){const d=Math.abs(left+context.measureText(line.slice(0,end)).width-x);if(d<distance){distance=d;best=end;}}
+  return lines.slice(0,row).reduce((total,item)=>total+item.length+1,0)+best;
 }
 function labelMmDeltaFromScreenPixels(svg,originClientX,originClientY,deltaX,deltaY){
   const a=clientToMm({clientX:originClientX,clientY:originClientY},svg),b=clientToMm({clientX:originClientX+deltaX,clientY:originClientY+deltaY},svg);
@@ -2994,6 +3295,20 @@ function alignTextInkOriginToLabelPoint(element,pointLabelMm){
   element.x_mm=snapVal(Number(element.x_mm||0)+(pointLabelMm.x-origin.x));
   element.y_mm=snapVal(Number(element.y_mm||0)+(pointLabelMm.y-origin.y));
 }
+// Vertical band that holds any ink of a rasterised object. A glyph cell reaches the full font box, so hovering above or below the letters inside it must not count as text.
+function rasterPointInInkRows(canvas,svg,clientX,clientY){
+  if(!canvas||!svg)return true;
+  const point=clientToMm({clientX,clientY},svg),view=svg.viewBox.baseVal;
+  if(!point||!view.width||!view.height)return true;
+  if(!canvas.__inkRows){
+    const {width,height}=canvas,data=canvas.getContext('2d').getImageData(0,0,width,height).data;let min=-1,max=-1;
+    for(let y=0;y<height;y++){for(let x=0;x<width;x++){const i=(y*width+x)*4;if(data[i+3]>0&&data[i]*.299+data[i+1]*.587+data[i+2]*.114<150){if(min<0)min=y;max=y;break;}}}
+    canvas.__inkRows={min,max};
+  }
+  const rows=canvas.__inkRows;if(rows.min<0)return true;
+  const py=Math.floor((point.y-view.y)/view.height*canvas.height);
+  return py>=rows.min&&py<=rows.max;
+}
 function rasterSampleIsInk(canvas,svg,clientX,clientY){
   if(!canvas||!svg)return false;
   const point=clientToMm({clientX,clientY},svg),view=svg.viewBox.baseVal;
@@ -3003,8 +3318,26 @@ function rasterSampleIsInk(canvas,svg,clientX,clientY){
   const pixel=canvas.getContext('2d').getImageData(px,py,1,1).data;
   return pixel[0]*.299+pixel[1]*.587+pixel[2]*.114<150;
 }
+// SVG counts the whole line box as the character, including the blank space above and below the letters. Only the
+// height the letters really cover counts as the text; the rest of the frame drags the object.
+let glyphMeasureContext=null;
+function pointInGlyphBand(svg,index,clientX,clientY){
+  for(const node of svg?.querySelectorAll('[data-label-element="'+index+'"] text')||[]){
+    try{
+      const matrix=node.getScreenCTM(),text=node.textContent;if(!matrix||!text)continue;
+      const point=new DOMPoint(clientX,clientY).matrixTransform(matrix.inverse());
+      if(node.getCharNumAtPosition(point)<0)continue;
+      const style=getComputedStyle(node),size=parseFloat(style.fontSize);
+      glyphMeasureContext||=document.createElement('canvas').getContext('2d');
+      glyphMeasureContext.font=`${style.fontStyle} ${style.fontWeight} 100px ${style.fontFamily}`;
+      const measure=glyphMeasureContext.measureText(text),baseline=node.getStartPositionOfChar(0).y,scale=size/100,pad=size*.04;
+      if(point.y>=baseline-measure.actualBoundingBoxAscent*scale-pad&&point.y<=baseline+measure.actualBoundingBoxDescent*scale+pad)return true;
+    }catch{return true;}
+  }
+  return false;
+}
 function textClickTargetsGlyph(svg,index,clientX,clientY){
-  return textCharIndexAtPoint(svg,index,clientX,clientY)>=0;
+  return textCharIndexAtPoint(svg,index,clientX,clientY)>=0&&pointInGlyphBand(svg,index,clientX,clientY);
 }
 async function editTextAtInk(index,x,y,token){
  const element=editing?.elements[index],svg=liveOverlay();if(element?.type!=='text'||!svg||!editorSelection.has(index))return;
@@ -3052,6 +3385,8 @@ function canvasTextInputScreenTopFromViewFrame(svg,element,inputValue,measureCon
   const sText=pText.matrixTransform(ctm);
   return sText.y-clipTop;
 }
+// measureText treats a line break as a space, so multiline text must be measured line by line.
+function canvasTextWidestLine(measureContext,value){return Math.max(...String(value||' ').split('\n').map(line=>measureContext.measureText(line||' ').width));}
 function canvasTextInputScreenLeftFromViewFrame(svg,element,inputValue,measureContext,textNode){
   const margin=editing?.margin_mm||{left:0,top:0};
   const origin=window.LabelPreview?.textInkOriginLabelMm?.(element,String(inputValue??''),margin);
@@ -3062,7 +3397,7 @@ function canvasTextInputScreenLeftFromViewFrame(svg,element,inputValue,measureCo
   const textCtm=textNode.getScreenCTM?.();
   const sy=textCtm?Math.hypot(textCtm.c,textCtm.d):Math.hypot(ctm.c,ctm.d);
   const align=element.text_align||'left';
-  const advance=metrics.width/Math.max(.05,sy);
+  const advance=canvasTextWidestLine(measureContext,inputValue)/Math.max(.05,sy);
   let xLabel=origin.x;
   if(align==='center'||align==='middle')xLabel-=advance/2;
   else if(align==='right'||align==='end')xLabel-=advance;
@@ -3216,6 +3551,8 @@ function focusBarcodeData(index,clientX,caretIndex=null){
   const dataEditActive=!!window.DataEditTool?.isActive?.();
   function setMeasureFont(){if(!measureContext)return;measureContext.font=input.style.fontStyle+' '+input.style.fontWeight+' '+input.style.fontSize+' '+input.style.fontFamily;if('letterSpacing'in measureContext)measureContext.letterSpacing=input.style.letterSpacing;}
   function measureFont(style){fontPx=(parseFloat(style?.fontSize)||16)*screenScaleY;input.style.fontFamily=style?.fontFamily||'Arial,sans-serif';input.style.fontWeight=style?.fontWeight||'400';input.style.fontStyle=style?.fontStyle||'normal';input.style.fontSize=fontPx+'px';input.style.letterSpacing=style?.letterSpacing||'normal';input.style.transform='rotate('+rotation+'rad) scaleX('+scaleX+')';setMeasureFont();}
+  // Barcode data can be italic too; this copy stays local because the text editor's helper is not in scope here.
+  function applyItalicSkew(){const italic=!!editing?.elements?.[index]?.italic;const tf=(input.style.transform||'').replace(/\s*translateX\([^)]*\)/,'').replace(/\s*skewX\([^)]*\)/,'');input.style.transformOrigin='left top';input.style.transform=(tf+(italic?' skewX(-14deg)':'')).trim();}
   function position(){
     const svg=liveOverlay(),nodes=[...svg?.querySelectorAll('[data-label-element="'+index+'"] text')||[]];textNode=nodes[0]||null;
     if(!textNode){
@@ -3230,9 +3567,9 @@ function focusBarcodeData(index,clientX,caretIndex=null){
     const baseline=svgTextAlphabeticBaseline(textNode),metrics=measureContext?.measureText(input.value||'Ag'),ascent=metrics?.fontBoundingBoxAscent||fontPx*.8,descent=metrics?.fontBoundingBoxDescent||fontPx*.2;
     input.style.lineHeight=(ascent+descent)+'px';input.style.height=(ascent+descent)+'px';
     const baselinePoint=svg.createSVGPoint();baselinePoint.x=baseline.x;baselinePoint.y=baseline.y;const screenBaseline=baselinePoint.matrixTransform(textMatrix);
-    input.style.left=screenBaseline.x+'px';input.style.top=(screenBaseline.y-ascent)+'px';
+    input.style.left=screenBaseline.x+'px';input.style.top=(screenBaseline.y-ascent)+'px';applyItalicSkew();
     const measuredWidth=metrics?.width||r.width/Math.max(.05,screenScaleX);input.style.width=Math.max(24,r.width/Math.max(.05,screenScaleX),measuredWidth+4)+'px';
-    if(metrics){const clipTop=Math.max(0,ascent-metrics.actualBoundingBoxAscent),clipBottom=Math.max(0,descent-metrics.actualBoundingBoxDescent);input.style.clipPath='inset('+clipTop+'px 0 '+clipBottom+'px 0)';}
+    if(metrics){const decorated=!!(editing?.elements?.[index]?.underline||editing?.elements?.[index]?.strike),clipTop=Math.max(0,ascent-metrics.actualBoundingBoxAscent),clipBottom=decorated?0:Math.max(0,descent-metrics.actualBoundingBoxDescent);input.style.clipPath='inset('+clipTop+'px 0 '+clipBottom+'px 0)';}
     message.style.left=r.left+'px';message.style.top=r.bottom+6+'px';nodes.forEach(text=>text.style.visibility='hidden');syncCaret();
   }
   function syncCaret(){
@@ -3281,12 +3618,16 @@ function canvasTextFormatToolbarTarget(target){
 }
 function focusTextProperty(index,selectText=true,initialText=null,caret=null,clientX=null,clientY=null,initialInsertionHistoryDepth=null){
   const element=editing?.elements?.[index];if(element?.type!=='text')return;
+  if(window.LabelPreview?.hasScript?.(element)&&window.TextScriptTools)return window.TextScriptTools.open(index,{selectText,initialText:initialText??undefined,start:caret??undefined,end:caret??undefined});
   const clickToType=!!window.DataEditTool?.isActive?.();
+  // Editing an existing text object (not paper typing) puts the tool on Data Edit, keeping the object selected.
+  if(!clickToType&&element?.type==='text'&&!window.LabelPreview?.hasScript?.(element)&&window.DataEditTool?.setActive)queueMicrotask(()=>{if(!window.DataEditTool.isActive?.())window.DataEditTool.setActive(true,{keepSelection:true,preservePlacement:true});});
   const previewFrame=document.getElementById('previewFrame');
   previewFrame?.classList.add('is-canvas-text-editing');
   document.getElementById('canvasTextEditor')?.blur();
   const originalText=String(editing.elements[index]?.text??'');
-  const dataEditPaperTyping=clickToType&&!originalText.trim();
+  let dataEditPaperTyping=clickToType&&!originalText.trim();
+  window.__dataEditNewTextElement=dataEditPaperTyping?element:null;
   if(clickToType){
     editorSel=null;
     editorSelection.clear();
@@ -3315,7 +3656,10 @@ function focusTextProperty(index,selectText=true,initialText=null,caret=null,cli
   // Replace the rendered SVG glyph while editing so the original and editable
   // text can never appear as two separate copies. Anchor the editor to the
   // glyph's screen bounds, not to the much larger selection rectangle.
-  for(const node of textNodes)node.style.visibility='hidden';
+  // Multi-run and effect text keep their rendered SVG glyphs visible (the textarea cannot draw mixed styles or curves).
+  // The textarea then becomes transparent below so only one copy of the text shows, while its caret and selection stay live.
+  const keepSvgGlyphs=!!(element.text_runs?.length||element.text_effect);
+  for(const node of textNodes)node.style.visibility=keepSvgGlyphs?'':'hidden';
   input.style.cssText='position:fixed;z-index:100;box-sizing:border-box;min-width:0;min-height:0;background:transparent;color:#111;caret-color:#111;border:0;border-radius:0;outline:none;padding:0;font-family:'+(textStyle?.fontFamily||'Arial,sans-serif')+';font-size:'+fontPx+'px;font-weight:'+(textStyle?.fontWeight||'600')+';line-height:1;white-space:pre;resize:none;overflow:hidden;transform:rotate('+rotationRad+'rad) scaleX('+scaleX+');transform-origin:left top;';
   if(window.DataEditTool?.isActive?.())input.style.pointerEvents='none';
   applyDataEditFieldStyle(input);
@@ -3347,7 +3691,7 @@ function focusTextProperty(index,selectText=true,initialText=null,caret=null,cli
     const lineHeight=lineCount>1?Math.max(ascent+descent,(parseFloat(input.style.fontSize)||fontPx)*(Number(element.line_spacing)||1.2)):Math.max(ascent+descent,(metrics.fontBoundingBoxAscent||ascent)+(metrics.fontBoundingBoxDescent||descent));
     input.rows=lineCount;input.style.lineHeight=lineHeight+'px';input.style.height=(lineHeight*lineCount)+'px';
     input.style.paddingTop='0';
-    const clipTop=Math.max(0,ascent-metrics.actualBoundingBoxAscent),clipBottom=Math.max(0,descent-metrics.actualBoundingBoxDescent);
+    const liveElement=editing?.elements?.[index]||element,decorated=!!(liveElement.underline||liveElement.strike),clipTop=Math.max(0,ascent-metrics.actualBoundingBoxAscent),clipBottom=decorated?0:Math.max(0,descent-metrics.actualBoundingBoxDescent);
     input.style.clipPath=lineCount>1||paintsBackground?'none':'inset('+clipTop+'px 0 '+clipBottom+'px 0)';
   };
   fitCaretToGlyph();
@@ -3356,14 +3700,60 @@ function focusTextProperty(index,selectText=true,initialText=null,caret=null,cli
   const caretHost=document.createElement('span'),caretLine=document.createElement('span');caretHost.id='canvasTextCaret';caretHost.setAttribute('aria-hidden','true');caretHost.style.cssText='position:fixed;z-index:101;pointer-events:none;transform-origin:left top;';caretLine.style.cssText='position:absolute;background:'+CANVAS_TEXT_CARET_COLOR+';';caretHost.append(caretLine);
   const selectionHost=document.createElement('span'),selectionFill=document.createElement('span');selectionHost.id='canvasTextSelection';selectionHost.setAttribute('aria-hidden','true');selectionHost.hidden=true;selectionHost.style.cssText='position:fixed;z-index:100;pointer-events:none;transform-origin:left top;';selectionFill.style.cssText='position:absolute;background:#b3d7ff;border-radius:1px;';selectionHost.append(selectionFill);
   const caretBlink=caretLine.animate?.([{opacity:1},{opacity:0}],{duration:1000,iterations:Infinity,easing:'steps(2,jump-none)'});
+  // Effect text (curved, wavy...) places each glyph on its own path, so the caret and the selection follow those glyphs.
+  let effectCaretEl=null,effectSelHost=null;
+  const effectTextActive=()=>!!editing?.elements?.[index]?.text_effect&&!input.value.includes('\n');
+  const syncEffectCaret=()=>{
+    if(!effectCaretEl){
+      if(!document.getElementById('qlabelEffectEditorStyle')){const style=document.createElement('style');style.id='qlabelEffectEditorStyle';style.textContent='#canvasTextEditor.effect-text-editor::selection{background:transparent;color:transparent}';document.head.append(style);}
+      effectCaretEl=document.createElement('div');effectCaretEl.style.cssText='position:fixed;z-index:103;width:1.5px;background:#111;pointer-events:none';effectCaretEl.animate?.([{opacity:1},{opacity:1,offset:.49},{opacity:0,offset:.5},{opacity:0}],{duration:1000,iterations:Infinity});
+      effectSelHost=document.createElement('div');effectSelHost.style.cssText='position:fixed;inset:0;z-index:101;pointer-events:none';document.body.append(effectSelHost,effectCaretEl);
+    }
+    input.classList.add('effect-text-editor');input.style.caretColor='transparent';
+    const glyphs=[...svg.querySelectorAll('[data-label-element="'+index+'"] text')].map(node=>{const m=node.getScreenCTM(),k=m?Math.hypot(m.a,m.b):1,box=(()=>{try{return node.getBBox();}catch{return {width:0};}})();return{start:Number(node.dataset.charStart)||0,len:String(node.textContent).length,rect:node.getBoundingClientRect(),angle:m?Math.atan2(m.b,m.a)*180/Math.PI:0,cx:m?m.e:0,cy:m?m.f:0,half:box.width*k/2,fontPx:(parseFloat(node.getAttribute('font-size'))||0)*k};});
+    const a=Math.min(input.selectionStart,input.selectionEnd),b=Math.max(input.selectionStart,input.selectionEnd);
+    effectSelHost.replaceChildren();
+    if(a!==b){for(const g of glyphs)if(g.start<b&&g.start+g.len>a){const box=document.createElement('div');box.style.cssText=`position:fixed;left:${g.rect.left}px;top:${g.rect.top}px;width:${Math.max(1,g.rect.width)}px;height:${Math.max(1,g.rect.height)}px;background:rgba(59,130,246,.28)`;effectSelHost.append(box);}}
+    const before=glyphs.filter(g=>g.start+g.len<=a).at(-1),after=glyphs.find(g=>g.start>=a);
+    const ref=before||after;
+    effectCaretEl.hidden=a!==b||document.activeElement!==input||!ref;
+    if(!effectCaretEl.hidden){
+      // The glyph is rotated along the curve: an upright line of the glyph's own size, tilted by the same angle, at the glyph's leading/trailing edge.
+      const rad=ref.angle*Math.PI/180,glyphH=Math.max(8,ref.fontPx*1.05),edge=(ref.half+1.5)*(before?1:-1),px=ref.cx+Math.cos(rad)*edge,py=ref.cy+Math.sin(rad)*edge;
+      effectCaretEl.style.left=(px-.75)+'px';effectCaretEl.style.top=(py-glyphH/2)+'px';effectCaretEl.style.height=glyphH+'px';effectCaretEl.style.transformOrigin='50% 50%';effectCaretEl.style.transform='rotate('+ref.angle+'deg)';
+    }
+  };
+  // The caret is drawn only after the pointer or the keyboard reaches the text itself. Opening the editor by selecting the object
+  // focuses it, and a caret over the empty frame blinked for nothing.
+  // The editor is usually opened by the same press that hit the glyphs, so it starts armed when that press was recent.
+  // Paper typing (Data Edit clicked on empty paper) starts with its caret visible; a normal edit keeps the glyph-press rule.
+  let caretArmed=clickToType||Date.now()-(window.__glyphPressAt||0)<1000;
+  input.addEventListener('pointerdown',()=>{caretArmed=true;syncCaret();});
+  // A press on the glyphs of this object (the canvas hit, not the editor box) arms the caret too.
+  const armCaretOnGlyphs=event=>{if(event.target?.closest?.('.hit[data-hit="'+index+'"]')){caretArmed=true;syncCaret();}};
+  document.addEventListener('pointerdown',armCaretOnGlyphs,true);
+  input.addEventListener('keydown',()=>{caretArmed=true;});
+  input.addEventListener('blur',()=>{caretArmed=false;});
+  // An Inverse object above this text (earlier in the object order, overlapping it) inverts what is under it, so the text being
+  // edited must show in white on the inverse, as it does on the label.
+  const inverseCoversText=()=>{try{const boxes=window.LabelPreview.computeBoxes(editing,sampleData(editing)),mine=boxes.find(b=>b.index===index);if(!mine)return false;return boxes.some(b=>b.index<index&&editing.elements[b.index]?.type==='inverse'&&b.x<mine.x+mine.w&&b.x+b.w>mine.x&&b.y<mine.y+mine.h&&b.y+b.h>mine.y);}catch(e){return false;}};
   const syncCaret=()=>{
+    // White text with difference blending: white on the black Inverse, black where the text runs past it onto white paper.
+    // Text that is itself "white on black" (text_inverse) keeps its own white color; only an Inverse object above needs the blend.
+    const coveredByInverse=inverseCoversText(),ownInverse=!!editing?.elements?.[index]?.text_inverse;
+    input.style.color=ownInverse?'#fff':coveredByInverse?'#fff':'#111';
+    if(keepSvgGlyphs)input.style.color='transparent';
+    input.style.mixBlendMode=coveredByInverse&&!ownInverse?'difference':'normal';
+    if(effectTextActive()){caretHost.hidden=true;selectionHost.hidden=true;syncEffectCaret();return;}
+    if(effectCaretEl){effectCaretEl.hidden=true;effectSelHost.replaceChildren();input.classList.remove('effect-text-editor');}
     const nativeMultiline=input.value.includes('\n');
-    const useNativeCaret=nativeMultiline;
+    // Mixed styles change glyph widths, so the single-font caret estimate would drift; let the textarea draw its own caret then.
+    const useNativeCaret=nativeMultiline||!!(editing?.elements?.[index]?.text_runs?.length||editing?.elements?.[index]?.text_effect);
     input.classList.toggle('canvas-native-caret',useNativeCaret);
     input.style.caretColor=useNativeCaret?'#111':'transparent';
     const hasRange=input.selectionStart!==input.selectionEnd;
     const editorFocused=document.activeElement===input;
-    caretHost.hidden=useNativeCaret||!editorFocused||hasRange;
+    caretHost.hidden=useNativeCaret||!editorFocused||hasRange||!caretArmed;
     measureContext.font=input.style.fontWeight+' '+input.style.fontSize+' '+input.style.fontFamily;
     const matrix=textNode?.getScreenCTM?.(),sx=matrix?Math.hypot(matrix.a,matrix.b)/Math.max(.05,Math.hypot(matrix.c,matrix.d)):1;
     if(hasRange&&!nativeMultiline){
@@ -3372,7 +3762,9 @@ function focusTextProperty(index,selectText=true,initialText=null,caret=null,cli
       const lineMetrics=measureContext.measureText(selectedText);
       const prefixWidth=measureContext.measureText(input.value.slice(0,start)).width;
       const geometry=canvasTextCaretBox(lineMetrics,prefixWidth,sx);
-      selectionHost.hidden=false;
+      // The browser already paints the exact selection on the glyphs. Our own estimate (measured with one canvas font) landed up to a
+      // character off and doubled the highlight, so it stays hidden.
+      selectionHost.hidden=true;
       selectionHost.style.left=input.style.left;selectionHost.style.top=input.style.top;selectionHost.style.transform=input.style.transform;
       selectionFill.style.left=(geometry.x-input.scrollLeft)+'px';selectionFill.style.top=(geometry.y-input.scrollTop)+'px';
       selectionFill.style.width=Math.max(1,lineMetrics.width/Math.max(.05,sx))+'px';selectionFill.style.height=geometry.height+'px';
@@ -3383,6 +3775,8 @@ function focusTextProperty(index,selectText=true,initialText=null,caret=null,cli
     const caretLineStyle=canvasTextCaretLineStyle(input,element,geometry,svg,index);
     caretHost.style.left=input.style.left;caretHost.style.top=input.style.top;caretHost.style.transform=input.style.transform;
     caretLine.style.left=caretLineStyle.x+'px';caretLine.style.top=caretLineStyle.y+'px';caretLine.style.width=caretLineStyle.width+'px';caretLine.style.height=caretLineStyle.height+'px';
+    // Stretch the caret over the whole green frame height, not just the glyph height.
+    {const frameRect=svg.querySelector('[data-editor-overlay="'+index+'"] .sel')?.getBoundingClientRect(),inputTop=parseFloat(input.style.top);if(frameRect&&frameRect.height>0&&Number.isFinite(inputTop)&&!Number(element.rotation_deg)&&!window.DataEditTool?.isActive?.()){caretLine.style.top=(frameRect.top-inputTop)+'px';caretLine.style.height=frameRect.height+'px';}}
   };
   const syncBackgroundFrame=()=>{if(!input.isConnected)return;const target=editing?.elements?.[index];syncCanvasTextEditorBackgroundSvg(svg,index,target,input.value);fitCaretToGlyph();};
   for(const event of ['select','keyup','click','input','scroll','focus'])input.addEventListener(event,syncCaret);document.addEventListener('selectionchange',syncCaret);
@@ -3394,7 +3788,7 @@ function focusTextProperty(index,selectText=true,initialText=null,caret=null,cli
     textBgFrame=null;
     if(!input.isConnected||!clickToType)return;
     const target=editing?.elements?.[index];
-    const fill=target?.text_inverse?'#000':target?.text_background;
+    const fill=target?.text_inverse?'#000':'none';
     const showsBackground=String(input.value??'').length>0;
     if(!fill||fill==='none'||!showsBackground){input.style.backgroundColor='transparent';syncCanvasTextEditorBackgroundSvg(svg,index,target,'');return;}
     syncCanvasTextEditorBackgroundSvg(svg,index,target,input.value);
@@ -3413,7 +3807,7 @@ function focusTextProperty(index,selectText=true,initialText=null,caret=null,cli
       lastLiveTextMatrix=matrixKey;
       const sx=Math.hypot(matrix.a,matrix.b),sy=Math.hypot(matrix.c,matrix.d);if(!(sx>0&&sy>0))return;
       const style=getComputedStyle(textNode),fontSize=(parseFloat(style.fontSize)||18)*sy,scaleX=Math.max(.05,sx/sy),rotation=Math.atan2(matrix.b,matrix.a);
-      input.style.fontSize=fontSize+'px';input.style.transform='rotate('+rotation+'rad) scaleX('+scaleX+')';
+      input.style.fontSize=fontSize+'px';input.style.transform='rotate('+rotation+'rad) scaleX('+scaleX+')';applyItalicSkew();
       measureContext.font=input.style.fontWeight+' '+input.style.fontSize+' '+input.style.fontFamily;
       const target=editing?.elements?.[index];
       const fillBg=target?.text_inverse?'#000':(target?.text_background||'');
@@ -3440,15 +3834,21 @@ function focusTextProperty(index,selectText=true,initialText=null,caret=null,cli
   const syncLiveTextWidth=()=>{
     if(!measureContext)return;
     measureContext.font=input.style.fontWeight+' '+input.style.fontSize+' '+input.style.fontFamily;
-    const measured=Math.ceil(Math.max(...(input.value||' ').split('\n').map(line=>measureContext.measureText(line||' ').width)))+2;
+    const measured=Math.ceil(canvasTextWidestLine(measureContext,input.value))+2;
     input.style.width=Math.max(2,measured)+'px';fitCaretToGlyph();
     const textCtm=textNode?.getScreenCTM?.();
     if(textCtm&&textNode?.isConnected){
       const sy=Math.hypot(textCtm.c,textCtm.d),metrics=measureContext.measureText(input.value||' '),baseline=svgTextAlphabeticBaseline(textNode),point=svg.createSVGPoint();
-      const anchor=textNode.getAttribute('text-anchor')||'start',advance=metrics.width/Math.max(.05,sy);
+      const anchor=textNode.getAttribute('text-anchor')||'start',advance=canvasTextWidestLine(measureContext,input.value)/Math.max(.05,sy);
       point.x=(parseFloat(textNode.getAttribute('x'))||0)-(anchor==='middle'?advance/2:anchor==='end'?advance:0);
       point.y=baseline.y-(metrics.fontBoundingBoxAscent||parseFloat(input.style.fontSize)*.8)/Math.max(.05,sy);
       const screen=point.matrixTransform(textCtm);input.style.left=screen.x+'px';input.style.top=screen.y+'px';
+      // Per-character formatting draws one node per character, so a centred or right editor spans the drawn glyphs, not the first node.
+      const styled=editing?.elements?.[index];
+      if(styled?.text_runs?.length&&!Number(styled.rotation_deg)&&input.style.textAlign!=='left'){
+        const rects=textNodes.map(node=>node.getBoundingClientRect()).filter(rect=>rect.width>0);
+        if(rects.length){const left=Math.min(...rects.map(rect=>rect.left)),right=Math.max(...rects.map(rect=>rect.right)),stretch=Math.hypot(textCtm.a,textCtm.b)/Math.max(.05,sy);input.style.left=left+'px';input.style.width=((right-left)/Math.max(.05,stretch))+'px';}
+      }
       if(dataEditPaperTyping){
         const viewTop=canvasTextInputScreenTopFromViewFrame(svg,element,input.value,measureContext,input,textNode);
         const viewLeft=canvasTextInputScreenLeftFromViewFrame(svg,element,input.value,measureContext,textNode);
@@ -3467,6 +3867,11 @@ function focusTextProperty(index,selectText=true,initialText=null,caret=null,cli
     if(!selectionRect||!(screenScale>0))return;
     const fitted=target?editorTextSelectionFrame(svg,index,target):null;
     const liveInk=textInkBounds(svg,index,input.value||' ');
+    if(!clickToType&&liveInk&&target&&textSelectionHugsInk(target)&&!paintsBackground&&!Number(target.rotation_deg)&&((Number(target.text_scale_x)||1)!==1||(Number(target.text_scale_y)||1)!==1)){
+      const point=svg.createSVGPoint();point.x=liveInk.x;point.y=liveInk.y;
+      const metrics=measureContext.measureText(input.value||'Ag'),clipTop=Math.max(0,(metrics.fontBoundingBoxAscent||0)-(metrics.actualBoundingBoxAscent||0));
+      syncCaret();
+    }
     const inkFrame=dataEditPaperTyping?window.LabelPreview?.textInkFrameLabelMm?.(target,String(input.value??''),editing?.margin_mm||{left:0,top:0}):null;
     const x=inkFrame?.w>0?inkFrame.x:(fitted?.x??liveInk?.x??(Number(selectionRect.getAttribute('x'))||0));
     const y=inkFrame?.w>0?inkFrame.y:(fitted?.y??liveInk?.y??(Number(selectionRect.getAttribute('y'))||0));
@@ -3500,7 +3905,11 @@ function focusTextProperty(index,selectText=true,initialText=null,caret=null,cli
       target.font_size_pt=(parseFloat(textStyle?.fontSize)||Number(target.height_mm)||4.5)*72/25.4;
       multilineFontApplied=true;
     }
+    const previousText=target.text;
     target.text=input.value;
+    // Per-character formatting follows the characters when text is typed or deleted.
+    if(target.text_runs?.length&&window.TextRuns){target.text_runs=window.TextRuns.adjustForEdit(target.text_runs,previousText,input.value);if(!target.text_runs.length)delete target.text_runs;refreshCanvasTextLayoutFromElement();}
+    else if(target.text_effect)refreshCanvasTextLayoutFromElement();
     syncLiveTextWidth();
     if(dataEditPaperTyping&&Number.isFinite(clientX)&&Number.isFinite(clientY))alignPaperInkStartToClick();
     if(clickToType&&(target.text_background&&target.text_background!=='none'||target.text_inverse)){
@@ -3517,7 +3926,9 @@ function focusTextProperty(index,selectText=true,initialText=null,caret=null,cli
     const data=sampleData(editing),dpi=Number(editing.dpi)||203,margin=editing.margin_mm||{left:0,top:0};
     const x=(Number(target.x_mm)||0)+Number(margin.left||0),y=(Number(target.y_mm)||0)+Number(margin.top||0);
     const box=window.LabelPreview.computeBoxes(editing,data).find(item=>item.index===index);
-    let markup=window.LabelPreview.renderElement({...target,x_mm:x,y_mm:y},dpi,data,qrCache,{editorPlaceholders:true,designSheet:true,mode:'design'});
+    // The data source still holds the text from before this keystroke; draw what is in the editor.
+    const liveTarget=(target.text_runs?.length||target.text_effect)?{...target,dataSourceRefs:undefined,text:input.value}:target;
+    let markup=window.LabelPreview.renderElement({...liveTarget,x_mm:x,y_mm:y},dpi,data,qrCache,{editorPlaceholders:true,designSheet:true,mode:'design'});
     if(box){
       const angle=Number(target.rotation_deg)||0,flipX=target.flip_x?-1:1,flipY=target.flip_y?-1:1;
       const pivotX=box.rotationCenter?.x??(box.x+(Number.isFinite(target.rotation_pivot_x_mm)?target.rotation_pivot_x_mm:box.w/2));
@@ -3527,22 +3938,29 @@ function focusTextProperty(index,selectText=true,initialText=null,caret=null,cli
     group.innerHTML=markup;
     textNodes.splice(0,textNodes.length,...group.querySelectorAll('text'));
     textNode=textNodes[0]||null;
-    textNodes.forEach(node=>{node.style.visibility='hidden';});
+    // With per-character formatting the textarea cannot show the styles, so the rendered text stays visible beneath a see-through textarea.
+    const showRuns=!!(target.text_runs?.length||target.text_effect);
+    textNodes.forEach(node=>{node.style.visibility=showRuns?'':'hidden';});
     lastLiveTextMatrix='';
+    // A layout change (align, width) moves the text box itself, so the editor follows the box instead of the first click point.
+    dataEditPaperTyping=false;
     const align=String(target.text_align||'left').toLowerCase();
     input.style.textAlign=align==='right'||align==='end'?'right':align==='center'||align==='middle'?'center':'left';
     applyTypographyFromElement();
     syncLiveTextWidth();
     syncLiveTextPosition();
+    if(typeof syncCaret==='function')syncCaret();
     document.dispatchEvent(new Event('preview-updated'));
     return true;
   };
+  // Italic is the same 14 degree skew as the SVG preview and the printed raster.
+  function applyItalicSkew(){const italic=!!editing?.elements?.[index]?.italic;const tf=(input.style.transform||'').replace(/\s*translateX\([^)]*\)/,'').replace(/\s*skewX\([^)]*\)/,'');input.style.transformOrigin='left top';input.style.transform=(tf+(italic?' skewX(-14deg)':'')).trim();}
   const applyTypographyFromElement=()=>{
     const target=editing?.elements?.[index];if(!target||!input.isConnected)return;
-    input.style.fontFamily=(target.font_family||'Arial')+',sans-serif';
+    input.style.fontFamily=String(target.font_family||'Arial');
     input.style.fontWeight=target.bold?'700':'400';
-    input.style.fontStyle=target.italic?'oblique 15deg':'normal';
-    input.style.color=target.text_inverse?'#fff':(target.text_color||'#111');
+    input.style.fontStyle='normal';applyItalicSkew();
+    input.style.color=(target.text_runs?.length||target.text_effect)?'transparent':target.text_inverse?'#fff':'#111';
     const fillBg=target.text_inverse?'#000':(target.text_background||'');
     const showsBackground=String(input.value??'').length>0;
     if(showsBackground&&fillBg&&fillBg!=='none'&&!input.value.includes('\n'))syncCanvasTextEditorBackgroundSvg(svg,index,target,input.value);
@@ -3550,30 +3968,84 @@ function focusTextProperty(index,selectText=true,initialText=null,caret=null,cli
     input.style.backgroundColor='transparent';
     input.style.textDecoration=[target.underline?'underline':'',target.strike?'line-through':''].filter(Boolean).join(' ')||'none';
     const matrix=textNode?.getScreenCTM?.(),sy=matrix?Math.hypot(matrix.c,matrix.d):screenScaleY;
-    if(Number.isFinite(sy)&&sy>0)input.style.fontSize=(Math.max(.1,Number(target.font_size_pt)||9)*25.4/72*sy)+'px';
+    if(Number.isFinite(sy)&&sy>0)input.style.fontSize=((parseFloat(textNode&&getComputedStyle(textNode).fontSize)||Math.max(.1,Number(target.font_size_pt)||9)*25.4/72)*sy)+'px';
     fitCaretToGlyph();syncLiveTextWidth();syncCaret();
   };
-  window.CanvasTextEditor={refresh:syncCaret,applyTypographyFromElement,refreshLayoutFromElement:refreshCanvasTextLayoutFromElement,scheduleBackgroundRefresh:scheduleDataEditTextBackground,syncBackgroundFrame,inlineFormatKeys:CANVAS_TEXT_INLINE_FORMAT_KEYS,layoutFormatKeys:CANVAS_TEXT_LAYOUT_FORMAT_KEYS,isRibbonTarget:canvasTextFormatToolbarTarget,getSelectionRange:()=>({start:input.selectionStart,end:input.selectionEnd}),restoreSelectionRange:(start,end)=>{input.setSelectionRange(start,end);syncCaret();},abandon:()=>{if(!input.isConnected||dismissingCanvasTextEditor)return;dismissCanvasTextEditor({abandon:true});}};
-  const finishOnOutsideClick=event=>{if(input.contains(event.target))return;if(canvasTextFormatToolbarTarget(event.target))return;if(clickToType&&window.DataEditTool?.isPaperPlacementTarget?.(event)){const point=window.captureEditorPlacementPoint?.(event)||window.captureEditorPastePoint?.(event);if(point){if(!input.value.trim()&&!originalText.trim())cancelled=true;event.preventDefault();event.stopPropagation();pendingDataEditPaperPlacement={event,point};input.blur();return;}}const handle=event.target?.closest?.('.handle-hit[data-anchor]'),caret=canvasTextCaretForResize(index,input.selectionStart,input.selectionEnd,handle?.dataset.handle);pendingCanvasResizeCaret=caret===null?null:{index,caret};input.blur();};window.addEventListener('pointerdown',finishOnOutsideClick,true);
-  // Preserve Chromium's native double-click word selection in the editor.
-  input.addEventListener('dblclick',event=>event.stopPropagation());
-  input.addEventListener('contextmenu',event=>{event.preventDefault();event.stopPropagation();input.blur();const hit=liveOverlay()?.querySelector('.hit[data-hit="'+index+'"]');hit?.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:event.clientX,clientY:event.clientY}));});
-  input.addEventListener('click',event=>{event.stopPropagation();if(event.detail>=3){event.preventDefault();input.select();}});
-  let cancelled=false,dataEditEscapeToSelect=false;
+  window.CanvasTextEditor={refresh:syncCaret,applyTypographyFromElement,refreshLayoutFromElement:refreshCanvasTextLayoutFromElement,scheduleBackgroundRefresh:scheduleDataEditTextBackground,syncBackgroundFrame,inlineFormatKeys:CANVAS_TEXT_INLINE_FORMAT_KEYS,layoutFormatKeys:CANVAS_TEXT_LAYOUT_FORMAT_KEYS,isRibbonTarget:canvasTextFormatToolbarTarget,getSelectionRange:()=>({start:input.selectionStart,end:input.selectionEnd}),restoreSelectionRange:(start,end)=>{input.setSelectionRange(start,end);syncCaret();},abandon:()=>{if(!input.isConnected||dismissingCanvasTextEditor)return;dismissCanvasTextEditor({abandon:true});},commit:()=>{if(!input.isConnected||dismissingCanvasTextEditor)return;dismissCanvasTextEditor();}};
+  // Effect text: the textarea is not over the glyphs, so a click on a glyph moves the caret (double click selects the word) instead of closing the editor.
+  let lastEffectGlyphClick=0;
+  const effectGlyphClick=event=>{
+    if(!effectTextActive()||event.button!==0||event.target?.closest?.('.handle-hit[data-anchor]'))return false;
+    const hit=event.target?.closest?.('.hit[data-hit]');if(!hit||Number(hit.dataset.hit)!==index)return false;
+    const glyphs=[...svg.querySelectorAll('[data-label-element="'+index+'"] text')].map(node=>({start:Number(node.dataset.charStart)||0,len:String(node.textContent).length,rect:node.getBoundingClientRect()}));
+    if(!glyphs.length)return false;
+    let best=glyphs[0],bestDistance=Infinity;
+    for(const g of glyphs){const dx=Math.max(g.rect.left-event.clientX,0,event.clientX-g.rect.right),dy=Math.max(g.rect.top-event.clientY,0,event.clientY-g.rect.bottom),d=Math.hypot(dx,dy);if(d<bestDistance){bestDistance=d;best=g;}}
+    let caretAt=event.clientX<best.rect.left+best.rect.width/2?best.start:best.start+best.len,from=caretAt,to=caretAt;
+    const nowMs=performance.now(),isDouble=event.detail>=2||nowMs-lastEffectGlyphClick<450;lastEffectGlyphClick=isDouble?0:nowMs;
+    if(isDouble){
+      const value=input.value,pos=Math.min(best.start,Math.max(0,value.length-1));let found=null;
+      if(typeof Intl!=='undefined'&&Intl.Segmenter){for(const part of new Intl.Segmenter(undefined,{granularity:'word'}).segment(value)){if(pos>=part.index&&pos<part.index+part.segment.length){found=part;break;}}}
+      if(found){from=found.index;to=found.index+found.segment.length;}else{from=best.start;to=best.start+best.len;}
+    }
+    event.preventDefault();event.stopPropagation();
+    input.focus({preventScroll:true});input.setSelectionRange(from,to);syncCaret();return true;
+  };
+  // input.blur() does nothing while focus sits in the ribbon (after a font size change); dismiss directly then.
+  const closeEditorNow=()=>{if(document.activeElement===input)input.blur();else dismissCanvasTextEditor();};
+  const finishOnOutsideClick=event=>{if(input.contains(event.target))return;if(canvasTextFormatToolbarTarget(event.target))return;if(effectGlyphClick(event))return;
+    // Data Edit: a click on an existing object edits that object. Inside the text being edited it only moves the caret;
+    // on another object the current editor commits first and then that object opens (never a new text box on top of it).
+    if(clickToType&&event.button===0&&!event.altKey&&!event.shiftKey&&!event.ctrlKey&&!event.metaKey){
+      const under=window.DataEditTool?.editableObjectAt?.(event);
+      if(under){
+        event.preventDefault();event.stopPropagation();
+        if(under.index===index){const shown=canvasTextEditorCaretAtPoint(input,editing.elements[index],event.clientX,event.clientY),char=shown>=0?-1:textCharIndexAtPoint(svg,index,event.clientX,event.clientY),caret=shown>=0?shown:char>=0?char+1:input.value.length;input.focus({preventScroll:true});input.setSelectionRange(caret,caret);syncCaret();return;}
+        pendingDataEditOpen={index:under.index,x:event.clientX,y:event.clientY};closeEditorNow();return;
+      }
+    }
+    if(clickToType&&window.DataEditTool?.isPaperPlacementTarget?.(event)){const point=window.captureEditorPlacementPoint?.(event)||window.captureEditorPastePoint?.(event);if(point){if(!input.value.trim()&&!originalText.trim())cancelled=true;event.preventDefault();event.stopPropagation();pendingDataEditPaperPlacement={event,point};closeEditorNow();return;}}const handle=event.target?.closest?.('.handle-hit[data-anchor]'),caret=canvasTextCaretForResize(index,input.selectionStart,input.selectionEnd,handle?.dataset.handle);pendingCanvasResizeCaret=caret===null?null:{index,caret};input.blur();};window.addEventListener('pointerdown',finishOnOutsideClick,true);const keepEffectFocus=event=>{if(effectTextActive()&&event.button===0&&event.target?.closest?.('.hit[data-hit="'+index+'"]'))event.preventDefault();};window.addEventListener('mousedown',keepEffectFocus,true);
+  // While the caret is showing, a double-click selects the clicked run of text between spaces and a third click selects all
+  // of it. Thai has no spaces between words, so Chromium's own word selection is not used. The clicks can land on the editor
+  // or on the object under it, so listen on the window.
+  const selectOnMultiClick=event=>{
+    if(!input.isConnected){window.removeEventListener('dblclick',selectOnMultiClick,true);window.removeEventListener('click',selectOnMultiClick,true);return;}
+    const all=event.type==='click';
+    if(all&&event.detail<3)return;
+    if(event.target!==input&&window.DataEditTool?.editableObjectAt?.(event)?.index!==index)return;
+    event.preventDefault();event.stopPropagation();input.focus({preventScroll:true});
+    if(all)input.select();
+    else{
+      const text=input.value,shown=canvasTextEditorCaretAtPoint(input,editing.elements[index],event.clientX,event.clientY),hit=shown>=0?shown:textCharIndexAtPoint(svg,index,event.clientX,event.clientY);
+      let at=Math.max(0,Math.min(text.length-1,hit>=0?hit:input.selectionStart));
+      while(at>0&&/\s/.test(text[at]))at--;
+      let start=at,end=at;
+      while(start>0&&!/\s/.test(text[start-1]))start--;
+      while(end<text.length&&!/\s/.test(text[end]))end++;
+      input.setSelectionRange(start,end);
+    }
+    syncCaret();
+  };
+  window.addEventListener('dblclick',selectOnMultiClick,true);window.addEventListener('click',selectOnMultiClick,true);
+  input.addEventListener('contextmenu',event=>{event.preventDefault();event.stopPropagation();const hit=liveOverlay()?.querySelector('.hit[data-hit="'+index+'"]');hit?.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:event.clientX,clientY:event.clientY}));});
+  input.addEventListener('click',event=>event.stopPropagation());
+  let cancelled=false,dataEditEscapeToSelect=false,escapeDeselect=false;
   const clearDataEditSelection=()=>{if(!clickToType||!editing)return;editorSel=null;editorSelection.clear();renderEditorElements();drawEditorCanvas();};
-  input.addEventListener('keydown',event=>{event.stopPropagation();if(event.isComposing||event.keyCode===229)return;const physA=window.KeyboardPhysicalKey?.matchesPhysicalLetter?.(event,'a')??event.key.toLowerCase()==='a';if((event.ctrlKey||event.metaKey)&&(event.code==='KeyA'||physA)){event.preventDefault();input.select();syncCaret();return;}if(clickToType&&physA&&!input.value.trim()&&!dataEditPaperTyping){event.preventDefault();dataEditEscapeToSelect=true;input.blur();return;}if(event.key==='Escape'){event.preventDefault();if(clickToType)dataEditEscapeToSelect=true;input.blur();return;}else if(event.key==='Enter'&&!event.shiftKey&&(!clickToType||event.ctrlKey||event.metaKey)){event.preventDefault();input.blur();}});
+  input.addEventListener('keydown',event=>{event.stopPropagation();if(event.isComposing||event.keyCode===229)return;const physA=window.KeyboardPhysicalKey?.matchesPhysicalLetter?.(event,'a')??event.key.toLowerCase()==='a';if((event.ctrlKey||event.metaKey)&&(event.code==='KeyA'||physA)){event.preventDefault();input.select();syncCaret();return;}if(clickToType&&physA&&!input.value.trim()&&!dataEditPaperTyping){event.preventDefault();dataEditEscapeToSelect=true;input.blur();return;}if(event.key==='Escape'){event.preventDefault();if(window.DataEditTool?.isActive?.())dataEditEscapeToSelect=true;else escapeDeselect=true;input.blur();return;}else if(event.key==='Enter'&&!event.shiftKey&&(!clickToType||event.ctrlKey||event.metaKey)){event.preventDefault();input.blur();}});
   let dismissingCanvasTextEditor=false;
   function dismissCanvasTextEditor({abandon=false}={}){
     if(dismissingCanvasTextEditor||!input.isConnected)return;
     dismissingCanvasTextEditor=true;
-    window.removeEventListener('pointerdown',finishOnOutsideClick,true);
+    window.removeEventListener('pointerdown',finishOnOutsideClick,true);window.removeEventListener('mousedown',keepEffectFocus,true);
     liveResizeObserver.disconnect();previewFrame?.removeEventListener('wheel',scheduleLiveTextPosition);previewFrame?.removeEventListener('scroll',scheduleLiveTextPosition);window.removeEventListener('scroll',scheduleLiveTextPosition,true);window.removeEventListener('pointermove',trackLiveTextPan);if(livePositionFrame!==null)cancelAnimationFrame(livePositionFrame);
     previewFrame?.classList.remove('is-data-edit-text-editing','is-canvas-text-editing');
     if(editorOverlay)editorOverlay.style.visibility='';
     svg?.querySelectorAll(`[data-label-element="${index}"] [data-text-background-live="true"]`).forEach(node=>node.remove());
     svg?.querySelectorAll(`[data-label-element="${index}"] [data-text-background="true"]`).forEach(node=>{node.style.visibility='';});
-    document.removeEventListener('selectionchange',syncCaret);document.removeEventListener('preview-updated',syncBackgroundFrame);caretBlink?.cancel();caretHost.remove();selectionHost.remove();
+    document.removeEventListener('selectionchange',syncCaret);document.removeEventListener('pointerdown',armCaretOnGlyphs,true);document.removeEventListener('preview-updated',syncBackgroundFrame);caretBlink?.cancel();caretHost.remove();selectionHost.remove();effectCaretEl?.remove();effectSelHost?.remove();
     input.remove();for(const node of textNodes)node.style.visibility='';
+    // The toolbar was last synced while the editor still existed, so Data Edit looked busy and its text tools stayed disabled.
+    requestAnimationFrame(()=>document.dispatchEvent(new Event('editor-selection-changed')));
     if(abandon){
       deferredDataEditCanvasDraw=false;
       delete window.CanvasTextEditor;
@@ -3585,8 +4057,9 @@ function focusTextProperty(index,selectText=true,initialText=null,caret=null,cli
     readEditorIntoDraft();
     const removeEmptyText=clickToType?!commitValue.trim():!cancelled&&!commitValue.trim();
     if(removeEmptyText){
-      if(!textSnapshotTaken||clickToType)pushSnapshot();
+      if((!textSnapshotTaken||clickToType)&&!(initialInsertionHistoryDepth!==null&&undoStack.length===initialInsertionHistoryDepth))pushSnapshot();
       editing.elements.splice(index,1);
+      if(pendingDataEditOpen&&pendingDataEditOpen.index>index)pendingDataEditOpen.index--;
       window.ObjectNames?.compactSequential(editing.elements);
       editorSelection=new Set([...editorSelection].filter(i=>i!==index).map(i=>i>index?i-1:i));
       editorSel=editorSelection.size?[...editorSelection].at(-1):-1;
@@ -3595,21 +4068,28 @@ function focusTextProperty(index,selectText=true,initialText=null,caret=null,cli
       editing.elements[index].text=commitValue;
       if(clickToType)window.captureDataEditDraftFromText?.(editing.elements[index]);
       if(cancelled&&!clickToType&&multilineFontApplied)for(const key of ['font_family','font_size_pt']){if(originalFont[key]===undefined)delete editing.elements[index][key];else editing.elements[index][key]=originalFont[key];}
-      if(cancelled&&!clickToType){editorSel=null;editorSelection.clear();}
+      // One Escape leaves the text and deselects the object (the text itself is kept).
+      if((cancelled||escapeDeselect)&&!clickToType){editorSel=null;editorSelection.clear();}
     }
     if(clickToType){
       clearDataEditSelection();
-      if(dataEditEscapeToSelect){
-        pendingDataEditPaperPlacement=null;
-        window.CanvasHomeTools?.returnToSelectAfterDataEdit?.();
-      }else window.CanvasHomeTools?.syncButtons?.();
     }
+    if(dataEditEscapeToSelect){
+      pendingDataEditPaperPlacement=null;
+      window.CanvasHomeTools?.returnToSelectAfterDataEdit?.();
+    }else if(clickToType)window.CanvasHomeTools?.syncButtons?.();
     refreshEditorUI();touchEditor();updateUndoButtons();void persistEditor();
     delete window.CanvasTextEditor;
     updateRulerPointerMarkers();
     if(deferredDataEditCanvasDraw){
       deferredDataEditCanvasDraw=false;
       drawEditorCanvas();
+    }
+    const pendingOpen=pendingDataEditOpen;pendingDataEditOpen=null;
+    if(pendingOpen&&window.DataEditTool?.isActive?.()&&!dataEditEscapeToSelect&&editing?.elements?.[pendingOpen.index]){
+      pendingDataEditPaperPlacement=null;
+      queueMicrotask(()=>window.DataEditTool?.openAt?.(pendingOpen.index,pendingOpen.x,pendingOpen.y));
+      return;
     }
     const pendingPaper=pendingDataEditPaperPlacement;
     if(pendingPaper&&window.DataEditTool?.isActive?.()&&!dataEditEscapeToSelect){
@@ -3702,9 +4182,10 @@ function insertEditorElement(type,point=null,textValue=null,options={}){
   editing.elements=editing.elements||[];
   if(added.type==='text'&&activeInsertPayload?.kind==='tool'&&activeInsertPayload.textStyle)Object.assign(added,activeInsertPayload.textStyle);
   window.ObjectNames?.assign(added,editing.elements);
+  if(added.text!==undefined||added.barcode_spec?.text!==undefined)added.pendingSourceName=added.label;
   editing.elements.push(added);noteRecentObjectUsage(added);
   editorSel=editing.elements.length-1;editorSelection=new Set([editorSel]);
-  if(!options.deferRender){renderEditorElements();updateEditorPreview();touchEditor();}
+  if(!options.deferRender){renderEditorElements();drawEditorCanvas();updateEditorPreview();touchEditor();}
   if(type==='text'&&!options.skipTextFocus){
     const focusIndex=editorSel;
     const initialInsertionHistoryDepth=options.skipHistory?null:undoStack.length;
@@ -3719,7 +4200,71 @@ window.focusBarcodeData=focusBarcodeData;
 window.openBarcodeOnDoubleClick=openBarcodeOnDoubleClick;
 window.cancelTextClick=cancelTextClick;
 window.liveOverlay=liveOverlay;
-window.getEditorSel=()=>editorSel;
+window.textGlyphUnderPoint=(index,x,y)=>{const svg=liveOverlay();return !!svg&&textClickTargetsGlyph(svg,index,x,y);};window.clearEditorObjectSelection=()=>{editorSel=null;editorSelection.clear();syncEditorSelectionRows();if(!updateCanvasSelection())drawEditorCanvas();};window.getEditorSel=()=>editorSel;window.getEditingTemplate=()=>editing;window.getUndoDepth=()=>undoStack.length;
+window.TextScriptTools?.configure({
+ template:()=>editing,indices:()=>{const input=document.getElementById('canvasTextEditor');return input?[Number(input.dataset.elementIndex)]:[...(editorSelection.size?editorSelection:Number.isInteger(editorSel)&&editorSel>=0?[editorSel]:[])];},svg:liveOverlay,snapshot:pushSnapshot,read:readEditorIntoDraft,undo,redo,
+ full:()=>{renderEditorElements();drawEditorCanvas();},changed:touchEditor,save:()=>void persistEditor(),
+ paint:index=>{
+  const original=editing?.elements?.[index],svg=liveOverlay(),group=svg?.querySelector('[data-label-element="'+index+'"]');if(!original||!svg||!group)return;
+  // Keep measured glyph/caret geometry while editing after all script styles have been removed. This override is never saved.
+  const element=window.TextScriptTools.active(index)&&!window.LabelPreview.hasScript(original)?{...original,text_runs:[{start:0,end:String(original.text??'').length,script:'none'}]}:original;
+  const view=element===original?editing:{...editing,elements:editing.elements.map((e,i)=>i===index?element:e)},data=sampleData(editing),margin=editing.margin_mm||{},boxes=window.LabelPreview.computeBoxes(view,data),box=boxes.find(b=>b.index===index);
+  let markup=window.LabelPreview.renderElement({...element,x_mm:(Number(element.x_mm)||0)+(Number(margin.left)||0),y_mm:(Number(element.y_mm)||0)+(Number(margin.top)||0)},editing.dpi||203,data,qrCache,{mode:'design',editorPlaceholders:true});
+  if(box){const angle=Number(element.rotation_deg)||0,fx=element.flip_x?-1:1,fy=element.flip_y?-1:1,pivot=box.rotationCenter||{x:box.x+box.w/2,y:box.y+box.h/2};if(angle||fx<0||fy<0)markup='<g transform="translate('+pivot.x+' '+pivot.y+') rotate('+angle+') scale('+fx+' '+fy+') translate('+(-pivot.x)+' '+(-pivot.y)+')">'+markup+'</g>';}
+  group.innerHTML=markup;
+  // Inverse copies reference this group with SVG <use>, so updating the source once keeps
+  // Thai/complex-script layout, size and the inverted color exactly in sync.
+  refreshOverflowHighlightFor(svg,index);
+  svg._editorBoxes=boxes;editorSelectionChromeKey='';updateCanvasSelection();document.dispatchEvent(new Event('preview-updated'));
+ }
+});
+
+// An Inverse object flips what is drawn above it, so a newly placed one must sit below every object it covers
+// (under all of them when several overlap). Moves it in the stack and keeps it selected.
+// While an Inverse is being dragged the label is not rebuilt, so show what it will invert right now: clipped, color-inverted copies of
+// every other object are laid over the label inside the moving Inverse box. The next full redraw (on release) replaces them.
+function updateLiveInversePreview(svg,item,box){
+  if(!svg||!item||!box)return;
+  const margin=editing?.margin_mm||{};
+  let live=svg._liveInverse;
+  if(!live||!live.rect.isConnected){
+    // Built once per drag: the copies, clip and filter stay in the DOM and only the clip rectangle and filter region move each frame.
+    const ns='http://www.w3.org/2000/svg';
+    svg.querySelectorAll('[data-live-inverse],[data-live-inverse-defs]').forEach(node=>node.remove());
+    svg.querySelectorAll('[data-inverse-element]').forEach(node=>node.setAttribute('display','none'));
+    const defs=document.createElementNS(ns,'defs');defs.setAttribute('data-live-inverse-defs','true');
+    defs.innerHTML='<clipPath id="live-inverse-clip" clipPathUnits="userSpaceOnUse"><rect x="0" y="0" width="0" height="0"/></clipPath><filter id="live-inverse-filter" filterUnits="userSpaceOnUse" x="0" y="0" width="0" height="0" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="-1 0 0 0 1 0 -1 0 0 1 0 0 -1 0 1 0 0 0 1 0"/></filter>';
+    svg.insertBefore(defs,svg.firstChild);
+    live={rect:defs.querySelector('rect'),filter:defs.querySelector('filter')};
+    const groups=[...svg.querySelectorAll('[data-label-element]')];
+    let anchor=groups[groups.length-1];
+    if(anchor)groups.forEach(group=>{
+      const k=Number(group.dataset.labelElement),other=editing.elements[k];
+      if(!group.id||!other||other===item||other.type==='inverse'||other.enabled===false)return;
+      const copy=document.createElementNS(ns,'g');copy.setAttribute('data-live-inverse',String(k));copy.setAttribute('clip-path','url(#live-inverse-clip)');copy.setAttribute('pointer-events','none');
+      const use=document.createElementNS(ns,'use');use.setAttribute('href','#'+group.id);use.setAttribute('filter','url(#live-inverse-filter)');copy.appendChild(use);
+      anchor.after(copy);anchor=copy;
+    });
+    svg._liveInverse=live;
+  }
+  const x=(Number(item.x_mm)||0)+(Number(margin.left)||0),y=(Number(item.y_mm)||0)+(Number(margin.top)||0);
+  live.rect.setAttribute('x',x);live.rect.setAttribute('y',y);live.rect.setAttribute('width',box.w);live.rect.setAttribute('height',box.h);
+  // Keep the filter region on the moving box so the browser only filters that small area each frame.
+  live.filter.setAttribute('x',x);live.filter.setAttribute('y',y);live.filter.setAttribute('width',box.w);live.filter.setAttribute('height',box.h);
+}
+function placeInverseBelowCovered(item){
+  if(item?.type!=='inverse'||!editing?.elements)return false;
+  const index=editing.elements.indexOf(item);if(index<0)return false;
+  const boxes=window.LabelPreview.computeBoxes(editing,sampleData(editing)),mine=boxes.find(box=>box.index===index);if(!mine)return false;
+  const covered=boxes.filter(box=>box.index!==index&&editing.elements[box.index]?.type!=='inverse'&&editing.elements[box.index]?.enabled!==false&&box.x<mine.x+mine.w&&box.x+box.w>mine.x&&box.y<mine.y+mine.h&&box.y+box.h>mine.y);
+  // Nothing under it: an inverse goes to the bottom of the layer order, below every other object.
+  if(!covered.length){if(index===0)return false;editing.elements.splice(index,1);editing.elements.unshift(item);editorSel=0;editorSelection=new Set([0]);return true;}
+  const lowest=Math.min(...covered.map(box=>box.index));
+  if(lowest>=index)return false;
+  editing.elements.splice(index,1);editing.elements.splice(lowest,0,item);
+  editorSel=lowest;editorSelection=new Set([lowest]);
+  return true;
+}
 function alignInverseToTargetBottom(element,targetIndex){
   if(element?.type!=='inverse'||!Number.isInteger(targetIndex)||targetIndex<0||!editing?.elements?.[targetIndex]||editing.elements[targetIndex]===element)return false;
   const boxes=window.LabelPreview.computeBoxes(editing,sampleData(editing)),targetBox=boxes.find(box=>box.index===targetIndex);
@@ -3908,17 +4453,32 @@ function renderSidebarDataSources(){
   if(fields.length){for(const name of fields){const item=document.createElement('button');item.type='button';item.className='source-item';item.draggable=true;item.dataset.sourceField=name;item.textContent=humanize(name);item.title='Drag to add this field or drop it on text/barcode to bind it';embedded.append(item);}}
   else{const empty=document.createElement('div');empty.className='source-empty';empty.textContent='No fields in this label';embedded.append(empty);}
   const objectValues=group('Object Values');
-  const sources=(editing?.elements||[]).map((element,index)=>({element,index})).filter(({element})=>window.ObjectValueTree?.listsElement?.(element)??('text'in element||element.barcode_spec));
-  if(sources.length){sources.forEach(({element:source,index})=>{const item=document.createElement('button');item.type='button';item.className='source-item';item.draggable=true;item.dataset.sourceField='object.'+index;item.textContent=source.label||`${source.type} ${index+1}`;item.title='Click to select. Drag to use this object value.';objectValues.append(item);});}
-  else{const empty=document.createElement('div');empty.className='source-empty';empty.textContent='No objects with data';objectValues.append(empty);}
+  const sources=(editing?.elements||[]).map((element,index)=>({element,index})).filter(({element})=>(window.ObjectValueTree?.listsElement?.(element)??('text'in element||element.barcode_spec))&&(window.ObjectValueTree?.isNamed?.(element,editing)??true));
+  if(sources.length){sources.forEach(({element:source,index})=>{const item=document.createElement('button');item.type='button';item.className='source-item';item.draggable=true;item.dataset.sourceField='object.'+index;item.textContent=window.ObjectValueTree?.caption(source,index,editing)||(source.label||`${source.type} ${index+1}`);item.title='Click to select. Drag to use this object value.';objectValues.append(item);});}
+  else{const empty=document.createElement('div');empty.className='source-empty';empty.textContent='No named objects';objectValues.append(empty);}
   }
-  if(window.ObjectValueTree){window.ObjectValueTree.bind(host,selectElement,{properties:index=>{selectElement(index);openObjectProperties(index);},remove:index=>{selectElement(index);editorSelection=new Set([index]);deleteSelectedElement();}});window.ObjectValueTree.decorate(host,editing?.elements||[],editorSel);}
+  if(window.ObjectValueTree){window.ObjectValueTree.bind(host,selectElement,{properties:index=>{selectElement(index);openObjectProperties(index);},remove:index=>{selectElement(index);editorSelection=new Set([index]);deleteSelectedElement();}});window.ObjectValueTree.decorate(host,editing?.elements||[],editorSel,editing);}
 }
 
 function designPaperBounds(){
   const paper=window.pageSetupCanvasSnapshot||editing,m=paper?.margin_mm||{},x=0,y=0;
   const width=Number(paper?.width_mm)||50,height=Number(paper?.height_mm)||25;
   return {x,y,width,height,minX:x-(Number(m.left)||0),minY:y-(Number(m.top)||0),maxX:x+width,maxY:y+height};
+}
+// Keep the red overflow highlight of one object in step with its drawn text while it is repainted (typing, deleting).
+function refreshOverflowHighlightFor(svg,index){
+  const group=svg?.querySelector(`[data-overflow-highlight="${index}"]`),shape=svg?.querySelector(`[data-overflow-highlight-shape="${index}"]`);
+  if(!group||!shape||!editing?.elements?.[index])return;
+  const boxes=window.LabelPreview?.computeBoxes?.(editing,sampleData(editing))||[],box=boxes.find(b=>b.index===index);
+  if(!box)return;
+  const element=editing.elements[index],paper=designPaperBounds();
+  let area=box;
+  if(element.type==='text'&&!Number(element.rotation_deg)){const grown=textDrawnBounds(box,element,svg);if(grown)area={...box,x:grown.x,y:grown.y,w:grown.w,h:grown.h};}
+  const angle=Number(element.rotation_deg)||0;
+  const bounds=window.ObjectDistanceGuides?.bounds({...area,rotation_deg:angle})||{left:area.x,top:area.y,right:area.x+area.w,bottom:area.y+area.h};
+  const outside=objectOverflowsPaperShape(bounds,paper);
+  shape.setAttribute('d',window.SvgSelectionHandles.overflowHighlightPath(area,angle));
+  if(outside)group.removeAttribute('display');else group.setAttribute('display','none');
 }
 function objectOverflowsPaperShape(bounds,paper,shape=editing?.label_shape,radius=editing?.corner_radius_mm??2){
   const right=paper.x+paper.width,bottom=paper.y+paper.height,epsilon=.001;
@@ -3958,7 +4518,9 @@ window.snapEditorValue = snapEditorValue;
 
 function gridSVG(W, H) {
   const paper=designPaperBounds(),x0=paper.x,y0=paper.y;
-  return DesignGrid.render({show:editorGrid.show,width:W,height:H,x:x0,y:y0,pitch:editorGrid.step,shape:editing?.label_shape,radius:editing?.corner_radius_mm??2});
+  // Dots must stay visible at any zoom: 0.8 screen pixels radius at least (at 77% zoom the plain 0.045 mm dot was 0.4 px).
+  const pxPerMm=Math.max(.01,Number(editorOverlayPixelsPerMm())||1);
+  return DesignGrid.render({show:editorGrid.show,width:W,height:H,x:x0,y:y0,pitch:editorGrid.step,shape:editing?.label_shape,radius:editing?.corner_radius_mm??2,minRadiusMm:.8/pxPerMm});
 }
 
 let paperCornerDragging = false;
@@ -4677,7 +5239,7 @@ function svgTextAlphabeticBaseline(text) {
   probe.style.setProperty('alignment-baseline','baseline','important');
   text.parentNode.append(probe);
   try{
-    const alphabetic=probe.getBBox(),start=text.getStartPositionOfChar(0);
+    const alphabetic=probe.getBBox(),start=text.getNumberOfChars()>0?text.getStartPositionOfChar(0):{x:parseFloat(text.getAttribute('x'))||original.x};
     return {x:start.x,y:(parseFloat(text.getAttribute('y'))||0)+original.y-alphabetic.y};
   }finally{probe.remove();}
 }
@@ -4693,7 +5255,7 @@ function textInkBounds(svg, indexOrHost, measuredText = null) {
   const rotationMatch=/rotate\(\s*(-?[\d.]+)(?:[\s,]+(-?[\d.]+)[\s,]+(-?[\d.]+))?\s*\)/.exec(rotationTransform);
   const translationMatch=/translate\(\s*(-?[\d.]+)[\s,]+(-?[\d.]+)\s*\)/.exec(rotationTransform);
   const spin=rotationMatch?[rotationMatch[0],rotationMatch[1],rotationMatch[2]??translationMatch?.[1]??0,rotationMatch[3]??translationMatch?.[2]??0]:null;
-  const points=[],contentPoints=[];let rootMatrix;
+  const points=[],contentPoints=[],glyphBoxPoints=[];let rootMatrix;
   try{
     rootMatrix=svg.getScreenCTM();if(!rootMatrix)return null;
     for(const text of texts){
@@ -4701,6 +5263,7 @@ function textInkBounds(svg, indexOrHost, measuredText = null) {
       const screen=text.getScreenCTM();if(!screen)continue;
       const matrix=rootMatrix.inverse().multiply(screen);
       let ink=bbox;
+      if(measuredText===null||String(measuredText)===text.textContent)for(const [bx,by] of [[bbox.x,bbox.y],[bbox.x+bbox.width,bbox.y],[bbox.x,bbox.y+bbox.height],[bbox.x+bbox.width,bbox.y+bbox.height]]){const point=svg.createSVGPoint();point.x=bx;point.y=by;glyphBoxPoints.push(point.matrixTransform(matrix));}
       {
         const style=getComputedStyle(text);if(!textInkMeasureContext)textInkMeasureContext=document.createElement('canvas').getContext('2d');const ctx=textInkMeasureContext;
         if(ctx){
@@ -4762,6 +5325,7 @@ function textInkBounds(svg, indexOrHost, measuredText = null) {
     const angle=Number(spin[1])*Math.PI/180,cx=Number(spin[2]),cy=Number(spin[3]),cos=Math.cos(angle),sin=Math.sin(angle);
     for(const point of points){const dx=point.x-cx,dy=point.y-cy;point.x=cx+dx*cos+dy*sin;point.y=cy-dx*sin+dy*cos;}
     for(const point of contentPoints){const dx=point.x-cx,dy=point.y-cy;point.x=cx+dx*cos+dy*sin;point.y=cy-dx*sin+dy*cos;}
+    for(const point of glyphBoxPoints){const dx=point.x-cx,dy=point.y-cy;point.x=cx+dx*cos+dy*sin;point.y=cy-dx*sin+dy*cos;}
   }
   const left=Math.min(...points.map(p=>p.x)),top=Math.min(...points.map(p=>p.y)),right=Math.max(...points.map(p=>p.x)),bottom=Math.max(...points.map(p=>p.y));
   const contentTop=contentPoints.length?Math.min(...contentPoints.map(p=>p.y)):top;
@@ -4769,7 +5333,7 @@ function textInkBounds(svg, indexOrHost, measuredText = null) {
   // Leave only half a screen pixel for the centered 1px outline stroke so its
   // visible edge meets the rendered glyph without a perceptible gap.
   const pad=.5/Math.max(.001,Math.hypot(rootMatrix.a,rootMatrix.b));
-  return{x:left-pad,y:top-pad,w:Math.max(.1,right-left)+2*pad,h:Math.max(.1,bottom-top)+2*pad,contentY:contentTop,contentH:Math.max(.1,contentBottom-contentTop),rotationCenter:spin?{x:Number(spin[2]),y:Number(spin[3])}:null};
+  return{x:left-pad,y:top-pad,w:Math.max(.1,right-left)+2*pad,h:Math.max(.1,bottom-top)+2*pad,contentY:contentTop,contentH:Math.max(.1,contentBottom-contentTop),glyphBoxY:glyphBoxPoints.length?Math.min(...glyphBoxPoints.map(p=>p.y)):top,glyphBoxBottom:glyphBoxPoints.length?Math.max(...glyphBoxPoints.map(p=>p.y)):bottom,rotationCenter:spin?{x:Number(spin[2]),y:Number(spin[3])}:null};
 }
 
 function fitBarcodeSelectionBounds(box, element, svg, trimBackground = true) {
@@ -4793,7 +5357,7 @@ function textSelectionHugsInk(element){
   if(element?.type!=='text')return false;
   const align=String(element.text_align||'left').toLowerCase();
   if(['center','middle','right','end','justify'].includes(align))return false;
-  return !element.text_wrap&&!element.text_auto_fit&&!element.text_effect&&!element.text_markup&&!element.text_runs&&!element.native_text_layout;
+  return !window.LabelPreview?.hasScript?.(element)&&!element.text_wrap&&!element.text_auto_fit&&!element.text_effect&&!element.text_markup&&!element.text_runs&&!element.native_text_layout;
 }
 const TEXT_FRAME_MIN_HEIGHT_EM=1.28;
 const TEXT_FRAME_VERTICAL_PAD_FONT_EM=.38;
@@ -4808,41 +5372,72 @@ function textSelectionOuterFrame(inner,fontSizeMm,element){
   const o=hugInk?0:textSelectionChromeOutsetMm(fontSizeMm);
   return {x:inner.x-o,y:inner.y,w:Math.max(.1,inner.w+2*o),h:Math.max(.1,inner.h),textBackgroundInner:inner};
 }
-function textSelectionTopInsetMm(element){return Math.max(0,Number.isFinite(Number(element?.selection_top_inset_mm))?Number(element.selection_top_inset_mm):8*25.4/96);}
+// The default gap above the text is a fixed 8 CSS px, but for small type that gap is larger than the text itself and the
+// frame stayed huge. Cap it relative to the font size so the frame shrinks with the text.
+function textSelectionTopInsetMm(element){
+  if(Number.isFinite(Number(element?.selection_top_inset_mm)))return Math.max(0,Number(element.selection_top_inset_mm));
+  const fontMm=Math.max(.1,(Number(element?.font_size_pt)||9)*25.4/72);
+  return Math.max(0,Math.min(8*25.4/96,fontMm*.55));
+}
 function textSelectionBottomInsetMm(element){return Math.max(0,Number.isFinite(Number(element?.selection_bottom_inset_mm))?Number(element.selection_bottom_inset_mm):0);}
 function textFrameVerticalPadMm(fontSizeMm,inkHeightMm){
   const fs=Math.max(.1,fontSizeMm),ink=Math.max(.1,inkHeightMm??fs);
-  return Math.max(.22,fs*TEXT_FRAME_VERTICAL_PAD_FONT_EM,ink*TEXT_FRAME_VERTICAL_PAD_INK_RATIO);
+  // The 0.22 mm floor made tiny type sit in a frame several times its own size, so it may not exceed the font-relative pad.
+  return Math.max(Math.min(.22,fs*TEXT_FRAME_VERTICAL_PAD_FONT_EM),fs*TEXT_FRAME_VERTICAL_PAD_FONT_EM,ink*TEXT_FRAME_VERTICAL_PAD_INK_RATIO);
 }
 function textSelectionFrameVerticalMm(fontSizeMm,contentY,contentH,symmetricPadMm){
-  const fontMm=Math.max(.1,fontSizeMm),body=Math.max(.1,contentH);
-  if(symmetricPadMm!=null)return {y:contentY,h:body};
+  const fontMm=Math.max(.1,fontSizeMm),rawBody=Math.max(.1,contentH);
+  if(symmetricPadMm!=null)return {y:contentY,h:rawBody};
+  // Measured content carries fixed extras that dwarf small type (3.5 em at 1 pt, 1.8 em at normal sizes); keep it proportional.
+  const body=Math.min(rawBody,fontMm*1.85);
   const vPad=textFrameVerticalPadMm(fontMm,body);
   const h=Math.max(body+2*vPad,fontMm*TEXT_FRAME_MIN_HEIGHT_EM);
-  return {y:contentY+body/2-h/2,h};
+  return {y:contentY+rawBody/2-h/2,h};
 }
-function fitTextSelectionBounds(box, element, svg) {
+// Vertical frame for single-line text that hugs its ink: the rendered glyph box padded by the same amount above and
+// below. The old measured-content frame carried a fixed extra gap on top, so the text looked pushed to the bottom.
+function textGlyphFrameMm(element,ink,fontMm){
+  if(!Number.isFinite(ink?.glyphBoxY)||!Number.isFinite(ink?.glyphBoxBottom)||ink.glyphBoxBottom<=ink.glyphBoxY)return null;
+  // The glyph box already holds the descender space below the baseline, so the default bottom pad is smaller to keep the visible gaps equal.
+  const topDefault=Math.max(.15,fontMm*.2),bottomDefault=Math.max(.05,topDefault-fontMm*.1),pick=(value,fallback)=>Number.isFinite(Number(value))?Math.max(0,Number(value)):fallback;
+  const top=pick(element?.selection_top_inset_mm,topDefault),bottom=pick(element?.selection_bottom_inset_mm,bottomDefault);
+  return {y:ink.glyphBoxY-top,h:ink.glyphBoxBottom-ink.glyphBoxY+top+bottom};
+}
+function fitTextSelectionBounds(box, element, svg, data) {
   if(element?.type!=='text')return box;
-  const ink=textInkBounds(svg,box.index,liveElementText(element)||' ');
+  const ink=textInkBounds(svg,box.index,liveElementText(element,data)||' ');
   if(!ink)return box;
+  const align=String(element.text_align||'left').toLowerCase();
+  const alignedSingleLine=['center','middle','right','end'].includes(align)&&!element.text_wrap&&!element.text_auto_fit&&!element.text_effect&&!element.text_markup&&!element.text_runs&&!element.native_text_layout&&!Number(element.rotation_deg);
+  if(!textBackgroundShowsFill(element)&&(alignedSingleLine||textSelectionHugsInk(element)&&((Number(element.text_scale_x)||1)!==1||(Number(element.text_scale_y)||1)!==1))){
+    const scaledFontMm=Math.max(.1,(Number(element.font_size_pt)||9)*25.4/72),glyphFrame=textGlyphFrameMm(element,ink,scaledFontMm);
+    const pad=Math.max(textSelectionTopInsetMm(element),textSelectionBottomInsetMm(element)),top=Math.min(ink.y,ink.glyphBoxY??ink.y),bottomEdge=Math.max(ink.y+ink.h,ink.glyphBoxBottom??ink.y+ink.h);
+    return {...box,x:ink.x,y:glyphFrame?glyphFrame.y:top-pad,w:ink.w,h:glyphFrame?glyphFrame.h:bottomEdge-top+2*pad,rotationCenter:ink.rotationCenter||box.rotationCenter||{x:box.x+box.w/2,y:box.y+box.h/2}};
+  }
   const fontMm=Math.max(.1,(Number(element.font_size_pt)||9)*25.4/72);
   const symPad=null;
   const frame=textSelectionFrameVerticalMm(fontMm,ink.contentY??ink.y,ink.contentH??ink.h,symPad);
   const frameY=frame.y,frameH=frame.h;
-  const innerFromPreview=textBackgroundInnerFrameLabelMm(element,liveElementText(element)||' ');
+  const innerFromPreview=textBackgroundInnerFrameLabelMm(element,liveElementText(element,data)||' ');
   let inner=innerFromPreview||{x:ink.x,y:frameY,w:Math.max(.1,ink.w),h:frameH};
   if(textSelectionHugsInk(element))inner={...inner,x:ink.x,w:Math.max(.1,ink.w),...(textBackgroundShowsFill(element)?{}:{y:frameY,h:frameH})};
   const outer=textSelectionOuterFrame(inner,fontMm,element);
   const hasBackground=textBackgroundShowsFill(element);
-  const topInsetMm=hasBackground?0:textSelectionTopInsetMm(element);
-  outer.y-=topInsetMm;
-  outer.h=Math.max(.1,outer.h+topInsetMm+(hasBackground?0:textSelectionBottomInsetMm(element)));
+  const glyphFrame=!hasBackground&&textSelectionHugsInk(element)?textGlyphFrameMm(element,ink,fontMm):null;
+  if(glyphFrame){outer.y=glyphFrame.y;outer.h=Math.max(.1,glyphFrame.h);}
+  else{
+    const topInsetMm=hasBackground?0:textSelectionTopInsetMm(element);
+    outer.y-=topInsetMm;
+    outer.h=Math.max(.1,outer.h+topInsetMm+(hasBackground?0:textSelectionBottomInsetMm(element)));
+  }
   const pivot=ink.rotationCenter||box.rotationCenter||{x:outer.x+outer.w/2,y:outer.y+outer.h/2};
   if(textUsesFormattedBox(element)){
     if(textSelectionHugsInk(element)){
       return {...box,x:outer.x,y:outer.y,w:outer.w,h:outer.h,textBackgroundInner:outer.textBackgroundInner,rotationCenter:pivot};
     }
-    return {...box,h:Math.max(box.h,ink.h),rotationCenter:ink.rotationCenter||box.rotationCenter||{x:box.x+box.w/2,y:box.y+box.h/2}};
+    // Text that runs past its box (no wrapping) keeps the frame around the drawn letters.
+    const overflowRight=!element.text_wrap&&Number.isFinite(ink.x+ink.w)?Math.max(0,ink.x+ink.w-(box.x+box.w)):0;
+    return {...box,w:box.w+overflowRight,h:Math.max(box.h,ink.h),rotationCenter:ink.rotationCenter||box.rotationCenter||{x:box.x+box.w/2,y:box.y+box.h/2}};
   }
   return {...box,x:outer.x,y:outer.y,w:outer.w,h:outer.h,textBackgroundInner:outer.textBackgroundInner,rotationCenter:pivot};
 }
@@ -4918,7 +5513,7 @@ function drawEditorCanvas() {
   const editorPreview = {
     ...editing,
     elements: (editing.elements || []).map(element => {
-      const text=element.type==='text'&&!liveElementText(element).trim()?{...element,text:'Text',text_background:'none',text_inverse:false}:element;
+      const text=element.type==='text'&&!liveElementText(element,data).trim()?{...element,text:'Text',text_background:'none',text_inverse:false}:element;
       return text.text_box_border?{...text,text_box_border:false}:text;
     }),
   };
@@ -4954,7 +5549,7 @@ function drawEditorCanvas() {
     designSheet:true,
     editorPlaceholders:true,
     underlay:window.PageGap?.backing({show:showPageGap,page:gapPage,templateWidth:W,templateHeight:H})||'',
-    before:window.PageGap?.render({show:showPageGap,page:gapPage,templateWidth:W,templateHeight:H})||'',
+    before:window.PageGap?.render({show:showPageGap,page:gapPage,templateWidth:W,templateHeight:H,unit:measureUnit()})||'',
     after: gridSVG(W, H),
   });
   syncLiveClockTicker();
@@ -5009,7 +5604,7 @@ function drawEditorCanvas() {
       return;
     }
     if (box.type !== 'text') return;
-    Object.assign(box,fitTextSelectionBounds(box,element,placed));
+    Object.assign(box,fitTextSelectionBounds(box,element,placed,data));
   });
 
   const selectedBoxes=boxes.filter(b=>editorSelection.has(b.index)||b.index===editorSel);
@@ -5018,7 +5613,7 @@ function drawEditorCanvas() {
   let interaction = '';
   if(placed){
     const vb=placed.viewBox.baseVal,labelFace=editing.page?.enabled&&!showPageGap?{x:0,y:0,width:Number(editing.width_mm)||vb.width,height:Number(editing.height_mm)||vb.height}:null;
-    const paperShape=showPageGap?{x:0,y:0,width:W,height:H}:labelFace||{x:vb.x,y:vb.y,width:vb.width,height:vb.height},selectedForDrag=new Set([...editorSelection,editorSel]),getBounds=b=>window.ObjectDistanceGuides?.bounds({...b,rotation_deg:Number(editing.elements[b.index]?.rotation_deg)||0})||{left:b.x,top:b.y,right:b.x+b.w,bottom:b.y+b.h},highlightBoxes=boxes.filter(b=>selectedForDrag.has(b.index)||objectOverflowsPaperShape(getBounds(b),paperShape));
+    const paperShape=showPageGap?{x:0,y:0,width:W,height:H}:labelFace||{x:vb.x,y:vb.y,width:vb.width,height:vb.height},selectedForDrag=new Set([...editorSelection,editorSel]),getBounds=b=>window.ObjectDistanceGuides?.bounds({...b,rotation_deg:Number(editing.elements[b.index]?.rotation_deg)||0})||{left:b.x,top:b.y,right:b.x+b.w,bottom:b.y+b.h},overflowBox=b=>{const element=editing.elements[b.index];if(element?.type!=='text'||Number(element.rotation_deg))return b;const grown=textDrawnBounds(b,element,placed);return grown?{...b,x:grown.x,y:grown.y,w:grown.w,h:grown.h}:b;},highlightBoxes=boxes.filter(b=>selectedForDrag.has(b.index)||objectOverflowsPaperShape(getBounds(overflowBox(b)),paperShape));
     if(highlightBoxes.length){
       const left=Math.min(vb.x,...highlightBoxes.map(b=>b.x)),top=Math.min(vb.y,...highlightBoxes.map(b=>b.y)),right=Math.max(vb.x+vb.width,...highlightBoxes.map(b=>b.x+b.w)),bottom=Math.max(vb.y+vb.height,...highlightBoxes.map(b=>b.y+b.h)),pad=Math.max(1,right-left,bottom-top)*4;
       const mx=left-pad,my=top-pad,mw=right-left+2*pad,mh=bottom-top+2*pad;
@@ -5028,8 +5623,8 @@ function drawEditorCanvas() {
       else if(editing.label_shape==='circle'){const radius=Math.min(face.width,face.height)/2;hole=`M${face.x+face.width/2+radius} ${face.y+face.height/2}a${radius} ${radius} 0 1 0 ${-radius*2} 0a${radius} ${radius} 0 1 0 ${radius*2} 0Z`;}
       else if(editing.label_shape==='rounded'){const r=Math.min(face.width/2,face.height/2,Math.max(0,Number(editing.corner_radius_mm??2)));hole=`M${face.x+r} ${face.y}H${face.x+face.width-r}A${r} ${r} 0 0 1 ${face.x+face.width} ${face.y+r}V${face.y+face.height-r}A${r} ${r} 0 0 1 ${face.x+face.width-r} ${face.y+face.height}H${face.x+r}A${r} ${r} 0 0 1 ${face.x} ${face.y+face.height-r}V${face.y+r}A${r} ${r} 0 0 1 ${face.x+r} ${face.y}Z`;}
       else hole=`M${face.x} ${face.y}h${face.width}v${face.height}h${-face.width}Z`;
-      interaction+=`<defs><mask id="editor-offpage-mask" maskUnits="userSpaceOnUse" x="${mx}" y="${my}" width="${mw}" height="${mh}"><rect x="${mx}" y="${my}" width="${mw}" height="${mh}" fill="white"/><path d="${hole}" fill="black"/></mask></defs>`;
-      for(const b of highlightBoxes){const element=editing.elements[b.index],angle=Number(element?.rotation_deg)||0,outside=objectOverflowsPaperShape(getBounds(b),paperShape);interaction+=`<g data-overflow-highlight="${b.index}"${outside?'':' display="none"'} pointer-events="none"><path data-overflow-highlight-shape="${b.index}" d="${window.SvgSelectionHandles.overflowHighlightPath(b,angle)}" fill="#ef4444" fill-opacity=".24" mask="url(#editor-offpage-mask)"/></g>`;}
+      interaction+=`<defs><clipPath id="editor-offpage-mask" clipPathUnits="userSpaceOnUse"><path clip-rule="evenodd" d="M${mx} ${my}h${mw}v${mh}h${-mw}Z ${hole}"/></clipPath></defs>`;
+      for(const b of highlightBoxes){const element=editing.elements[b.index],angle=Number(element?.rotation_deg)||0,outside=objectOverflowsPaperShape(getBounds(overflowBox(b)),paperShape);interaction+=`<g data-overflow-highlight="${b.index}"${outside?'':' display="none"'} pointer-events="none"><path data-overflow-highlight-shape="${b.index}" d="${window.SvgSelectionHandles.overflowHighlightPath(overflowBox(b),angle)}" fill="#ef4444" fill-opacity=".24" clip-path="url(#editor-offpage-mask)"/></g>`;}
     }
   }
   boxes.forEach((b) => {
@@ -5130,6 +5725,20 @@ function selectionVisualBounds(box, element) {
   if(element?.type==='image'&&element.transparent_background===true){const pad=Math.max(.12,Number(element.thickness_mm)||.12);return{x:box.x-pad,y:box.y-pad,w:box.w+pad*2,h:box.h+pad*2,rotationCenter:box.rotationCenter};}
   return { x: box.x, y: box.y, w: box.w, h: box.h, rotationCenter: box.rotationCenter };
 }
+function textDrawnBounds(box, element, svgOverride) {
+  try {
+    const svg = svgOverride || liveOverlay(), index = editing?.elements?.indexOf(element);
+    const group = svg && Number.isInteger(index) && index >= 0 ? svg.querySelector('[data-label-element="' + index + '"]') : null;
+    if (!group || typeof group.getBBox !== 'function') return null;
+    const bb = group.getBBox();
+    if (!bb || !(bb.width > 0 && bb.height > 0)) return null;
+    const margin = editing.margin_mm || {}, ml = Number(margin.left) || 0, mt = Number(margin.top) || 0;
+    const left = Math.min(box.x, bb.x - ml), top = Math.min(box.y, bb.y - mt);
+    const right = Math.max(box.x + box.w, bb.x + bb.width - ml), bottom = Math.max(box.y + box.h, bb.y + bb.height - mt);
+    if (left >= box.x - 1e-6 && top >= box.y - 1e-6 && right <= box.x + box.w + 1e-6 && bottom <= box.y + box.h + 1e-6) return null;
+    return { x: left, y: top, w: right - left, h: bottom - top, rotationCenter: box.rotationCenter };
+  } catch (error) { return null; }
+}
 
 function drawStockPreview() {
   const w = Math.max(1, Number(editing.width_mm) || 51);
@@ -5171,7 +5780,7 @@ function barcodeBarHeightMm(element,box){
   return Number(element?.bar_height_mm)||10;
 }
 function elementHandlesSVG(x, y, w, h, index, element, box) {
-  const objectName=selectionNameSVG({...box,x,y,w,h},element);
+  let objectName=selectionNameSVG({...box,x,y,w,h},element);
   if(element?.type==='line'){
     const points=box?.linePoints||lineWorldEndpoints(box||{x,y,w,h},element),matrix=liveOverlay()?.getScreenCTM();
     return objectName+window.LineControls.render(points,index,Math.hypot(matrix?.a||1,matrix?.b||0),!!element.locked,{showReset:window.TransformHistory?.has(element,index)});
@@ -5183,6 +5792,11 @@ function elementHandlesSVG(x, y, w, h, index, element, box) {
     ['s', x + w / 2, y + h], ['sw', x, y + h], ['w', x, y + h / 2],
   ];
   const barcode=['barcode128','code39','code93','ean13'].includes(element?.type)||!!element?.barcode_spec;
+  if(barcode&&window.ObjectPosition&&window.LabelPreview?.positionBounds){try{
+    const data=sampleData(editing),raw=window.LabelPreview.computeBoxes(editing,data).find(b=>b.index===index),bounds=window.LabelPreview.positionBounds(element,raw,editing.dpi,data),v=window.ObjectPosition.positionToDisplay(element,bounds,editing);
+    const ax=v.x+(Number(editing.width_mm)||0)*({left:0,center:.5,right:1}[v.originX])+(Number(editing.margin_mm?.left)||0),ay=v.y+(Number(editing.height_mm)||0)*({top:0,center:.5,bottom:1}[v.originY])+(Number(editing.margin_mm?.top)||0),r=4*controlScale;
+    objectName+='<g data-position-anchor-marker="'+v.anchor+'" transform="translate('+ax+' '+ay+')" pointer-events="none"><title>Anchor: '+v.anchor+'</title><circle r="'+r+'" fill="#fff" stroke="#2563eb" stroke-width="'+controlScale+'"/><path d="M'+(-r*1.5)+' 0H'+(r*1.5)+'M0 '+(-r*1.5)+'V'+(r*1.5)+'" stroke="#2563eb" stroke-width="'+controlScale+'"/></g>';
+  }catch(_){} }
   const angle=Number(element?.rotation_deg)||0;
   const dots=pts.map(([a,cx,cy])=>{
     const corner=['nw','ne','se','sw'].includes(a);
@@ -5225,9 +5839,8 @@ function elementTypeLabel(element) {
   return labels[element?.type]||'Object';
 }
 
-function liveElementText(elem) {
-  const data = sampleData(editing);
-  return window.ObjectData.resolve(elem||{},data);
+function liveElementText(elem, data) {
+  return window.ObjectData.resolve(elem||{},data||sampleData(editing));
 }
 
 function barcodeModuleCount(elem) {
@@ -5271,7 +5884,7 @@ function boxFromAnchor(orig, pt, anchor, aspectRatio) {
   return { x: left, y: top, w: Math.max(1, right - left), h: Math.max(1, bottom - top) };
 }
 
-function applyElementBox(elem, box, origBox) {
+function applyElementBox(elem, box, origBox, {sizeSingleLineText=false}={}) {
   const dpi = (editing && editing.dpi) || 203;
   elem.x_mm = Math.max(designPaperBounds().minX, box.x - (editing.margin_mm?.left || 0));
   elem.y_mm = Math.max(designPaperBounds().minY, box.y - (editing.margin_mm?.top || 0));
@@ -5280,22 +5893,29 @@ function applyElementBox(elem, box, origBox) {
   const barcodes = ['barcode128', 'code39', 'code93', 'ean13'];
   if (elem.type === 'text') {
     const formattedBox=elem.font_family||elem.text_wrap||elem.text_effect||elem.text_markup||elem.text_runs||Number(elem.text_box_width_mm)>0||elem.text_align&&elem.text_align!=='left';
-    if(formattedBox){if(dw)elem.text_box_width_mm=Math.max(1,box.w);if(dh)elem.text_box_height_mm=Math.max(1,box.h);elem.text_scale_x=1;elem.text_scale_y=1;}
+    if(formattedBox&&!sizeSingleLineText){if(dw)elem.text_box_width_mm=Math.max(1,box.w);if(dh)elem.text_box_height_mm=Math.max(1,box.h);elem.text_scale_x=1;elem.text_scale_y=1;}
     else {if(dw)elem.text_scale_x=Math.max(.05,Math.min(20,(Number(elem.text_scale_x)||1)*box.w/Math.max(.1,origBox.w)));if(dh)elem.text_scale_y=Math.max(.05,Math.min(20,(Number(elem.text_scale_y)||1)*box.h/Math.max(.1,origBox.h)));}
   } else if (barcodes.includes(elem.type)) {
     if (dh) {
-      const extra = elem.show_text === false ? 0 : 3.6;
-      elem.bar_height_mm = Math.max(2, Math.round((box.h - extra) * 10) / 10);
+      // HRI height depends on the symbology and font. Measure its actual
+      // fixed contribution from the unscaled box instead of subtracting an
+      // arbitrary constant that can make the final barcode shorter.
+      const extra = elem.show_text === false ? 0 : Math.max(0, Number(origBox.h) - (Number(elem.bar_height_mm) || 0));
+      elem.bar_height_mm = Math.max(2, Math.ceil((box.h - extra) * 10) / 10);
     }
     if (dw) {
       const mods = barcodeModuleCount(elem);
       const moduleMm = box.w / Math.max(1, mods);
-      elem.module_width = Math.max(0.2, Math.round((moduleMm * dpi / 25.4) * 10) / 10);
+      // Never round a drawn barcode down: doing so makes the printed artwork
+      // smaller than the rectangle the user just dragged.
+      elem.module_width = Math.max(0.2, Math.ceil((moduleMm * dpi / 25.4) * 10) / 10);
     }
   } else if (elem.type === 'qrcode') {
-    elem.width_mm = Math.max(1, Math.min(box.w, box.h));
+    // A QR symbol must remain square to scan, but a wide/tall drag should
+    // enlarge it from its longest side instead of shrinking to the shortest.
+    elem.width_mm = Math.max(1, Math.max(box.w, box.h));
   } else if (elem.type === 'datamatrix') {
-    elem.magnification = Math.min(20, Math.max(1, Math.round(Math.min(box.w, box.h) / 4)));
+    elem.magnification = Math.min(20, Math.max(1, Math.ceil(Math.max(box.w, box.h) / 4)));
   } else if (elem.table_model && tableResizeBases.has(elem) && window.TableTools?.lengths) {
     const base=tableResizeBases.get(elem),round=value=>Math.round(value*10000)/10000;
     if(dw){const sizes=window.TableTools.lengths(base.columns, base.width),scale=box.w/Math.max(.1,base.width);elem.table_model.columns.forEach((column,i)=>{column.mode='Fixed';column.size=round(Math.max(Number(column.min)||.1,(sizes[i]||0)*scale));});elem.table_model.autoWidth=false;elem.width_mm=Math.max(.3,box.w);}
@@ -5381,16 +6001,47 @@ function bindLineSelectionControls(svg){
     };button.addEventListener('pointerdown',event=>{if(event.button!==0)return;run(event);});button.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();});button.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' ')run(event);});
   }
 }
-function openObjectFromCanvasDoubleClick(event){
+// The first click of a double click selects the object and the canvas is redrawn (live data sources reload), so the browser can lose the
+// dblclick event. Two presses on the same object within 450 ms count as a double click on their own.
+let lastObjectPress=null;
+function trackObjectPressForDoubleClick(event){
   if(event.button!==0)return;
   const blocked=event.target.closest?.('.handle-hit,.handle,.hri-handle-hit,.stroke-width-hit,.rotation-hit,.line-controls,[data-line-action],.table-divider-hit,.line-move-hit,.reset-hit,.table-corner-add');
+  const stack=document.elementsFromPoint?.(event.clientX,event.clientY)||[];
+  const hit=blocked?null:(event.target.closest?.('.hit[data-hit]')||stack.find(node=>node.matches?.('.hit[data-hit]')));
+  if(!hit){lastObjectPress=null;return;}
+  // event.timeStamp is when the press happened, so a slow redraw between the two presses does not make them look far apart.
+  const now=event.timeStamp,index=hit.dataset.hit;
+  if(lastObjectPress&&lastObjectPress.index===index&&now-lastObjectPress.t<450&&Math.hypot(event.clientX-lastObjectPress.x,event.clientY-lastObjectPress.y)<6){
+    lastObjectPress=null;
+    openObjectFromCanvasDoubleClick({button:0,target:event.target,clientX:event.clientX,clientY:event.clientY,preventDefault(){},stopPropagation(){}});
+    return;
+  }
+  lastObjectPress={t:now,x:event.clientX,y:event.clientY,index};
+}
+function openObjectFromCanvasDoubleClick(event){
+  if(event.button!==0)return;
+  if(Date.now()-(window.__objDblAt||0)<700)return;
+  const blocked=event.target.closest?.('.handle-hit,.handle,.hri-handle-hit,.stroke-width-hit,.rotation-hit,.line-controls,[data-line-action],.table-divider-hit,.line-move-hit,.reset-hit,.table-corner-add');
   if(blocked)return;
-  const hit=event.target.closest?.('.hit[data-hit]');
-  if(!hit)return;
-  const index=Number(hit.dataset.hit);
+  // A single click on the glyphs opens the inline editor over the text, so the second click of a double click lands on
+  // that editor and not on the object: treat it as a double click on the text object itself.
+  const editorTarget=event.target.closest?.('#canvasTextEditor');
+  // The first click of the double click selects the object and redraws the canvas, so the event target can already be a parent of the
+  // objects: find what is under the pointer instead (object hit area, then the green frame).
+  const stack=editorTarget?[]:(document.elementsFromPoint?.(event.clientX,event.clientY)||[]);
+  const hit=editorTarget?null:(event.target.closest?.('.hit[data-hit]')||stack.find(node=>node.matches?.('.hit[data-hit]'))||null);
+  // The green frame (rect.sel) of an object is part of that object too: a double click inside it, off the glyphs, opens its properties.
+  const frameNode=!hit&&!editorTarget?(event.target.closest?.('rect.sel')||stack.find(node=>node.matches?.('rect.sel'))):null;
+  const frameOverlay=frameNode?frameNode.closest('[data-editor-overlay]'):null;
+  if(!hit&&!editorTarget&&!frameOverlay)return;
+  const index=editorTarget?Number(editorTarget.dataset.elementIndex):hit?Number(hit.dataset.hit):Number(frameOverlay.dataset.editorOverlay);
   const element=editing?.elements?.[index];
   if(!element||element.locked||element.table_model)return;
-  event.preventDefault();event.stopPropagation();
+  // Effect text being edited: a double click selects a word (handled by the editor), it does not open Properties.
+  if(element.type==='text'&&element.text_effect&&document.getElementById('canvasTextEditor')?.isConnected)return;
+  if(editorTarget){cancelTextClick();editorTarget.blur();}
+  event.preventDefault();event.stopPropagation();window.__objDblAt=Date.now();
   cancelBarcodeHriEditTimer();barcodeClickPulse.delete(index);
   if(window.isBarcodeElement?.(element))openBarcodeOnDoubleClick(index);
   else window.openObjectProperties?.(index);
@@ -5399,7 +6050,15 @@ function attachCanvasHandlers() {
   const svg = liveOverlay();
   if (!svg) return;
   const frame=el('previewFrame');
-  if(frame&&!frame._qlabelObjectDblClickBound){frame._qlabelObjectDblClickBound=true;frame.addEventListener('dblclick',openObjectFromCanvasDoubleClick,true);}
+  if(frame&&!frame._qlabelObjectDblClickBound){frame._qlabelObjectDblClickBound=true;frame.addEventListener('dblclick',openObjectFromCanvasDoubleClick,true);frame.addEventListener('pointerdown',trackObjectPressForDoubleClick,true);}
+  if(!document._qlabelEditorDblClickBound){document._qlabelEditorDblClickBound=true;document.addEventListener('dblclick',event=>{if(event.target.closest?.('#canvasTextEditor')&&!el('previewFrame')?.contains(event.target))openObjectFromCanvasDoubleClick(event);},true);}
+  // The SVG covers only the paper; a drag that starts on the grey workspace around it also draws a selection rectangle.
+  if(frame&&!frame._qlabelOutsideMarqueeBound){frame._qlabelOutsideMarqueeBound=true;frame.addEventListener('pointerdown',event=>{
+    if(event.button!==0||!editing)return;
+    const live=liveOverlay();
+    if(!live||live.contains(event.target)||event.target.closest?.('#previewZoomControl, .preview-scrollbar, #objectTools, #canvasTextEditor, button, input, textarea, select, a, [role="dialog"], .object-context-menu'))return;
+    startMarqueeSelection(event,live);
+  });}
   if(!svg._tableCornerControlsBound&&window.TableCornerControls)svg._tableCornerControlsBound=window.TableCornerControls.bind(svg,(tableIndex,axis)=>window.TableTools?.addAxisFromCanvas?.(tableIndex,axis));
   const resetTextCursor=()=>svg.querySelectorAll('.hit[data-hit]').forEach(hit=>{hit.style.cursor='';});
   let hoverHit=null,hoverEvent=null,hoverRaster=null,hoverRasterIndex=-1,hoverSequence=0;
@@ -5407,7 +6066,7 @@ function attachCanvasHandlers() {
     if(!hit||!event||!svg.isConnected)return;
     const onGlyph=window.DataEditTool?.isActive?.()&&editing?.elements?.[index]?.type==='text'
       ?rasterSampleIsInk(_canvas,svg,event.clientX,event.clientY)
-      :textClickTargetsGlyph(svg,index,event.clientX,event.clientY);
+      :textClickTargetsGlyph(svg,index,event.clientX,event.clientY)&&rasterPointInInkRows(_canvas,svg,event.clientX,event.clientY);
     if(hoverHit===hit)hit.style.cursor=onGlyph?'text':(window.DataEditTool?.isActive?.()?'':'move');
   };
   svg.addEventListener('pointermove',event=>{
@@ -5417,7 +6076,9 @@ function attachCanvasHandlers() {
     const hoveredIndex=hit?.dataset.hit;
     svg.querySelectorAll('.is-source-hover').forEach(group=>{if(group.dataset.editorOverlay!==hoveredIndex)group.classList.remove('is-source-hover');});
     if(hoveredIndex!==undefined)svg.querySelector(`[data-editor-overlay="${hoveredIndex}"]`)?.classList.add('is-source-hover');
-    if(!hit){hoverHit=null;hoverEvent=null;svg.style.cursor='';resetTextCursor();return;}
+    if(!hit){hoverHit=null;hoverEvent=null;resetTextCursor();
+      // The green frame of the selected object (rect.sel) is inside the object: the pointer there is a move pointer, not an arrow.
+      const onFrame=selectedFrameAt(svg,event)!==null;svg.style.cursor=onFrame?'move':'';return;}
     const index=Number(hit.dataset.hit);
     if(window.DataEditTool?.isActive?.()&&window.DataEditTool?.isEditableElement?.(editing?.elements?.[index])&&editing?.elements?.[index]?.type!=='text'){hoverHit=hit;hoverEvent=event;hit.style.cursor='';return;}
     if(barcodeHumanReadableAt(svg,index,event.clientX,event.clientY)){hoverHit=hit;hoverEvent=event;hit.style.cursor='text';return;}
@@ -5674,27 +6335,55 @@ function startTableDividerDrag(event,index,axis,divider){
   window.addEventListener('pointermove',move);window.addEventListener('pointerup',up,{once:true});window.addEventListener('pointercancel',cancel,{once:true});window.addEventListener('keydown',key);window.addEventListener('keyup',key);
 }
 
+// The selected object whose green frame is under the pointer. The frame itself takes no pointer events, so it is hit-tested here.
+function selectedFrameAt(svg,event){
+  if(window.DataEditTool?.isActive?.())return null;
+  for(const frame of [...svg?.querySelectorAll('[data-editor-overlay] rect.sel')||[]].reverse()){
+    const matrix=frame.getScreenCTM?.();if(!matrix)continue;
+    const point=new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse()),box=frame.getBBox();
+    if(point.x<box.x||point.x>box.x+box.width||point.y<box.y||point.y>box.y+box.height)continue;
+    const index=Number(frame.closest('[data-editor-overlay]').dataset.editorOverlay),element=editing?.elements?.[index];
+    if(element&&!element.locked)return index;
+  }
+  return null;
+}
+
+// A press on the blank part of a selected frame moves the object. A press without movement keeps the selection.
+function startFrameDrag(e,svg){
+  if(e.shiftKey||e.ctrlKey||e.metaKey||e.altKey)return false;
+  const index=selectedFrameAt(svg,e);if(index===null)return false;
+  e.preventDefault();cancelTextClick();
+  const x=e.clientX,y=e.clientY;
+  const cleanup=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',cleanup);window.removeEventListener('pointercancel',cleanup);};
+  const move=event=>{if(Math.hypot(event.clientX-x,event.clientY-y)<=4)return;cleanup();startDrag(e,index,'move');};
+  window.addEventListener('pointermove',move);window.addEventListener('pointerup',cleanup);window.addEventListener('pointercancel',cleanup);
+  return true;
+}
+
 function startMarqueeSelection(e, svg) {
+  if(startFrameDrag(e,svg))return;
   e.preventDefault();
   const start = clientToMm(e, svg);
   if (!start) return;
   const additive = e.shiftKey || e.ctrlKey || e.metaKey;
   const base = additive ? new Set(editorSelection) : new Set();
-  const marquee = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-  marquee.setAttribute('class', 'marquee');
-  marquee.setAttribute('pointer-events', 'none');
-  svg.appendChild(marquee);
+  // The rubber band is a screen-space box so it can be dragged past the paper edge (the SVG only covers the paper).
+  const marquee = document.createElement('div');
+  marquee.className = 'marquee-box';
+  marquee.style.cssText = 'position:fixed;z-index:30;pointer-events:none;box-sizing:border-box;border:1px dashed var(--accent,#16a34a);background:rgba(22,163,74,.08);left:0;top:0;width:0;height:0';
+  document.body.appendChild(marquee);
+  const startClient = { x: e.clientX, y: e.clientY };
   let last = start;
-  const update = (point) => {
+  const update = (point, ev) => {
     last = point;
-    const x = Math.min(start.x, point.x), y = Math.min(start.y, point.y);
-    marquee.setAttribute('x', x); marquee.setAttribute('y', y);
-    marquee.setAttribute('width', Math.abs(point.x - start.x));
-    marquee.setAttribute('height', Math.abs(point.y - start.y));
+    const x = Math.min(startClient.x, ev.clientX), y = Math.min(startClient.y, ev.clientY);
+    marquee.style.left = x + 'px'; marquee.style.top = y + 'px';
+    marquee.style.width = Math.abs(ev.clientX - startClient.x) + 'px';
+    marquee.style.height = Math.abs(ev.clientY - startClient.y) + 'px';
   };
   const move = (ev) => {
     const pt = clientToMm(ev, svg);
-    if (pt) update(pt);
+    if (pt) update(pt, ev);
   };
   const up = (ev) => {
     window.removeEventListener('pointermove', move);
@@ -5744,7 +6433,66 @@ function startAltDuplicateDrag(event,index){
   window.addEventListener('pointermove',move);window.addEventListener('pointerup',up,{once:true});window.addEventListener('pointercancel',up,{once:true});
 }
 
+// The rotate button under a multi-selection turns all its unlocked objects together around the middle of the group.
+let groupRotating=false;
+function startGroupRotate(e){
+  if(groupRotating||!editing)return;
+  const svg=liveOverlay(),start=svg&&clientToMm(e,svg);if(!start)return;
+  const boxes=(svg._editorBoxes||window.LabelPreview.computeBoxes(editing,sampleData(editing))).filter(box=>editorSelection.has(box.index));
+  const bounds=multiSelectionBounds(boxes),center={x:bounds.left+bounds.width/2,y:bounds.top+bounds.height/2};
+  const turn=(point,pivot,degrees)=>{const r=degrees*Math.PI/180,dx=point.x-pivot.x,dy=point.y-pivot.y;return{x:pivot.x+dx*Math.cos(r)-dy*Math.sin(r),y:pivot.y+dx*Math.sin(r)+dy*Math.cos(r)};};
+  const margin=editing.margin_mm||{left:0,top:0};
+  const items=boxes.flatMap(box=>{
+    const element=editing.elements[box.index];if(!element||element.locked)return [];
+    const x=Number(element.x_mm)||0,y=Number(element.y_mm)||0,angle=Number(element.rotation_deg)||0;
+    if(element.type==='line')return [{element,line:{points:window.LineGeometry.endpoints(element,box).map(point=>({...point})),world:lineWorldEndpoints(box,element),offsetX:box.x-x,offsetY:box.y-y}}];
+    const local={x:box.x+box.w/2,y:box.y+box.h/2},own=box.rotationCenter||local;
+    // Where the object's middle is drawn now, and the pivot a rotated text must keep so it turns about that middle.
+    const middle=turn(local,own,angle),text=element.type==='text';
+    return [{element,angle,x:text?x+middle.x-local.x:x,y:text?y+middle.y-local.y:y,middle,pivot:text?{x:local.x-x-(Number(margin.left)||0),y:local.y-y-(Number(margin.top)||0)}:null}];
+  });
+  if(!items.length)return;
+  e.preventDefault?.();e.stopPropagation?.();
+  groupRotating=true;
+  const startAngle=Math.atan2(start.y-center.y,start.x-center.x)*180/Math.PI,inverse=svg.getScreenCTM().inverse();
+  let delta=0,changed=false,frame=null;
+  const apply=()=>{
+    frame=null;
+    for(const item of items){
+      const element=item.element;
+      if(item.line){
+        const points=item.line.world.map(point=>turn(point,center,delta)),model=window.LineGeometry.fromEndpoints(points[0],points[1],element.thickness_mm);
+        model.x_mm-=item.line.offsetX;model.y_mm-=item.line.offsetY;Object.assign(element,model);continue;
+      }
+      const next=turn(item.middle,center,delta);
+      element.rotation_deg=((item.angle+delta)%360+360)%360;
+      element.x_mm=item.x+next.x-item.middle.x;element.y_mm=item.y+next.y-item.middle.y;
+      if(item.pivot){element.rotation_pivot_x_mm=item.pivot.x;element.rotation_pivot_y_mm=item.pivot.y;}
+    }
+    drawEditorCanvas();
+  };
+  const move=event=>{
+    const point=new DOMPoint(event.clientX,event.clientY).matrixTransform(inverse);
+    let next=Math.atan2(point.y-center.y,point.x-center.x)*180/Math.PI-startAngle;
+    next=((next+540)%360)-180;
+    const step=Math.round(next/15)*15;
+    if(event.shiftKey||!event.altKey&&Math.abs(next-step)<=2.5)next=step;
+    if(!changed&&Math.abs(next)<.5)return;
+    if(!changed){pushSnapshot();changed=true;}
+    delta=next;
+    if(frame===null)frame=requestAnimationFrame(apply);
+  };
+  const end=()=>{
+    window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',end);window.removeEventListener('pointercancel',end);
+    groupRotating=false;
+    if(frame!==null){cancelAnimationFrame(frame);apply();}
+    if(changed){refreshEditorUI();touchEditor();updateUndoButtons();}
+  };
+  window.addEventListener('pointermove',move);window.addEventListener('pointerup',end);window.addEventListener('pointercancel',end);
+}
+
 function startDrag(e, index, mode, anchor, initialMove=null, hasSnapshot=false) {
+  if(mode==='rotate'&&editorSelection.size>1){startGroupRotate(e);return;}
   e.preventDefault(); e.stopPropagation();
   const gestureFrame=el('previewFrame'),rotationViewport=mode==='rotate'?{left:gestureFrame.scrollLeft,top:gestureFrame.scrollTop,panX:previewPan.x,panY:previewPan.y}:null;
   // Avoid selectElement()'s full canvas rebuild + smooth scroll on pointerdown.
@@ -6050,6 +6798,7 @@ function startDrag(e, index, mode, anchor, initialMove=null, hasSnapshot=false) 
           }
           if(i===indices[0])for(const node of multiDragNodes)node.setAttribute('transform',`translate(${tx} ${ty})`);
         }
+        if(indices.length===1&&elem.type==='inverse'){const liveBox=movingBoxes.find(box=>box.index===indices[0]);if(liveBox)updateLiveInversePreview(overlay,elem,liveBox);}
         const geometry=window.ObjectDistanceGuides;
         const distanceInterval=staticBoxes.length>24?1000/15:1000/30;
         if(overlay&&geometry&&movingBoxes.length&&performance.now()-lastDistanceUpdate>=distanceInterval){
@@ -6084,7 +6833,9 @@ function startDrag(e, index, mode, anchor, initialMove=null, hasSnapshot=false) 
       previewBox=box;
       elem.text_scale_x=Math.max(.05,Math.min(20,orig.textScaleX*box.w/orig.w));
       elem.text_scale_y=Math.max(.05,Math.min(20,orig.textScaleY*box.h/orig.h));
-      elem.x_mm=Math.max(designPaperBounds().minX,orig.elX+box.x-orig.x);
+      const align=String(elem.text_align||'left').toLowerCase(),tightAligned=['center','middle','right','end'].includes(align)&&!elem.text_wrap&&!elem.text_auto_fit&&!elem.text_effect&&!elem.text_markup&&!elem.text_runs&&!elem.native_text_layout&&!textBackgroundShowsFill(elem)&&!orig.rotation;
+      if(tightAligned){const offset=(orig.x-orig.elX-(Number(editing.margin_mm?.left)||0))/orig.textScaleX;elem.x_mm=orig.elX+box.x-orig.x-offset*(elem.text_scale_x-orig.textScaleX);}
+      else elem.x_mm=Math.max(designPaperBounds().minX,orig.elX+box.x-orig.x);
       elem.y_mm=Math.max(designPaperBounds().minY,orig.elY+box.y-orig.y);
     } else {
       const ratio=elem.type==='qrcode'||lockAspect&&(elem.type==='image'||shiftPressed)?orig.w/orig.h:null;
@@ -6112,9 +6863,11 @@ function startDrag(e, index, mode, anchor, initialMove=null, hasSnapshot=false) 
     }
   };
   const frameInput=window.FrameInput.create(applyPointer);
-  const move = ev => frameInput.push(ev);
+  // A release that never arrives (remote session, mouse let go outside the window, window loses focus) must end the drag; otherwise the object keeps following the pointer.
+  const move = ev => { if(ev?.type==='pointermove'&&ev.isTrusted&&!(ev.buttons&1)){up(ev);return;} frameInput.push(ev); };
   const up = (ev) => {
     if(ev?.type==='pointerup'&&ev.button!==0)return;
+    window.removeEventListener('blur',up);
     if(window.pauseEditorTransform===pauseTransform)window.pauseEditorTransform=null;
     frameInput.flush(ev?.type==='pointercancel'?undefined:ev);
     activeObjectGesture=false;
@@ -6142,7 +6895,22 @@ function startDrag(e, index, mode, anchor, initialMove=null, hasSnapshot=false) 
         const entries=indices.map(i=>({element:editing.elements[i],index:i,before:transformBefore.get(i)}));
         if(entries.length)window.TransformHistory?.remember(entries);
       }
-      renderEditorElements();drawEditorCanvas();window.TableCellSelection?.paint();touchEditor();
+      // A moved or resized Inverse goes under the objects it now covers, or to the bottom when it covers nothing, like a newly placed one.
+      if((mode==='move'||mode==='resize')&&elem.type==='inverse')placeInverseBelowCovered(elem);
+      renderEditorElements();drawEditorCanvas();
+      // Text is stretched with a live matrix, but the redrawn text has its own padding: pull the redrawn selection back onto the box the user dragged so release does not change the size.
+      if(mode==='resize'&&elem.type==='text'&&previewBox&&!orig.rotation&&!elem.text_wrap&&!elem.text_auto_fit){
+        for(let pass=0;pass<3;pass++){
+          const box=liveOverlay()?._editorBoxes?.find(item=>item.index===index);if(!box||!(box.w>0)||!(box.h>0))break;
+          const dw=previewBox.w-box.w,dh=previewBox.h-box.h,dx=previewBox.x-box.x,dy=previewBox.y-box.y;
+          if(Math.abs(dw)<.05&&Math.abs(dh)<.05&&Math.abs(dx)<.05&&Math.abs(dy)<.05)break;
+          elem.text_scale_x=Math.max(.05,Math.min(20,(Number(elem.text_scale_x)||1)*previewBox.w/box.w));
+          elem.text_scale_y=Math.max(.05,Math.min(20,(Number(elem.text_scale_y)||1)*previewBox.h/box.h));
+          elem.x_mm=(Number(elem.x_mm)||0)+dx;elem.y_mm=(Number(elem.y_mm)||0)+dy;
+          renderEditorElements();drawEditorCanvas();
+        }
+      }
+      window.TableCellSelection?.paint();touchEditor();
       if(rotationViewport){previewPan.x=rotationViewport.panX;previewPan.y=rotationViewport.panY;gestureFrame.scrollLeft=rotationViewport.left;gestureFrame.scrollTop=rotationViewport.top;const wrap=gestureFrame.querySelector('.canvaswrap');if(wrap)wrap.style.transform=`translate(${previewPan.x}px, ${previewPan.y}px)`;updatePreviewRuler();}
       flushPendingGestureRevision();
     }else{
@@ -6151,6 +6919,8 @@ function startDrag(e, index, mode, anchor, initialMove=null, hasSnapshot=false) 
         if(next>orig.thickness){pushSnapshot();if(elem.table_model)elem.table_model.stroke=next;else elem.thickness_mm=next;renderEditorElements();drawEditorCanvas();window.TableCellSelection?.paint();touchEditor();}
       }
       pendingGestureRevision=null;
+      // The Inverse clip rectangle lives in <defs>, which a live resize does not rebuild; redraw once so the inverted text follows the new size.
+      if(editing?.elements?.[index]?.type==='inverse')deferredGestureDraw=true;
       if(deferredGestureDraw)drawEditorCanvas();
     }
     if(restoreCanvasCaret&&['pointerup','pointercancel'].includes(ev?.type))requestAnimationFrame(()=>{const element=editing?.elements?.[index];if(!element||!editorSelection.has(index)||document.getElementById('canvasTextEditor')||document.getElementById('canvasBarcodeEditor'))return;if(element.type==='text')focusTextProperty(index,false,null,restoreCanvasCaret.caret);else focusBarcodeData(index,undefined,restoreCanvasCaret.caret);const editor=document.getElementById(element.type==='text'?'canvasTextEditor':'canvasBarcodeEditor');if(editor){editor.focus({preventScroll:true});editor.setSelectionRange(restoreCanvasCaret.caret,restoreCanvasCaret.caret);}});
@@ -6175,6 +6945,7 @@ function startDrag(e, index, mode, anchor, initialMove=null, hasSnapshot=false) 
   window.addEventListener('pointercancel',up);
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', up);
+  window.addEventListener('blur',up);
   if(initialMove)move(initialMove);
 }
 
@@ -6227,8 +6998,9 @@ function setEditorStatus(kind, msg) {
 
 async function saveEditor(asNew) {
   if(asNew||!current?.file||current.editable===false)return window.saveLabelAs();
-  autoSavePolicy.cancel();
   readEditorIntoDraft();
+  if(window.ObjectOverflowWarning&&!(await window.ObjectOverflowWarning.confirmObjectsPastPaper('Save')))return;
+  autoSavePolicy.cancel();
   let name = el('edName').value.trim();
   if (!name) { setEditorStatus('err', t('dyn.nameNeeded')); return; }
   editing.name = name.replace(/\.json$/, '');
@@ -6256,7 +7028,7 @@ async function saveEditor(asNew) {
 
 async function deleteEditor() {
   if (!current) return;
-  if (!window.confirm(`Delete template “${current.name}”?`)) return;
+  if (!await window.confirmAction({title:'Delete template?',message:`Delete template “${current.name}”?`,confirmLabel:'Delete'})) return;
   autoSavePolicy.cancel();
   editorDirty = false;
   factoryEdited = false;
@@ -6439,7 +7211,8 @@ async function init() {
         ? openLabelDocumentFromPath(preloadedDocument.path)
         : Promise.resolve();
     await openDocument;
-    if (!preloadedDocument?.path) {
+    // A project the user already opened while startup was still running must not be thrown away.
+    if (!preloadedDocument?.path && !editing) {
       clearDocumentFileLaunchPresentation();
       current = null;
       rawTemplate = null;
@@ -6516,7 +7289,7 @@ async function init() {
   window.toggleProjectPin = async file => { const pinned=new Set(settings.pinnedTemplates||[]);if(pinned.has(file))pinned.delete(file);else pinned.add(file);settings.pinnedTemplates=[...pinned];await window.zebra.saveSettings({pinnedTemplates:settings.pinnedTemplates});window.refreshProjectHome?.();return {ok:true}; };
   window.removeProjectFromRecent = async file => {purgeRecentProjectReference(file);await window.zebra.saveSettings({hiddenRecentTemplates:settings.hiddenRecentTemplates,recentTemplateFiles:settings.recentTemplateFiles});window.refreshProjectHome?.();return {ok:true};};
   window.selectProjectTemplate = selectTemplate;
-  if (!openingDocument && !labelDocumentLaunchActive) { window.dismissNewLabelWizard?.(); window.__QLABEL_STARTUP_SETTLED__ = true; window.showProjectHome?.(); }
+  if (!openingDocument && !labelDocumentLaunchActive) { window.dismissNewLabelWizard?.(); window.__QLABEL_STARTUP_SETTLED__ = true; if (!editing && !(await restoreAfterHotReload())) window.showProjectHome?.(); }
   window.formatProjectSize = (tpl) => formatSize(tpl.width_mm, tpl.height_mm, measureUnit(), tpl.dpi);
   if (typeof window.showProjectHome === 'function') {
     const showProjectHomeNative = window.showProjectHome;
@@ -6582,14 +7355,14 @@ async function init() {
   el('openSettingsBtn').addEventListener('click', () => showSettings(true));
   el('settingsClose').addEventListener('click', () => showSettings(false));
   el('settingsModal').addEventListener('click', (e) => { if (e.target === el('settingsModal')) showSettings(false); });
-  ['setTheme', 'setCopies', 'setDarkness', 'setSpeed', 'setVerticalOffset', 'setGrid', 'setSnap', 'setStep', 'setUnit']
+  ['setTheme', 'setCopies', 'setDarkness', 'setSpeed', 'setVerticalOffset', 'setHorizontalOffset', 'setGrid', 'setSnap', 'setStep', 'setUnit']
     .forEach((id) => { if (el(id)) el(id).addEventListener('change', commitSettings); });
   autoSavePolicy.bindCheckbox(el('setAutoSave'),()=>editorDirty,error=>setEditorStatus('err',`Could not save Auto Save setting: ${error.message||error}`),(enabled)=>window.setAutoSaveEnabled(enabled));
 
   // Generale: apri cartella, ripristina, versione
   el('openFolderBtn').addEventListener('click', () => window.zebra.openTemplatesFolder());
   el('resetSettingsBtn').addEventListener('click', async () => {
-    if (!confirm(t('dyn.confirmReset'))) return;
+    if (!await window.confirmAction({title:'Reset settings?',message:t('dyn.confirmReset'),confirmLabel:'Reset'})) return;
     await window.zebra.resetSettings();
     location.reload();
   });
@@ -6676,14 +7449,20 @@ async function init() {
     }
     if(mod&&!e.altKey&&!e.shiftKey&&key==='h'&&labelFind){e.preventDefault();e.stopImmediatePropagation();void replaceTemplateText({ focusReplace: true });return;}
     if(mod&&!e.altKey&&key==='w'){e.preventDefault();e.stopImmediatePropagation();void(async()=>{if(inEditor&&!(await window.prepareEditorNavigation?.()))return;approveAppWindowClose();})();return;}
+    // A number or list field of the formatting toolbar (for example Line thickness) holds a value that is already applied to the object, so Ctrl+Z
+    // must undo the object change. The browser's own undo only restored the typed text and left the object changed (a cleared Line field made the frame vanish).
+    if(mod&&!e.altKey&&inEditor&&(key==='z'||key==='y')&&e.target?.closest?.('[data-app-undo="true"]')){e.preventDefault();e.stopImmediatePropagation();document.activeElement?.blur?.();if(key==='y'||e.shiftKey)redo();else undo();return;}
     if(mod&&!e.altKey&&e.shiftKey&&key==='z'&&inEditor&&(!editable||canvasEditorActive)){e.preventDefault();e.stopImmediatePropagation();redo();return;}
+    if(mod&&!e.altKey&&['a','x','c','v'].includes(key)&&e.target?.closest?.('.table-cell-editor')){if(key==='a'){e.preventDefault();e.stopImmediatePropagation();e.target.select();}return;}
     if(!mod||!inEditor||editable&&!canvasEditorActive)return;
+    // A held or stuck key repeats keydown; one press must paste, cut or duplicate once, not once per repeat.
+    if(e.repeat&&['x','v','d','g'].includes(key)){e.preventDefault();e.stopImmediatePropagation();return;}
     if(key==='z'){e.preventDefault();e.stopImmediatePropagation();if(e.shiftKey)redo();else undo();}
     else if(key==='y'){e.preventDefault();e.stopImmediatePropagation();redo();}
     else if(key==='x'){e.preventDefault();e.stopImmediatePropagation();copySelectedElement(true);}
     else if(key==='c'){if(copySelectedElement(false)){e.preventDefault();e.stopImmediatePropagation();}}
     else if(key==='g'&&editorSelection.size>1){e.preventDefault();e.stopImmediatePropagation();groupSelectedElements();}
-    else if(key==='v'&&elementClipboard){e.preventDefault();e.stopImmediatePropagation();pasteElement();}
+    else if(key==='v'&&(elementClipboard||window.zebra?.readCopiedObjects?.())){e.preventDefault();e.stopImmediatePropagation();pasteElement();}
     else if(key==='a'){
       e.preventDefault();e.stopImmediatePropagation();
       if(selectAllCanvasTextEditor())return;
@@ -6693,6 +7472,8 @@ async function init() {
     }
     else if(key==='d'&&e.shiftKey){e.preventDefault();e.stopImmediatePropagation();duplicateSelectedElement();}
   }, true);
+  // Holding Enter on a focused ribbon button (Duplicate, Paste, Cut...) repeated the click; one press is one command.
+  document.addEventListener('keydown',e=>{if(e.repeat&&e.key==='Enter'&&e.target?.closest?.('button')){e.preventDefault();e.stopPropagation();}},true);
   document.addEventListener('keydown', async (e) => {
     if(window.ModalWindowStack?.blocksEditorInput(e))return;
     if(e.target?.closest?.('.object-source-editor, .ose-source-tree, .ose-modal'))return;
@@ -6702,7 +7483,18 @@ async function init() {
     const canvasWordHotkey=!!e.target?.closest?.('#canvasTextEditor,#canvasBarcodeEditor,.table-cell-editor');
 
     if(!mod&&!e.altKey&&inEditor&&!textEntry&&editorSelection.size===1&&editing.elements[editorSel]?.type==='text'&&(e.key==='Backspace'||e.key.length===1)){
-      e.preventDefault();focusTextProperty(editorSel,true,e.key==='Backspace'?'':e.key);return;
+      e.preventDefault();
+      if(e.key==='Backspace'){
+        focusTextProperty(editorSel,false);
+        const input=document.getElementById('canvasTextEditor');
+        if(input&&input.value){
+          const end=input.value.length;
+          const segments=typeof Intl.Segmenter==='function'?[...new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(input.value)]:null;
+          const start=segments?.at(-1)?.index??(end-(Array.from(input.value).at(-1)?.length||1));
+          input.setRangeText('',start,end,'end');input.dispatchEvent(new Event('input',{bubbles:true}));
+        }
+      }else focusTextProperty(editorSel,true,e.key);
+      return;
     }
     if (!mod && inEditor && !textEntry && (editorSelection.size || editorSel >= 0) && (e.key === 'Delete' || e.key === 'Backspace')) {
       e.preventDefault(); deleteSelectedElement(); return;
@@ -6714,10 +7506,16 @@ async function init() {
     if (inEditor && (!textEntry || canvasWordHotkey)) return;
   });
   window.zebra.onNewShortcut?.(requestNewDocument);
+  // Ctrl+N opened this window: start the new-label wizard once the startup has settled.
+  if (window.__QLABEL_LAUNCH__?.newDocument) (async () => { for (let i = 0; i < 300 && !window.__QLABEL_STARTUP_SETTLED__; i++) await new Promise((resolve) => setTimeout(resolve, 50)); await new Promise((resolve) => setTimeout(resolve, 150)); window.openNewLabelWizard?.(); })();
   window.zebra.onPrintShortcut?.(() => {
     // The Home screen has no active document; Ctrl+P is only for an open label.
     if(!editing||document.getElementById('projectHome')?.hidden===false||document.getElementById('printDialog')?.open)return;
     window.openPrintDialog?.();
+  });
+  window.zebra.onPrintPreviewShortcut?.(() => {
+    if(!editing||document.getElementById('projectHome')?.hidden===false||document.getElementById('printDialog')?.open||document.getElementById('printPreviewDialog')?.open)return;
+    window.openPrintPreview?.();
   });
   el('addFieldMetaBtn').addEventListener('click', () => addFieldMetaRow('', { type: 'select', options: [] }));
 
@@ -6729,9 +7527,9 @@ async function init() {
   // Proprietà editor → anteprima live
   el('edName').addEventListener('input', () => { syncEdTitleText(); syncWindowDocumentTitle(); });
   ['edName', 'edDesc', 'edW', 'edH', 'edDpi', 'edTear', 'stockName', 'stockType', 'stockLeft', 'stockRight'].forEach((id) =>
-    el(id).addEventListener('input', debounce(() => { readEditorIntoDraft(); touchEditor(); updateEditorPreview(); })));
+    el(id).addEventListener('input', debounce(() => { templateSizeEditing = id === 'edW' || id === 'edH'; try { readEditorIntoDraft(); } finally { templateSizeEditing = false; } touchEditor(); updateEditorPreview(); })));
   ['pageEnabled', 'pageW', 'pageH', 'pageRows', 'pageCols', 'pageTop', 'pageBottom', 'pageLeft', 'pageRight', 'pageGapX', 'pageGapY', 'pageTemplateManual']
-    .forEach((id) => el(id).addEventListener('input', () => {if(!editing)return;if(el(id).type==='number'&&(el(id).value===''||!el(id).checkValidity()))return;if((id==='pageRows'||id==='pageCols')&&Number(el(id).value)>1)el('pageEnabled').checked=true;if(readPageSetup()===false){if((id==='pageRows'||id==='pageCols')&&commitLayoutCountsWithUsableGaps()){touchEditor();updateEditorPreview();}return;}touchEditor();updateEditorPreview();}));
+    .forEach((id) => el(id).addEventListener('input', () => {if(!editing)return;if(el(id).type==='number'&&(el(id).value===''||!el(id).checkValidity()))return;if((id==='pageRows'||id==='pageCols')&&Number(el(id).value)>1)el('pageEnabled').checked=true;if(readPageSetup({paperEdited:id==='pageW'||id==='pageH'?id:null})===false){if((id==='pageRows'||id==='pageCols')&&commitLayoutCountsWithUsableGaps()){touchEditor();updateEditorPreview();}return;}touchEditor();updateEditorPreview();}));
   el('pagePreset').addEventListener('click', () => {
     readEditorIntoDraft();
     editing.width_mm = 2.36 * 25.4;
@@ -6853,10 +7651,11 @@ async function init() {
     if(payload.kind==='tool'&&payload.value==='image')event.dataTransfer.setData('text/plain','image');
   });
   document.addEventListener('dragover',event=>{if(isTemporalDragPayload(activeInsertPayload))moveTemporalDragGhost(event.clientX,event.clientY);},true);
-  document.addEventListener('dragend',event=>{if(event.target.closest?.('.tool-menu'))window.LineMenus?.close();clearTemporalDragGhost();activeInsertPayload=null;frame.classList.remove('insert-drop-active');});
+  document.addEventListener('dragend',event=>{if(event.target.closest?.('.tool-menu'))window.LineMenus?.close();clearTemporalDragGhost();activeInsertPayload=null;document.body.classList.remove('is-insert-dragging');frame.classList.remove('insert-drop-active');});
   frame.addEventListener('dragover',event=>{if(!activeInsertPayload)return;event.preventDefault();event.dataTransfer.dropEffect='copy';frame.classList.add('insert-drop-active');if(isTemporalDragPayload(activeInsertPayload))moveTemporalDragGhost(event.clientX,event.clientY);});
   frame.addEventListener('dragleave',event=>{if(!frame.contains(event.relatedTarget))frame.classList.remove('insert-drop-active');});
   frame.addEventListener('drop',event=>{
+    document.body.classList.remove('is-insert-dragging');
     if(!activeInsertPayload)return;event.preventDefault();frame.classList.remove('insert-drop-active');
     let payload=activeInsertPayload;try{payload=JSON.parse(event.dataTransfer.getData('application/x-bratender-insert'))||payload;}catch{}
     activeInsertPayload=null;clearTemporalDragGhost();
@@ -6866,8 +7665,8 @@ async function init() {
     const svg=frame.querySelector('.canvaswrap > svg'),rect=svg?.getBoundingClientRect();
     if(!rect||event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)return;
     const point=clientToMm(event,liveOverlay());if(!point)return;
-    if(payload.kind==='recent-object'){readEditorIntoDraft();pushSnapshot();const item=JSON.parse(JSON.stringify(payload.value)),box=window.LabelPreview.computeBoxes({...editing,elements:[item]},sampleData(editing))[0],margin=editing.margin_mm||{};item.x_mm=snapVal(point.x-(Number(margin.left)||0)-(Number(box?.w)||Number(item.width_mm)||0)/2);item.y_mm=snapVal(point.y-(Number(margin.top)||0)-(Number(box?.h)||Number(item.height_mm)||0)/2);window.ObjectNames?.assign(item,editing.elements);editing.elements.push(item);if(item.type==='inverse'&&Number.isInteger(objectUnderDrop))alignInverseToTargetBottom(item,objectUnderDrop);editorSel=editing.elements.length-1;editorSelection=new Set([editorSel]);noteRecentObjectUsage(item);renderEditorElements();drawEditorCanvas();touchEditor();return;}
-    if(payload.kind==='catalog-barcode'){void window.insertCatalogBarcodeAt?.(payload.value,point);return;}
+    if(payload.kind==='recent-object'){readEditorIntoDraft();pushSnapshot();const item=JSON.parse(JSON.stringify(payload.value)),box=window.LabelPreview.computeBoxes({...editing,elements:[item]},sampleData(editing))[0],margin=editing.margin_mm||{};item.x_mm=snapVal(point.x-(Number(margin.left)||0)-(Number(box?.w)||Number(item.width_mm)||0)/2);item.y_mm=snapVal(point.y-(Number(margin.top)||0)-(Number(box?.h)||Number(item.height_mm)||0)/2);window.ObjectNames?.assign(item,editing.elements);editing.elements.push(item);if(item.type==='inverse'&&Number.isInteger(objectUnderDrop))alignInverseToTargetBottom(item,objectUnderDrop);editorSel=editing.elements.length-1;editorSelection=new Set([editorSel]);if(item.type==='inverse')placeInverseBelowCovered(item);noteRecentObjectUsage(item);renderEditorElements();drawEditorCanvas();touchEditor();return;}
+    if(payload.kind==='catalog-barcode'){void window.insertCatalogBarcodeAt?.(payload,point);return;}
     if(payload.kind==='shape-preset'){window.insertShapeAt?.(payload.value,point);return;}
     if(payload.kind==='tool')noteRecentObjectTool(payload.value);
     if(payload.kind==='tool'&&payload.value==='image'){insertPicturePlaceholderAt(point);return;}
@@ -6905,7 +7704,7 @@ async function init() {
       if(boundFieldName){editing.values=editing.values||{};editing.values[boundFieldName]??='';}
       insertEditorElement('text',point,sourceText);return;
     }
-    if(payload.kind==='tool'){activeInsertPayload=payload;const item=insertEditorElement(payload.value,point);activeInsertPayload=null;if(item?.type==='text'&&payload.textStyle){Object.assign(item,payload.textStyle);renderEditorElements();drawEditorCanvas();touchEditor();}else if(item?.type==='text'&&payload.textWrapped){item.text_wrap=true;item.text_box_width_mm=Math.max(10,Number(item.text_box_width_mm)||30);renderEditorElements();drawEditorCanvas();touchEditor();}if(item?.type==='inverse'&&Number.isInteger(objectUnderDrop))alignInverseToTargetBottom(item,objectUnderDrop);}
+    if(payload.kind==='tool'){activeInsertPayload=payload;const item=insertEditorElement(payload.value,point);activeInsertPayload=null;if(item?.type==='text'&&payload.textStyle){Object.assign(item,payload.textStyle);renderEditorElements();drawEditorCanvas();touchEditor();}else if(item?.type==='text'&&payload.textWrapped){item.text_wrap=true;item.text_box_width_mm=Math.max(10,Number(item.text_box_width_mm)||30);renderEditorElements();drawEditorCanvas();touchEditor();}if(item?.type==='inverse'){if(Number.isInteger(objectUnderDrop))alignInverseToTargetBottom(item,objectUnderDrop);if(placeInverseBelowCovered(item)){renderEditorElements();drawEditorCanvas();touchEditor();}renderEditorElements();drawEditorCanvas();touchEditor();}}
   });
 
   onConnTypeChange(false);
@@ -6941,7 +7740,7 @@ function initializeApplication(){
     finishStartupPresentation();
     resolveWorkspaceBootstrap?.();
     resolveWorkspaceBootstrap = null;
-    window.showProjectHome?.();
+    if(!editing)window.showProjectHome?.();
     const error=new Error('Startup took too long. The workspace opened in safe mode — reload if anything looks wrong.');
     console.error(error);
     window.StartupErrorUI?.show(error,document);
@@ -6963,8 +7762,16 @@ window.initializeQlabelApplication = initializeApplication;
 startStartupData();
 
 
-window.confirmAction=({title='Confirm',message='',confirmLabel='OK'}={})=>new Promise(resolve=>{
+window.confirmAction=({title='Confirm',message='',confirmLabel='OK',cancelLabel='Cancel',showCancel=true}={})=>new Promise(resolve=>{
  const previousFocus=document.activeElement,dialog=document.createElement('dialog');dialog.className='modern-confirm-dialog';dialog.style.cssText='width:min(480px,calc(100vw - 36px));box-sizing:border-box;padding:0;border:1px solid var(--border,#d6dbe2);border-radius:12px;background:var(--card,#fff);color:var(--text,#344054);font:13px Segoe UI,sans-serif;box-shadow:0 16px 48px #0f172a33';
  dialog.innerHTML='<div style="display:flex;gap:15px;padding:24px 24px 20px"><span aria-hidden="true" style="display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;border-radius:50%;background:#fff7e6;color:#d97706;font-size:24px;font-weight:700">!</span><div><h2 style="margin:0 0 8px;font-size:18px"></h2><p style="margin:0;line-height:1.5;overflow-wrap:anywhere"></p></div></div><footer style="display:flex;justify-content:flex-end;gap:9px;padding:14px 20px;border-top:1px solid var(--border,#e4e7ec)"><button type="button" data-cancel style="padding:8px 14px;border:1px solid var(--border,#cbd5e1);border-radius:7px;background:var(--card,#fff);color:inherit;cursor:pointer">Cancel</button><button type="button" data-confirm style="padding:8px 14px;border:1px solid var(--accent,#16a34a);border-radius:7px;background:var(--accent,#16a34a);color:#fff;font-weight:600;cursor:pointer"></button></footer>';
+ dialog.querySelector('[data-cancel]').hidden=!showCancel;dialog.querySelector('[data-cancel]').textContent=cancelLabel;dialog.querySelector('p').style.whiteSpace='pre-line';
  dialog.querySelector('h2').textContent=title;dialog.querySelector('p').textContent=message;const confirmButton=dialog.querySelector('[data-confirm]');confirmButton.textContent=confirmLabel;confirmButton.style.display='inline-flex';confirmButton.style.alignItems='center';confirmButton.style.justifyContent='center';confirmButton.style.gap='7px';const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');icon.setAttribute('width','16');icon.setAttribute('height','16');icon.style.cssText='display:block;flex:0 0 16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round';const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',/delete|remove/i.test(confirmLabel)?'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5':/save/i.test(confirmLabel)?'M4 3h14l3 3v15H4zM8 3v6h9V3M8 21v-8h9v8':'M5 12l4 4L19 6');icon.append(path);confirmButton.prepend(icon);const finish=value=>{dialog.close();dialog.remove();previousFocus?.focus?.({preventScroll:true});resolve(value);};dialog.querySelector('[data-cancel]').onclick=()=>finish(false);dialog.querySelector('[data-confirm]').onclick=()=>finish(true);dialog.addEventListener('cancel',event=>{event.preventDefault();finish(false);});document.body.append(dialog);dialog.showModal();dialog.querySelector('[data-cancel]').focus();
+ if(!showCancel)confirmButton.focus();
 });
+let pendingModernAlert=Promise.resolve();
+window.alertAction=({title='Notice',message=''}={})=>{
+ const show=()=>window.confirmAction({title,message:String(message),confirmLabel:'OK',showCancel:false});
+ const next=pendingModernAlert.then(show,show);pendingModernAlert=next.catch(error=>console.error('Could not show alert:',error));return next;
+};
+window.alert=message=>{void window.alertAction({message}).catch(()=>{});};

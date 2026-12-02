@@ -38,6 +38,19 @@ function registerDatabaseIpc({ipcMain,dialog,registry,ready,listDatabases}){
    return {ok:true,filePath:selected.filePaths[0]};
   }catch{return error(null,'PROVIDER_ERROR','Could not select the data source file.');}
  });
+ ipcMain.handle('database-select-file',async(event,request)=>{
+  const type=getDatabaseType(request?.typeId);
+  if(!type?.accept)return error(request,'PROVIDER_UNAVAILABLE','This database source is not available for file selection.');
+  try{
+   const status=await registry.detect(type.id);if(!status.available)return error(request,'PROVIDER_UNAVAILABLE',status.reason);
+   if(event.sender.isDestroyed?.())return error(request,'CANCELLED','The database window was closed.');
+   const selected=await dialog.showOpenDialog({properties:['openFile'],filters:[{name:type.name,extensions:type.accept.split(',').map(ext=>ext.slice(1))}]});
+   if(selected.canceled||!selected.filePaths?.[0])return {ok:false,canceled:true};
+   if(event.sender.isDestroyed?.())return error(request,'CANCELLED','The database window was closed.');
+   const file=selected.filePaths[0];approve(event.sender,type.id,file);
+   return {ok:true,filePath:file,fileName:path.basename(file)};
+  }catch{return error(request,'PROVIDER_ERROR','Could not select the database file.');}
+ });
  ipcMain.handle('database-pick',async(event,request)=>{
   const type=getDatabaseType(request?.typeId);
   if(!type?.accept)return error(request,'PROVIDER_UNAVAILABLE','This database source is not available for file selection.');

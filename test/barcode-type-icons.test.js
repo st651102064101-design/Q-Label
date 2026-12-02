@@ -11,10 +11,10 @@ test('barcode type icons map insert tools and catalog bcids to distinct paths',(
   assert.notEqual(icons.pathForBcid('datamatrix'),icons.pathForBcid('qrcode'));
 });
 
-test('symbology picker buttons ship with barcode SVG instead of action-button plus',()=>{
+test('symbology picker is a text-only list (BarTender style) that is protected from the action-button plus',()=>{
   const sym=require('fs').readFileSync(require.resolve('../gui/object-properties-symbology.js'),'utf8');
   const action=require('fs').readFileSync(require.resolve('../gui/action-button-ui.js'),'utf8');
-  assert.match(sym,/BarcodeTypeIcons\.append/);
+  assert.doesNotMatch(sym,/BarcodeTypeIcons\.append/,'the list shows names only, no icons');assert.match(sym,/qActionStyled/,'picker buttons stay marked so the action-button plus is not added');
   assert.match(sym,/sym-bcid-option/);
   assert.match(action,/\.sym-bcid/);
   assert.match(require('fs').readFileSync(require.resolve('../gui/object-properties-symbology.css'),'utf8'),/overflow-y:auto/);

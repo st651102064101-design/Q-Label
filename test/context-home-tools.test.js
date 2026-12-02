@@ -47,20 +47,6 @@ test('Home formatting clone displays two rows under one horizontal scrollbar',()
   assert.equal(dom.window.getComputedStyle(dom.window.document.querySelector('.object-context-menu')).overflowX,'hidden');
 });
 
-test('barcode context formatting shows color tools and hides canvas home tools',()=>{
-  const dom=new JSDOM('<!doctype html><body><div id="ribbon-home"></div><div id="previewFrame"></div><div id="host"></div></body>',{runScripts:'dangerously',url:'http://localhost'}),w=dom.window;
-  w.mmToUnit=value=>Number(value);w.unitSuffix=()=> 'mm';w.measureUnit=()=> 'mm';w.measureDpi=()=>203;
-  w.editing={dpi:203,elements:[{type:'barcode128',text:'12345678',show_text:true}]};w.editorSel=0;w.editorSelection=new Set([0]);w.readEditorIntoDraft=()=>{};w.pushSnapshot=()=>{};w.renderEditorElements=()=>{};w.drawEditorCanvas=()=>{};w.touchEditor=()=>{};w.persistEditor=async()=>{};w.sampleData=()=>({});w.fitPreviewPage=()=>{};w.fitObjects=()=>{};w.zoomRectangle=()=>{};
-  w.eval(fs.readFileSync(require.resolve('../gui/formatting-capabilities'),'utf8'));require('./helpers/renderer-selection').installWindow(w);w.eval(fs.readFileSync(require.resolve('../gui/formatting-toolbar'),'utf8'));w.eval(fs.readFileSync(require.resolve('../gui/object-context-menu'),'utf8'));
-  const host=w.document.getElementById('host');w.buildContextFormattingTools(host);
-  const format=host.querySelector('.ocm-barcode-format');assert.ok(format,'barcode menu uses compact barcode formatting layout');
-  assert.equal(format.querySelector('[aria-label="Select (mouse)"]'),null);
-  assert.equal(format.querySelector('[aria-label="Data Edit"]'),null);
-  assert.ok(format.querySelector('input[type="color"]'),'color swatches are cloned into the barcode menu');
-  assert.ok(format.querySelector('[aria-label="Barcode fill area"]'));
-  dom.window.close();
-});
-
 test('Home formatting clone drops empty alignment group chrome',()=>{
   const h=setup('<section id="ribbon-home"><div class="text-format-row"><div class="text-format-line"><span class="format-align-group" role="group" aria-label="Text alignment"></span></div><div class="text-format-line"><button aria-label="Select">Select</button><button aria-label="Data Edit">Data Edit</button></div></div></section>');
   assert.equal(h.host.querySelector('.format-align-group'),null,'disabled alignment buttons must not leave a stray group shell');

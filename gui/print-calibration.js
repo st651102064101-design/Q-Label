@@ -9,7 +9,7 @@
  function key(c){return c.type==='printer'?c.printer:`${c.type}:${c.ip||c.usb||''}:${c.port||9100}`;}
  function getTarget(){const c=context.connection||getConnection(),printerKey=key(c),profile=settings.printerProfiles?.[printerKey],t=context.template||editing;
   if(!profile||!t||settings.printerMediaModes?.[printerKey]==='manual')return null;
-  const base=t.print_media||settings.printerMedia?.[printerKey]||{width_mm:t.width_mm};const media={...base,width_mm:Number(base.width_mm||profile.width_mm),height_mm:Number(profile.label_height_mm??profile.length_dots/profile.dots_per_mm)};
+  const base=t.print_media||settings.printerMedia?.[printerKey]||{width_mm:t.width_mm};const media={...base,width_mm:Number(base.width_mm||profile.width_mm),height_mm:Number(profile.length_dots/(window.PrintGeometry?.trueDotsPerMm?.(profile.dots_per_mm)??profile.dots_per_mm))};
   return {connection:c,template:t,printerKey,profile,media,signature:window.PhotoRegistration.mediaSignature(media,profile)};
  }
  function describe(r){return r?`${r.enabled===false?'Disabled':'Saved'} photo correction: ${r.offsetX.toFixed(2)} mm right, ${r.offsetY.toFixed(2)} mm down · ${r.scaleX.toFixed(2)}% × ${r.scaleY.toFixed(2)}%. Photo estimate ±${r.uncertainty_mm.toFixed(2)} mm; physical print ${r.verified?'verified':'not yet verified'}.`:'No photo alignment saved for this stock.';}

@@ -25,7 +25,7 @@ test('rounded paper clips grid artwork to the rounded paper bounds',()=>{
 test('editor grid uses the active label shape and clamps its paper corner radius',()=>{
   const source=fs.readFileSync(path.join(__dirname,'../gui/renderer.js'),'utf8'),start=source.indexOf('function gridSVG('),end=source.indexOf('let paperCornerDragging',start);
   assert.ok(start>=0&&end>start,'renderer grid integration can be loaded');
-  const context={DesignGrid:grid,editorGrid:{show:true,step:.5},designPaperBounds:()=>({x:-2,y:-3,width:20,height:10}),editing:{label_shape:'rounded',corner_radius_mm:8}};
+  const context={DesignGrid:grid,editorGrid:{show:true,step:.5},designPaperBounds:()=>({x:-2,y:-3,width:20,height:10}),editorOverlayPixelsPerMm:()=>10,editing:{label_shape:'rounded',corner_radius_mm:8}};
   vm.createContext(context);vm.runInContext(source.slice(start,end),context);
   const doc=new JSDOM(`<svg xmlns="http://www.w3.org/2000/svg">${context.gridSVG(20,10)}</svg>`).window.document,clip=doc.querySelector('#editor-dot-grid-clip rect');
   assert.deepEqual(['x','y','width','height','rx','ry'].map(name=>clip.getAttribute(name)),['-2','-3','20','10','5','5'],'renderer clips grid to the same rounded bounds as paper, clamping radius to half the shorter side');
@@ -51,3 +51,11 @@ test('resize pointer snaps to grid only while Snap to grid is enabled',()=>{
 });
 test('snap remains independent of grid visibility',()=>{grid.render({show:false,width:72,height:50});assert.equal(grid.snap(1.26,true,.5),1.5);assert.equal(grid.snap(1.26,false,.5),1.3);});
 test('module is available to browser renderer',()=>{const fs=require('node:fs');const dom=new JSDOM('',{runScripts:'outside-only'});dom.window.eval(fs.readFileSync(require.resolve('../gui/design-grid'),'utf8'));assert.equal(dom.window.DesignGrid.snap(1.26,true,.5),1.5);});
+
+test('grid dots stay at least 0.8 screen pixels wide at any zoom',()=>{
+  const grid=require('../gui/design-grid');
+  const radius=minRadiusMm=>Number(/<circle[^>]* r="([0-9.]+)"/.exec(grid.render({show:true,width:20,height:10,pitch:.5,minRadiusMm}))[1]);
+  assert.equal(radius(0),.045,'without a minimum the dot keeps its tiny millimetre radius');
+  assert.ok(Math.abs(radius(.8/9.7)-.8/9.7)<1e-9,'at 9.7 px per mm the dot is 0.8 px wide');
+  assert.ok(radius(5)<=.5*.3+1e-9,'a huge minimum never lets neighbouring dots merge');
+});

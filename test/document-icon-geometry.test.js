@@ -11,7 +11,7 @@ const appSvg = fs.readFileSync(path.join(__dirname, '../build/icon.svg'), 'utf8'
 test('.qlabel document icon uses label-tag geometry distinct from Word-style page fold', () => {
   assert.match(docSvg, /data-document-icon="label-tag-v1490"/);
   assert.match(docSvg, /id="tagBody"/);
-  assert.match(docSvg, /#4338ca|#6366f1/);
+  assert.match(docSvg, /#15803d|#22c55e/);
   assert.doesNotMatch(docSvg, /v356H72|l108 108|185c37|0a4228|145c37/);
   assert.doesNotMatch(docSvg, /<text[\s>]/i);
 });

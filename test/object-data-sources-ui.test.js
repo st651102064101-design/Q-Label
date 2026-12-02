@@ -46,8 +46,10 @@ test('advertised source shortcuts execute while the context menu owns keyboard f
   open();key('C',true);open();key('v',true);assert.equal(Object.values(h.session.evaluate({}).objects)[0].text,'TAILTAILA');open();key('Delete');assert.equal(Object.values(h.session.evaluate({}).objects)[0].text,'TAILA');h.dom.window.close();
 });
 test('renderer canvas shortcuts leave source dialog key events to their local commands',()=>{
-  const dom=new JSDOM('<dialog open><section class="object-source-editor"><button>Copy</button></section></dialog>',{runScripts:'dangerously'}),w=dom.window;
+  const dom=new JSDOM('<dialog open><section class="object-source-editor"><button>Copy</button></section></dialog><div id="settingsModal"><div></div></div><div id="helpModal"><div></div></div><button id="helpBtn"></button><button id="helpClose"></button><button id="importTplBtn"></button><button id="newTemplateBtn"></button><input id="tplSearch">',{runScripts:'dangerously'}),w=dom.window;
   w.zebra={onNewShortcut:()=>{}};
+  // The sliced shortcut block also holds startup code (help modal, print history).
+  w.el=id=>w.document.getElementById(id);w.settings={history:[]};w.renderHistory=()=>{};
   let canvasCalls=0;Object.assign(w,{editing:{elements:[{type:'text'}]},editorSel:0,editorSelection:new Set([0]),elementClipboard:{},copySelectedElement:()=>{canvasCalls++;return true;},pasteElement:()=>canvasCalls++,deleteSelectedElement:()=>canvasCalls++,shortcutKey:e=>e.key.toLowerCase()});
   const source=fs.readFileSync(require.resolve('../gui/renderer'),'utf8'),start=source.indexOf('  const shortcutKey=event=>'),end=source.indexOf('  window.zebra.onPrintShortcut',start);assert.ok(start>=0&&end>start);w.eval(source.slice(start,end));
   let received=0;const button=w.document.querySelector('button');button.addEventListener('keydown',e=>{received++;e.preventDefault();e.stopPropagation();});for(const key of ['x','c','v','Delete'])button.dispatchEvent(new w.KeyboardEvent('keydown',{key,ctrlKey:key!=='Delete',bubbles:true,cancelable:true}));
@@ -67,8 +69,13 @@ test('new source wizard commits only on Finish and Cancel discards its staged da
   click(h,'New Data Source');wizard=h.dom.window.document.querySelector('.source-new-wizard');wizardButton(wizard,'Next');const value=wizard.querySelector('[name="new.value"]');value.value='TAIL';value.dispatchEvent(new h.dom.window.Event('input'));assert.deepEqual(h.session.draft,before);wizardButton(wizard,'Finish');
   assert.equal(h.session.draft.elements[0].dataSourceRefs.length,2);assert.equal(Object.values(h.session.evaluate({}).objects)[0].text,'ATAIL');assert.equal(h.dom.window.document.querySelector('.source-new-wizard'),null);h.dom.window.close();
 });
-test('new source wizard keeps duplicate-name errors open without changing the source list',()=>{
-  const h=harness();h.session.update(d=>{d.sourceDefinitions[d.elements[0].dataSourceRefs[0]].name='Shared';});const before=structuredClone(h.session.draft);click(h,'New Data Source');const wizard=h.dom.window.document.querySelector('.source-new-wizard');assert.ok(wizard);wizardButton(wizard,'Next');const name=wizard.querySelector('[name="new.name"]');name.value='Shared';name.dispatchEvent(new h.dom.window.Event('input'));wizardButton(wizard,'Finish');assert.ok(wizard.open);assert.match(wizard.textContent,/Duplicate source name/);assert.deepEqual(h.session.draft,before);wizardButton(wizard,'Cancel');h.dom.window.close();
+test('new source wizard gives a duplicate name the first available suffix',()=>{
+  const h=harness();h.session.update(d=>{d.sourceDefinitions[d.elements[0].dataSourceRefs[0]].name='Shared';});click(h,'New Data Source');const wizard=h.dom.window.document.querySelector('.source-new-wizard');assert.ok(wizard);wizardButton(wizard,'Next');const name=wizard.querySelector('[name="new.name"]');name.value='Shared';name.dispatchEvent(new h.dom.window.Event('input'));wizardButton(wizard,'Finish');assert.equal(wizard.open,false);const refs=h.session.draft.elements[0].dataSourceRefs;assert.equal(h.session.draft.sourceDefinitions[refs[1]].name,'Shared (1)');h.dom.window.close();
+});
+test('rename wizard applies a unique suffix instead of rejecting an existing name',()=>{
+ const h=harness();h.session.update(d=>{d.sourceDefinitions[d.elements[0].dataSourceRefs[0]].name='First';d.sourceDefinitions[d.elements[1].dataSourceRefs[0]].name='test';});
+ click(h,'Change Data Source Name…');const wizard=h.dom.window.document.querySelector('.source-name-wizard'),input=wizard.querySelector('[name="rename.name"]');assert.equal(input.value,'First');input.value='test';input.dispatchEvent(new h.dom.window.Event('input'));wizardButton(wizard,'OK');
+ assert.equal(wizard.open,false);assert.equal(h.session.draft.sourceDefinitions[h.session.draft.elements[0].dataSourceRefs[0]].name,'test (1)');h.dom.window.close();
 });
 test('serialization starts from existing data and exposes exact character methods and interval settings',()=>{
   const h=harness();click(h,'Transforms');h.root.querySelector('[aria-label="Enable Serialization"]').click();
@@ -111,10 +118,10 @@ test('Properties saves source edits immediately and Close preserves them',async(
   w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};w.HTMLDialogElement.prototype.close=function(){this.open=false;};
   w.eval(fs.readFileSync(require.resolve('../gui/object-properties'),'utf8'));
   const page=()=>[...w.document.querySelectorAll('#objectProperties nav button')].find(b=>b.textContent==='Data Sources').click();
-  w.editing.elements[0].type='barcode128';w.openObjectProperties(0);const names=Array.from(w.document.querySelectorAll('#objectProperties nav button'),b=>b.textContent);assert.ok(!names.includes('Data Type'),'no duplicate Data Type navigation');assert.ok(!names.includes('Transforms'),'no duplicate Transforms navigation');page();assert.ok(w.document.querySelector('#objectProperties nav [role="listbox"]'),'source tree belongs under the property navigation');assert.equal(w.document.querySelector('#objectProperties main [role="listbox"]'),null,'no duplicate source list in the data pane');let input=w.document.querySelector('[name="source.value"]');assert.ok(input);input.value='NEW';input.dispatchEvent(new w.Event('input'));
+  w.editing.elements[0].type='barcode128';w.openObjectProperties(0);const names=Array.from(w.document.querySelectorAll('#objectProperties nav button'),b=>b.textContent);assert.ok(!names.includes('Data Type'),'no duplicate Data Type navigation');assert.ok(!names.includes('Transforms'),'no duplicate Transforms navigation');page();w.document.querySelector('#objectProperties nav .ose-list [role="option"]').click();assert.ok(w.document.querySelector('#objectProperties nav [role="listbox"]'),'source tree belongs under the property navigation');assert.equal(w.document.querySelector('#objectProperties main [role="listbox"]'),null,'no duplicate source list in the data pane');let input=w.document.querySelector('[name="source.value"]');assert.ok(input);input.value='NEW';input.dispatchEvent(new w.Event('input'));
   await new Promise(r=>setImmediate(r));assert.equal(lastPreview,'NEW');assert.equal(w.editing.elements[0].text,'NEW');
   w.document.querySelector('header button[aria-label="Close"]').click();await new Promise(r=>setImmediate(r));assert.equal(w.editing.dataSourceSchemaVersion,1);
-  w.openObjectProperties(0);page();input=w.document.querySelector('[name="source.value"]');input.value='SAVED';input.dispatchEvent(new w.Event('input'));
+  w.openObjectProperties(0);page();w.document.querySelector('#objectProperties nav .ose-list [role="option"]').click();input=w.document.querySelector('[name="source.value"]');input.value='SAVED';input.dispatchEvent(new w.Event('input'));
   await new Promise(r=>setImmediate(r));
   assert.equal(w.editing.dataSourceSchemaVersion,1);assert.equal(w.ObjectData.resolve(w.editing.elements[0],w.sampleData(w.editing)),'SAVED');
   dom.window.close();

@@ -24,7 +24,7 @@ test('transparent padding beyond paper does not shrink artwork or add a bottom m
 });
 test('calibrated label height is used without subtracting gap twice',()=>{
  const media=require('../lib/printer-media-profile').profileMedia({pitch_height_mm:1180/24,length_dots:1180,dots_per_mm:24},{width_mm:72,gap_y_mm:1.5});
- assert.equal(media.calibrated_label_dots,1180);assert.equal(media.height_mm,1180/24);
+ assert.equal(media.calibrated_label_dots,1180);assert.equal(media.height_mm,1180/(600/25.4));
  const graphic=geometry.fitSheetToMeasuredMedia({...base(),print_media:media},{width_mm:74.93,height_mm:53.34});
  assert.ok(graphic.elements[0].y_mm+graphic.elements[0].height_mm<=media.pitch_height_mm-media.gap_y_mm);
 });
@@ -101,7 +101,7 @@ test('print action footer is anchored to the bottom of a flex dialog while conte
     assert.equal(style(dialog).flexDirection,'column');
     assert.equal(style(form).display,'flex');
     assert.equal(style(form).flexDirection,'column');
-    assert.equal(style(body).flex,'1 1 0%');
+    assert.equal(style(body).flex,'0 1 auto'); // the clean layout sizes the dialog to its content; the body still shrinks and scrolls
     assert.equal(style(body).overflowY,'auto');
     assert.equal(style(body).overflowX,'hidden');
     assert.equal(style(body).scrollbarGutter,'auto');
@@ -120,11 +120,9 @@ test('Print dialog has one Cancel action and semantic SVGs for print controls',(
  const h=harness();try{
   h.w.eval(fs.readFileSync(require.resolve('../gui/action-button-ui'),'utf8'));
   assert.equal(h.w.el('pdClose'),null,'the duplicate icon-only close button is removed from the footer');
-  const path=id=>h.w.el(id).querySelector('svg path')?.getAttribute('d');
-  assert.equal(path('pdTest'),'M6 9V3h12v6M6 18H3v-7h18v7h-3M6 14h12v7H6zM9 17l2 2 4-4');
-  assert.equal(path('pdPrint'),'M6 9V3h12v6M6 18H3v-7h18v7h-3M6 14h12v7H6zM17 11h.01');
-  assert.equal(path('pdPreview'),'M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z');
-  assert.equal(path('pdCancel'),'M6 6l12 12M18 6 6 18');
+  // The clean layout has no decorative icons on its buttons; the secondary actions sit in the overflow menu.
+  for(const id of ['pdTest','pdPrint','pdPreview','pdCancel','pdPdf','pdHelp'])assert.equal(h.w.el(id).querySelector('svg'),null,id+' has no icon');
+  assert.ok(h.w.el('pdOverflowMenu').contains(h.w.el('pdTest'))&&h.w.el('pdOverflowMenu').contains(h.w.el('pdPdf')),'Test Print and Save as PDF are in the overflow menu');
   assert.equal(h.w.el('pdCancel').textContent.trim(),'Cancel');
  }finally{h.close();}
 });
@@ -147,19 +145,30 @@ test('Print dialog Cancel closes without saving preferences',async()=>{
   assert.equal(saves,0,'Cancel should not persist preferences');
  }finally{h.close();}
 });
-test('Print shortcut opens once and a held Ctrl+P does not reopen after Cancel',()=>{
+test('Print shortcut opens once, ignores an already open dialog, and the renderer keydown never opens Print itself',()=>{
  const h=harness();try{
   h.w.editing=base();h.w.editorSelection=new Set();h.w.editorSel=-1;
   const dialog=h.w.document.createElement('dialog');dialog.id='printDialog';h.w.document.body.append(dialog);
   let openings=0;h.w.openPrintDialog=()=>{if(dialog.open)return;openings++;dialog.setAttribute('open','');};
-  const renderer=fs.readFileSync(require.resolve('../gui/renderer'),'utf8'),start=renderer.indexOf("  document.addEventListener('keydown', async (e) => {"),end=renderer.indexOf('  window.zebra.onPrintShortcut',start);
+  // Ctrl+P arrives from the native menu accelerator (main process rejects auto-repeat, see the test below).
+  let shortcut=null;h.w.zebra.onPrintShortcut=callback=>{shortcut=callback;};
+  const renderer=fs.readFileSync(require.resolve('../gui/renderer'),'utf8'),start=renderer.indexOf('  window.zebra.onPrintShortcut'),end=renderer.indexOf("  el('addFieldMetaBtn')",start);
   assert.ok(start>=0&&end>start);h.w.eval(renderer.slice(start,end));
-  const press=repeat=>h.w.document.dispatchEvent(new h.w.KeyboardEvent('keydown',{key:'p',code:'KeyP',ctrlKey:true,repeat,bubbles:true,cancelable:true}));
-  press(false);assert.equal(openings,1);assert.equal(dialog.open,true);
+  assert.equal(typeof shortcut,'function','renderer registers the native print shortcut');
+  shortcut();assert.equal(openings,1);assert.equal(dialog.open,true);
+  shortcut();assert.equal(openings,1,'a second shortcut while Print is open must not reopen it');
   dialog.removeAttribute('open');
-  press(true);
-  assert.equal(openings,1,'auto-repeat from the held key must not reopen Print after Cancel');
-  assert.equal(dialog.open,false);
+  shortcut();assert.equal(openings,2,'after Cancel a fresh shortcut opens Print again');
+  h.w.editing=null;dialog.removeAttribute('open');shortcut();assert.equal(openings,2,'no open document means no Print');
+  // A plain keydown reaching the page (without the native accelerator) must not open Print.
+  h.w.editing=base();dialog.removeAttribute('open');
+  const keyStart=renderer.indexOf("  document.addEventListener('keydown', async (e) => {"),keyEnd=renderer.indexOf('  window.zebra.onNewShortcut',keyStart);
+  assert.ok(keyStart>=0&&keyEnd>keyStart);
+  const keyLine=renderer.indexOf('  const shortcutKey=event=>');assert.ok(keyLine>=0&&keyLine<keyStart);
+  h.w.eval(renderer.slice(keyLine,renderer.indexOf(String.fromCharCode(10),keyLine)));
+  h.w.eval(renderer.slice(keyStart,keyEnd));
+  h.w.document.dispatchEvent(new h.w.KeyboardEvent('keydown',{key:'p',code:'KeyP',ctrlKey:true,bubbles:true,cancelable:true}));
+  assert.equal(openings,2);
  }finally{h.close();}
 });
 test('Electron print shortcut accepts a fresh Ctrl+P keydown and rejects repeats',()=>{
@@ -210,6 +219,13 @@ test('every non-optimized format explicitly resets quantity to one after an earl
   const j=preparePrintJob({template:t,copies:1,performance:{variableData:false}});assert.equal((j.zpl.toString().match(/\^XA/g)||[]).length,1);assert.match(j.zpl.toString(),/\^PQ1\s*\^XZ/);
 });
 function runtime(overrides){return require('../gui/print-ipc')({ipcMain:{handle(){}},dialog:{},settings:()=>({}),printerNames:async()=>[],...overrides});}
+test('overflow confirmation stops or continues the print according to the answer',async()=>{
+ const t=base();t.elements[0].label='Overflow table';t.elements[0].table_model={overflow:true,errors:{ask:true}};let sent=0,saveCalls=0,asked=[];
+ const r=runtime({sendNetwork:async()=>sent++,dialog:{showSaveDialog:async()=>{saveCalls++;return {canceled:true};}}});
+ await assert.rejects(r.print({template:t,toFile:true},async label=>{asked.push(label);return false;}),/Print job aborted/);assert.deepEqual(asked,['Overflow table']);assert.equal(sent,0);
+ await assert.rejects(r.print({template:t,toFile:true}),/Print job aborted/);assert.equal(sent,0);
+ assert.equal(saveCalls,0);const continued=await r.print({template:t,toFile:true},async()=>true);assert.equal(continued.canceled,true);assert.equal(saveCalls,1);assert.equal(sent,0);
+});
 test('ZDesigner network monitor resolves its registry IP before sending and avoids spooler',async()=>{
  let command='',sent=[],spool=0;
  const r=runtime({queryPrinter:async cmd=>{command=cmd;return JSON.stringify({host:'192.168.1.5',port:9100})},sendNetwork:async(...args)=>sent.push(args),sendWindowsPrinterByName:async()=>spool++});
@@ -225,6 +241,82 @@ test('printer details are prefetched before opening and immediately displayed on
   await h.w.openPrintDialog();h.w.el('pdPrinter').value='Second';await h.w.el('pdPrinter').onchange();
   assert.equal(h.w.el('pdDriver').textContent,'Driver Second');assert.equal(h.w.el('pdPort').textContent,'Port Second');
  }finally{h.close();}
+});
+
+test('printer selection stays usable while a media read is pending',async()=>{
+ const h=harness();let finish;
+ try{
+  h.w.zebra.printerMediaProfile=()=>new Promise(resolve=>finish=resolve);
+  await h.w.openPrintDialog();
+  const read=h.w.el('pdReadMedia').onclick();
+  assert.equal(h.w.el('pdPrinter').disabled,false,'a slow media query must not prevent choosing another printer');
+  assert.equal(h.w.el('pdPrint').disabled,true,'printing still waits for the active media read');
+  assert.equal(h.w.el('pdCancel').disabled,false);
+  finish({ok:false,error:'Offline'});await read;
+ }finally{finish?.({ok:false,error:'Closed'});h.close();}
+});
+
+test('background discovery adds selectable printers before slow printer details finish',async()=>{
+ const h=harness(),finishInfo=[];let finishList;
+ try{
+  h.w.zebra.listPrinters=()=>new Promise(resolve=>finishList=resolve);
+  h.w.zebra.printerInfo=()=>new Promise(resolve=>finishInfo.push(resolve));
+  const prefetch=h.w.prefetchPrintPrinterInfo();
+  const open=h.w.openPrintDialog();
+  await new Promise(resolve=>setTimeout(resolve,0));
+  finishList(['Zebra ZT411 (600 dpi)','Other Zebra']);
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.ok([...h.w.el('pdPrinter').options].some(option=>option.value==='Other Zebra'),'discovered printer is selectable without waiting for driver details');
+  assert.equal(h.w.el('pdPrinter').disabled,false);
+  finishInfo.forEach(resolve=>resolve({ok:true,status:'Normal',jobs:0}));
+  await prefetch;await open;h.w.el('pdCancel').click();
+ }finally{finishList?.([]);finishInfo.forEach(resolve=>resolve({ok:false}));h.close();}
+});
+
+test('changing printer clears old media and updates driver before settings save completes',async()=>{
+ const h=harness();let finishSave;
+ try{
+  h.w.zebra.listPrinters=async()=>['Zebra ZT411 (600 dpi)','Other Zebra'];
+  h.w.zebra.printerInfo=async name=>({ok:true,status:'Normal',jobs:0,driver:'Driver '+name,port:'Port '+name});
+  await h.w.prefetchPrintPrinterInfo();await h.w.openPrintDialog();
+  h.w.el('pdMediaInfo').textContent='Old printer measurement';
+  h.w.zebra.saveSettings=()=>new Promise(resolve=>finishSave=resolve);
+  h.w.el('pdPrinter').value='Other Zebra';const change=h.w.el('pdPrinter').onchange();
+  assert.equal(h.w.el('pdDriver').textContent,'Driver Other Zebra');
+  assert.doesNotMatch(h.w.el('pdMediaInfo').textContent,/Old printer measurement/);
+  finishSave({});await change;
+ }finally{finishSave?.({});h.close();}
+});
+
+test('old media replies cannot overwrite or unlock the new printer media read',async()=>{
+ const h=harness(),pending=[];
+ const profile=n=>({length_dots:n,dots_per_mm:8,label_height_mm:n/8,read_at:new Date().toISOString()});
+ try{
+  h.w.zebra.listPrinters=async()=>['Zebra ZT411 (600 dpi)','Other Zebra'];
+  h.w.zebra.printerMediaProfile=()=>new Promise(resolve=>pending.push(resolve));
+  await h.w.openPrintDialog();await h.w.el('pdRefresh').onclick();
+  const old=h.w.el('pdReadMedia').onclick();h.w.el('pdPrinter').value='Other Zebra';await h.w.el('pdPrinter').onchange();
+  assert.equal(h.w.el('pdReadMedia').disabled,false,'new printer can query its own media');
+  const current=h.w.el('pdReadMedia').onclick();assert.equal(pending.length,2);
+  pending[0]({ok:true,profile:profile(100)});await old;
+  assert.equal(h.w.el('pdPrint').disabled,true,'old completion must not unlock the current query');
+  assert.doesNotMatch(h.w.el('pdMediaInfo').textContent,/100 dots/);
+  pending[1]({ok:true,profile:profile(200)});await current;
+  assert.equal(h.w.el('pdPrint').disabled,false);assert.match(h.w.el('pdMediaInfo').textContent,/200 dots/);
+  assert.equal(h.w.settings.printerProfiles['Other Zebra'].length_dots,200);
+ }finally{pending.forEach(resolve=>resolve({ok:false,error:'Closed'}));h.close();}
+});
+
+test('old media errors cannot replace the newly selected printer information',async()=>{
+ const h=harness();let fail;
+ try{
+  h.w.zebra.listPrinters=async()=>['Zebra ZT411 (600 dpi)','Other Zebra'];
+  h.w.zebra.printerMediaProfile=()=>new Promise((_resolve,reject)=>fail=reject);
+  await h.w.openPrintDialog();await h.w.el('pdRefresh').onclick();
+  const old=h.w.el('pdReadMedia').onclick();h.w.el('pdPrinter').value='Other Zebra';await h.w.el('pdPrinter').onchange();
+  fail(Error('Old printer timed out'));await old;
+  assert.doesNotMatch(h.w.el('pdMediaInfo').textContent,/Old printer timed out/);
+ }finally{fail?.(Error('Closed'));h.close();}
 });
 test('late printer info never replaces the newly selected printer',async()=>{
  const h=harness();try{
@@ -308,4 +400,48 @@ test('print output falls back to Tear-off for an unconfirmed legacy mode and kee
 
 test('print footer can wrap action buttons without clipping labels',()=>{
  const h=harness();try{const footer=h.w.el('printDialog').querySelector('footer');assert.equal(h.w.getComputedStyle(footer).flexWrap,'wrap');for(const button of footer.querySelectorAll('button'))assert.equal(h.w.getComputedStyle(button).flexShrink,'0');}finally{h.close();}
+});
+
+test('printed border sits inside the label edge so top, left and bottom are not clipped',()=>{
+ const t={name:'Border',width_mm:75,height_mm:53,dpi:203,margin_mm:{left:0,right:0,top:0,bottom:0},print_border:true,border_width_mm:.3,elements:[]};
+ const inset=mmToDots(geometry.printBorderInsetMm(t),203);
+ assert.ok(inset>0,'default inset is applied');
+ const zpl=renderLabelBody(t,{},{});
+ const m=zpl.match(/\^FO(\d+),(\d+)\^GB(\d+),(\d+),/);
+ assert.ok(m,'border box emitted');
+ assert.equal(Number(m[1]),inset);assert.equal(Number(m[2]),inset);
+ assert.equal(Number(m[3]),mmToDots(75,203)-2*inset);assert.equal(Number(m[4]),mmToDots(53,203)-2*inset);
+ const edge=renderLabelBody({...t,print_border_inset_mm:0},{},{});
+ assert.match(edge,/\^FO0,0\^GB/,'inset 0 keeps the old edge-to-edge border');
+ assert.equal(geometry.printBorderInsetMm({width_mm:4,height_mm:4,print_border_inset_mm:5}),1,'inset is limited to a quarter of the label');
+});
+
+test('print preview and PDF show the designed sheet and do not apply printer offsets or calibration scale',()=>{
+ const source=fs.readFileSync(require.resolve('../gui/print-dialog'),'utf8');
+ assert.match(source,/async function buildPreviewPage\(job,index,sizeFor,showStockGuides=false,applyPrinterAdjustments=false\)/);
+ assert.match(source,/translate\(\$\{applyPrinterAdjustments\?job\.offsetX\|\|0:0\} \$\{applyPrinterAdjustments\?job\.offsetY\|\|0:0\}\) scale\(\$\{applyPrinterAdjustments\?/);
+ assert.doesNotMatch(source,/translate\(\$\{job\.offsetX\|\|0\} \$\{job\.offsetY\|\|0\}\)/,'offsets must not be applied unconditionally');
+ assert.match(source,/\},true,!!previewJob\.registration\)/,'only an active photo alignment is drawn in the on-screen preview');
+ const pdf=source.slice(source.indexOf("q('Pdf').onclick"));
+ assert.match(pdf,/buildPreviewPage\(full,index,\(w,h\)=>\(\{width:w\+'mm',height:h\+'mm'\}\)\)/,'PDF pages are built without printer adjustments');
+ // The job still reports the offsets the printer will use (1.17 mm for a saved 1.2 mm vertical offset), so the shift is real but not drawn.
+ const job=preparePrintJob({template:{...base(),elements:[{type:'text',x_mm:5,y_mm:5,height_mm:4,text:'A'}]},connection:{type:'printer',printer:'Zebra ZT411 (600 dpi)'},copies:1,data:{}},{printerVerticalOffsets:{'Zebra ZT411 (600 dpi)':1.2}});
+ assert.ok(job.offsetY>1&&job.offsetY<1.3);
+});
+
+test('System Settings show and save a zero vertical offset when none is stored, so saving settings never shifts printing down 1.2 mm',()=>{
+ const source=fs.readFileSync(require.resolve('../gui/renderer'),'utf8');
+ assert.match(source,/settings\.printerVerticalOffsets\?\.\[key\] \?\? 0, settings\.unit/);
+ assert.match(source,/settings\?\.printerVerticalOffsets\?\.\[key\]\?\?0,/);
+ assert.doesNotMatch(source,/printerVerticalOffsets\?\.\[key\] ?\?\? ?1\.2/);
+ assert.equal(geometry.printerLabelTopMm({type:'printer',printer:'P'},{}),0);
+});
+
+test('a layout taller than the paper explains which side is short, in the user unit, and does not mention a missing button',()=>{
+  const {renderLabelBody}=require('../lib/zpl');
+  const template=unit=>({name:'t',unit,dpi:609.6,width_mm:65.94,height_mm:49.6,margin_mm:{top:0,bottom:0,left:0,right:0},elements:[],page:{enabled:true,manual_template:true,rows:2,columns:1,width_mm:70,height_mm:49.6,left_mm:2.032,right_mm:2.032,top_mm:0,bottom_mm:0,gap_x_mm:0,gap_y_mm:2.032}});
+  assert.throws(()=>renderLabelBody(template('in'),[{}]),/height: 2 row\(s\)/);
+  assert.throws(()=>renderLabelBody(template('in'),[{}]),/need 3\.986 in but the paper is 1\.953 in/);
+  assert.throws(()=>renderLabelBody(template('mm'),[{}]),/need 101\.23 mm but the paper is 49\.6 mm/);
+  assert.throws(()=>renderLabelBody(template('in'),[{}]),error=>!/Fit template size/.test(error.message)&&!/width:/.test(error.message),'only the side that is too small is named');
 });

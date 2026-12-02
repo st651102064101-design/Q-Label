@@ -1,0 +1,11 @@
+# Text/CSV delivery2 — encoding and format guidance
+
+The user requested continuing the four-delivery Text/CSV breakdown. Implement delivery2 inside the existing chosen file/retry/session architecture. No connection redesign or new dependencies.
+
+New Text connections default to `encoding:'auto'`: detect only UTF8/UTF16LE/UTF16BE BOMs, otherwise decode strictly as UTF8. Do not heuristically fall back to Windows874/1252. Explicit manual encoding remains authoritative, including existing saved selections. Add manual UTF16BE alongside existing choices. Auto rejects known UTF32 BOMs with an actionable static message instead of misreading their prefix as UTF16LE. Decode failures use sanitized, classified messages that survive the production session boundary.
+
+Show a short Encoding explanation: Auto uses BOM or UTF8, Thai legacy files need manual Windows874, and manual settings are retained. Do not claim to display the actual detected encoding; no additional file read/IPC is introduced solely for a status label. In Delimited mode hide/disable Fixed field widths; in Fixed width mode show/enable it and hide/disable Delimiter. Keep each hidden choice in the draft so toggling back does not lose it. Persist `auto` as a policy, so refresh inspects the current file BOM again; explicit saved encodings do not silently switch to Auto.
+
+Developer choice: use a small text-only decoding helper and current provider error allowlist, with renderer controls using the existing load/retry epoch. Alternatives of guessing legacy encodings or adding a separate file-sniff IPC are excluded because they add unreliable behavior or duplicate reads. XML/JSON/Data Builder/snapshot decoding defaults, CSV grammar, fixed-width trimming and file/row limits remain unchanged. Preserve monochrome/current UI work; do not commit/push.
+
+Acceptance: real BOM fixtures and unmarked UTF8/Windows874, no silent invalid-UTF8 fallback, manual override preserved, UTF32/invalid-label/error sanitization, bundle/main parity, one chooser through corrections, draft options on Back/Next, and actual disk save/reopen/source refresh with auto encoding. Normal/compact controls/help/footer must remain accessible. No physical printer job or native BarTender parity claim.

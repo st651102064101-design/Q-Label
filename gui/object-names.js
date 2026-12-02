@@ -14,6 +14,7 @@
     if(element?.shape_preset)return String(element.shape_preset).replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[_-]+/g,' ').toLowerCase();
     if(element?.symbol_font)return 'symbol';
     if(type==='image')return element?.source_format==='svg'?'svg':'picture';
+    if(type==='rfid')return 'rfid encoder';
     return type.replace(/[^a-z0-9_-]/g,'')||'shape';
   }
 
@@ -40,7 +41,7 @@
     return seen;
   }
   function nextName(elements,element={type:'text'}){
-    const kind=typeName(element),prefix=kind==='svg'?'SVG ':kind.charAt(0).toUpperCase()+kind.slice(1)+' ';
+    const kind=typeName(element),prefix=kind==='svg'?'SVG ':kind==='rfid encoder'?'RFID Encoder ':kind.charAt(0).toUpperCase()+kind.slice(1)+' ';
     const used=usedKeys(elements);
     let n=1;
     while(used.has(key(prefix+n)))n+=1;

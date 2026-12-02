@@ -3,6 +3,7 @@
 (function loadRemainingGuiScripts() {
   const DEFERRED_SCRIPTS = [
     'qlabel-brand-ui.js',
+    'zpl-wizard.js',
     'new-label-wizard.js',
     'project-home.js',
     'image-export.js',
@@ -28,6 +29,7 @@
     'stock-antenna-catalog.js',
     'stock-guides.js',
     'page-setup.js',
+    'page-setup-wizard.js',
     'stock-guides-ui.js',
     'ruler-visibility.js',
     'ruler-coordinates.js',
@@ -38,6 +40,8 @@
     'file-menu-hover.js',
     'ribbon-tab-behavior.js',
     'undo-dropdown.js',
+    'object-overflow-warning.js',
+    'object-name-editor.js',
     'ribbon.js',
     'ribbon-keytips.js',
     'word-symbols.js',
@@ -59,8 +63,12 @@
     'object-position.js',
     'object-properties-position.js',
     'object-properties-border.js',
-    'object-properties-pages.js',
+    'object-properties-line.js','print-condition-dialog.js','object-properties-pages.js',
+    'symbology-profiles.js',
     'object-properties-symbology.js',
+    'hri-vbscript.js',
+    'hri-options.js',
+    'object-properties-hri.js',
     'object-properties.js',
     'object-context-menu.js',
     'table-tools.js',
@@ -71,12 +79,9 @@
     'stock-apply.js',
     'stock-preview.js',
     'new-label-stock-mode.js',
-    'template-library-catalog.js',
-    'template-library-media.js',
-    'template-browser-filter-catalog.js',
+    'sticker-ruler.js',
+    'own-template-library.js',
     'library-editability.js',
-    'library-industry-batches-data.js',
-    'library-industry-batches.js',
     'template-browser.js',
     'photo-registration.js',
     'print-calibration.js',
@@ -92,15 +97,17 @@
     'shape-tools.js',
     'floating-menu-top-layer.js',
     'ribbon-hover-menus.js',
+    'encoder-tools.js',
     'template-pages.js',
     'database-record-navigator.js',
     'action-button-ui.js',
     'page-add-hover.js',
     'sidebar-contrast.js',
     'insert-sidebar-collapse.js',
+    'right-rail-toggle.js',
   ];
 
-  const CRITICAL_SCRIPTS = ['data-source-engine.js','page-setup-capabilities.js','template-scaling.js','stock-antenna-catalog.js','stock-guides.js','page-setup.js','stock-guides-ui.js','ruler-visibility.js','ruler-coordinates.js','workspace-modals.js','save-as-flow.js','ribbon-help-icons.js','label-action-icons.js','file-menu-hover.js','ribbon-tab-behavior.js','undo-dropdown.js','ribbon.js','formatting-capabilities.js','editor-word-hotkeys.js','text-paragraph-layout.js','formatting-toolbar.js','number-spinner-hold.js','table-design.js','object-properties-document.js','object-position.js','object-properties-position.js','object-properties-border.js','object-properties-pages.js','object-properties-symbology.js','object-properties.js','modal-windows.js','object-context-menu.js','shape-definitions.js','shape-tools.js','floating-menu-top-layer.js','template-pages.js','page-add-hover.js'];
+  const CRITICAL_SCRIPTS = ['data-source-engine.js','page-setup-capabilities.js','template-scaling.js','stock-antenna-catalog.js','stock-guides.js','page-setup.js','page-setup-wizard.js','stock-guides-ui.js','ruler-visibility.js','ruler-coordinates.js','workspace-modals.js','save-as-flow.js','ribbon-help-icons.js','label-action-icons.js','file-menu-hover.js','ribbon-tab-behavior.js','undo-dropdown.js','ribbon.js','formatting-capabilities.js','editor-word-hotkeys.js','text-paragraph-layout.js','formatting-toolbar.js','number-spinner-hold.js','table-design.js','object-properties-document.js','object-position.js','object-properties-position.js','object-properties-border.js','object-properties-line.js','print-condition-dialog.js','object-properties-pages.js','object-properties-symbology.js','object-properties.js','modal-windows.js','object-context-menu.js','shape-definitions.js','shape-tools.js','floating-menu-top-layer.js','template-pages.js','page-add-hover.js'];
   function loadSequential(index, done, files=DEFERRED_SCRIPTS) {
     if (index >= files.length) {
       done();
@@ -117,7 +124,7 @@
   async function finishStartup() {
     await window.initializeQlabelApplication?.();
     window.QLabelStartup?.mark('tools-ready');
-    if(window.__QLABEL_OPENING_DOCUMENT__&&window.openTemplateBrowser){const open=window.openTemplateBrowser;window.openTemplateBrowser=async(...args)=>{await window.QLabelStartup.loadScript('template-library-catalog.js');return open(...args);};}
+    if(window.__QLABEL_OPENING_DOCUMENT__&&window.openTemplateBrowser){const open=window.openTemplateBrowser;window.openTemplateBrowser=async(...args)=>{await window.QLabelStartup.loadScript('sticker-ruler.js');await window.QLabelStartup.loadScript('own-template-library.js');return open(...args);};}
   }
 
   if (!window.__QLABEL_OPENING_DOCUMENT__) {
@@ -130,7 +137,7 @@
     await window.__qlabelRunDocumentLaunchCore?.();
     requestAnimationFrame(()=>requestAnimationFrame(()=>{
       window.QLabelStartup?.mark('document-first-paint');
-      const optional=DEFERRED_SCRIPTS.filter(file=>!CRITICAL_SCRIPTS.includes(file)&&!['word-symbols.js','template-library-catalog.js'].includes(file));
+      const optional=DEFERRED_SCRIPTS.filter(file=>!CRITICAL_SCRIPTS.includes(file)&&!['word-symbols.js','own-template-library.js'].includes(file));
       loadSequential(0,finishStartup,optional);
     }));
   },CRITICAL_SCRIPTS);

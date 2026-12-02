@@ -13,7 +13,7 @@ test('active formatting buttons keep a full outer border without clipping', () =
   assert.match(toolbar, /text-format-row button\[aria-pressed=true\]:not\(:disabled\):hover[\s\S]*border:1px solid #ca8a04!important/);
   assert.match(toolbar, /fontSizeField\.parentElement\?\.after\(fontSizeSteps\)/);
   assert.match(toolbar, /\.edbar #ribbon-home \.text-format-row button\[aria-pressed=true\][\s\S]*border-color:#ca8a04!important/);
-  assert.match(toolbar, /\.edbar #ribbon-home \.text-format-row button:not\(:disabled\)[\s\S]*:hover[\s\S]*border-color:transparent!important/);
+  assert.match(toolbar, /\.edbar #ribbon-home \.text-format-row button[^{]*:not\(:disabled\)[^{]*:hover[\s\S]*border-color:transparent!important/);
 
   const dom = new JSDOM('<!doctype html><body><div id="ribbon-home"></div></body>', { runScripts: 'dangerously', url: 'http://localhost' });
   const w = dom.window;

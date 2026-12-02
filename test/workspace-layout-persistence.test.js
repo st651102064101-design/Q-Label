@@ -13,6 +13,7 @@ function loadLayoutDom(saved) {
         <aside id="insertSidebar"></aside>
       </div>
       <div class="edbar"></div>
+      <div class="preview-pane"></div>
       <input id="showHorizontalPreviewScrollbar" type="checkbox" />
       <input id="showVerticalPreviewScrollbar" type="checkbox" />
     </body>`,

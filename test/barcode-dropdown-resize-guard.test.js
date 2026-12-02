@@ -4,7 +4,7 @@ const read=name=>fs.readFileSync(path.join(__dirname,'..','gui',name),'utf8');
 
 test('ribbon Barcode button opens its dropdown instead of arming placement',()=>{
   const source=read('renderer.js');
-  assert.match(source,/closest\?\.\('#insertBarcodeTool,#insertTextTool,#insertPictureTool'\)\)return;/);
+  assert.match(source,/closest\?\.\('#insertBarcodeTool,#insertEncoderTool,#insertTextTool,#insertPictureTool'\)\)return;/);
 });
 
 test('canvas resize caret state is declared before resize gestures read it',()=>{

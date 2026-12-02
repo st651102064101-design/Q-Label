@@ -49,25 +49,6 @@ test('hot reload proceeds immediately without silently saving dirty edits or dra
   for(const overrides of [{},{editorDirty:false},{current:{file:null},autoSaveEnabled:true},{autoSaveEnabled:true}]){const h=harness(overrides);assert.equal(h.window.prepareHotReload(),true);assert.equal(h.writes,0);}
 });
 
-function nativeHydrationHarness(){
-  const h=harness(),pending=[];
-  Object.assign(h,{dismissNewLabelWizard(){},syncEdTitleText(){},syncWindowDocumentTitle(){},ensureEditorPreviewVisible(){},syncEditorSavedBaselineFromUi(){},migrateDatabaseFieldAliases:()=>false,seedTemplateValues(){},el:()=>({value:'',textContent:''}),t:()=>'',refreshEditorUI(){h.renders++;},updateUndoButtons(){},setMode(){},drawEditorCanvas(){},touchEditor(){h.touches++;h.editorDirty=true;},encodeLibraryDecomposedBarcodes:()=>new Promise(resolve=>pending.push(resolve)),renders:0,touches:0});
-  vm.runInContext(source.slice(source.indexOf('function openEditor('),source.indexOf('// --- Undo / Redo')),h);
-  return{h,pending,native:{name:'native',elements:[],bartender_library_template:{objects_decomposed:true}}};
-}
-
-test('discarded native documents stay clean when asynchronous barcode hydration completes',async()=>{
-  const {h,pending,native}=nativeHydrationHarness();h.rawTemplate=native;
-  h.window.discardChangesBeforeClose();assert.equal(pending.length,1);pending.shift()();await Promise.resolve();await Promise.resolve();
-  assert.equal(h.editorDirty,false);assert.equal(h.touches,0);assert.equal(h.window.prepareHotReload(),true);assert.equal(h.writes,0);
-});
-
-test('background barcode hydration from a previous document cannot mark its replacement dirty',async()=>{
-  const {h,pending,native}=nativeHydrationHarness();h.openEditor(native);h.openEditor({name:'replacement',elements:[]});const renders=h.renders;
-  pending.shift()();await Promise.resolve();await Promise.resolve();
-  assert.equal(h.editing.name,'replacement');assert.equal(h.editorDirty,false);assert.equal(h.touches,0);assert.equal(h.renders,renders);
-});
-
 function persistenceHarness(overrides={}){
  const h=harness({autoSaveEnabled:true,...overrides});h.el=()=>({value:'label'});h.window.zebra.saveTemplate=async()=>{h.writes++;return {ok:false,error:'Disk full'};};
  const start=source.indexOf('async function persistEditor('),end=source.indexOf('function flushAllStateOnExit(',start);vm.runInContext(source.slice(start,end),h);return h;

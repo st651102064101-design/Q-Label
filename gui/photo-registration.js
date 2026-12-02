@@ -12,6 +12,13 @@
  }
  function homography(from,to){const a=[],b=[];for(let i=0;i<4;i++){const [x,y]=from[i],[u,v]=to[i];a.push([x,y,1,0,0,0,-u*x,-u*y],[0,0,0,x,y,1,-v*x,-v*y]);b.push(u,v);}return [...solve(a,b),1];}
  function point(h,x,y){const d=h[6]*x+h[7]*y+h[8];return [(h[0]*x+h[1]*y+h[2])/d,(h[3]*x+h[4]*y+h[5])/d];}
+ // A saved alignment still applies when only the stated label height moved by the dots-per-mm correction (under 1.5 mm); width, resolution, feed length and tracking must match exactly.
+ function findRegistration(registrations,signature){
+  const all=registrations||{};if(all[signature])return all[signature];
+  const want=String(signature).split(':');if(want.length<5)return undefined;
+  for(const [key,value] of Object.entries(all)){const have=key.split(':');if(have.length===want.length&&have[0]===want[0]&&have.slice(2).join(':')===want.slice(2).join(':')&&Math.abs(Number(have[1])-Number(want[1]))<1.5)return value;}
+  return undefined;
+ }
  function mediaSignature(media,profile={}){return [Number(media.width_mm).toFixed(3),Number(media.height_mm).toFixed(3),profile.dots_per_mm||'',profile.length_dots||'',profile.tracking||''].join(':');}
  function grayscale(image){const {width,height,data}=image;if(!(width>200&&height>200&&width*height<=5000000))throw Error('Use a clear photo of one full label (200 pixels or larger).');const gray=new Float32Array(width*height);for(let i=0;i<gray.length;i++)gray[i]=.299*data[i*4]+.587*data[i*4+1]+.114*data[i*4+2];return gray;}
  function foreground(gray,w,h){
@@ -63,5 +70,5 @@
   const paperCorners=[[bounds.left,bounds.top],[bounds.right,bounds.top],[bounds.right,bounds.bottom],[bounds.left,bounds.bottom]].map(([x,y])=>point(photoMap,x,y));
   return {offsetX:bounds.left,offsetY:bounds.top,scaleX:sx*100,scaleY:sy*100,reference:{width_mm:width,height_mm:height,inset_mm:inset},bounds,frameCorners:detected.corners,paperCorners,uncertainty_mm:uncertainty,edge_scores:scores,source:'registration-photo',verified:false,created_at:new Date().toISOString()};
  }
- const api={analyze,homography,point,mediaSignature,frameCorners};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.PhotoRegistration=api;
+ const api={analyze,homography,point,mediaSignature,findRegistration,frameCorners};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.PhotoRegistration=api;
 })(typeof window!=='undefined'?window:globalThis);

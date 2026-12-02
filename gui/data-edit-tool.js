@@ -38,7 +38,7 @@
   function setActive(value, options = {}) {
     active = !!value;
     syncToggleUi();
-    if (active) root.CanvasHomeTools?.noteDataEditActivated?.();
+    if (active && !options.keepSelection) root.CanvasHomeTools?.noteDataEditActivated?.();
     else root.CanvasHomeTools?.syncButtons?.();
     if (!options.preservePlacement) syncPlacementCursor();
     document.dispatchEvent(new CustomEvent('data-edit-mode-changed', { detail: { active } }));
@@ -86,9 +86,28 @@
     return true;
   }
 
+  // While a Data Edit text editor is open every selection overlay is hidden (CSS), so a click on another object lands on
+  // the paper layer. Look the object up by its hit rectangle instead, topmost first, so that click can open it.
+  function editableObjectAt(event) {
+    const svg = root.liveOverlay?.();
+    const editing = getEditing();
+    if (!svg || !editing || !event) return null;
+    const hits = [...svg.querySelectorAll('.hit[data-hit]')];
+    for (let i = hits.length - 1; i >= 0; i--) {
+      const index = Number(hits[i].dataset.hit);
+      if (!isEditableElement(editing.elements?.[index])) continue;
+      const rect = hits[i].getBoundingClientRect();
+      if (event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom) return { index };
+    }
+    return null;
+  }
+
   function isPaperPlacementTarget(event) {
     if (!event?.target) return false;
-    if (event.target?.closest?.('.hit[data-hit]')) return false;
+    // An object that cannot be edited here (picture, shape, locked object) must not swallow the click:
+    // placing text over it is what the tool is for. Editable objects keep their own click handling.
+    const hit = event.target?.closest?.('.hit[data-hit]');
+    if (hit && isEditableElement(getEditing()?.elements?.[Number(hit.dataset.hit)])) return false;
     if (event.target?.closest?.('.handle-hit, .rotation-hit, .line-controls, .preview-scrollbar, .paper-corner-control, .paper-corner-hit, #previewZoomControl, button, input, select, textarea, [contenteditable="true"]')) {
       return false;
     }
@@ -96,7 +115,7 @@
     return !!frame?.contains(event.target);
   }
 
-  function openAtPaper(event, capturedPoint = null) {
+  function openAtPaper(event, capturedPoint = null, attempt = 0) {
     if (!active || event?.button !== 0 || event.altKey || event.shiftKey || event.ctrlKey || event.metaKey) return false;
     if (!capturedPoint && !isPaperPlacementTarget(event)) return false;
     const point = capturedPoint
@@ -109,14 +128,17 @@
     if (typeof insert !== 'function') return false;
     const previousEditor = document.getElementById('canvasTextEditor');
     if (previousEditor) {
-      previousEditor.blur();
-      queueMicrotask(() => openAtPaper(event, point));
+      // A previous editor that cannot close (it is not focused, or is already closing) must not turn this into an endless
+      // microtask loop that freezes the window.
+      if (attempt >= 3) return false;
+      if (root.CanvasTextEditor?.commit) root.CanvasTextEditor.commit(); else previousEditor.blur();
+      queueMicrotask(() => openAtPaper(event, point, attempt + 1));
       return true;
     }
     const item = insert('text', point, '', { skipTextFocus: true, alignInkToPoint: true });
     if (!item) return false;
     const index = getEditorSelIndex(editing);
-    root.focusTextProperty?.(index, false, '', 0, event?.clientX, event?.clientY);
+    root.focusTextProperty?.(index, false, '', 0, event?.clientX, event?.clientY, root.getUndoDepth?.() ?? null);
     return true;
   }
 
@@ -134,10 +156,12 @@
   }
 
   function bindPaperPointerDown() {
-    const frame = document.getElementById('previewFrame');
-    if (!frame || frame.dataset.dataEditPaperBound === 'true') return;
-    frame.dataset.dataEditPaperBound = 'true';
-    frame.addEventListener(
+    // The editor can rebuild #previewFrame while switching canvas tools. Bind once
+    // at the document capture phase so the next Data Edit activation always reaches
+    // the current paper, rather than a discarded frame instance.
+    if (document.documentElement?.dataset.dataEditPaperBound === 'true') return;
+    document.documentElement.dataset.dataEditPaperBound = 'true';
+    document.addEventListener(
       'pointerdown',
       (event) => {
         if (!active || event.button !== 0) return;
@@ -168,5 +192,6 @@
     openAt,
     openAtPaper,
     isPaperPlacementTarget,
+    editableObjectAt,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

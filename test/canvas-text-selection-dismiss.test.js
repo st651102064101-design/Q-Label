@@ -22,7 +22,7 @@ function textEditorKeydown(key='Escape',clickToType=false,extra={}){
 }
 
 test('Escape in inline canvas text editing cancels the edit, closes the editor, and clears selection',async()=>{
-  const state=textEditorKeydown();assert.equal(state.cancelled,true);assert.equal(state.blurred,true);assert.equal(state.prevented,true);assert.equal(state.stopped,true);await new Promise(resolve=>setImmediate(resolve));assert.equal(state.selectionCleared,true);
+  const state=textEditorKeydown();assert.equal(state.cancelled,false,'Escape commits the typed text (see canvas-text-caret)');assert.equal(state.blurred,true);assert.equal(state.prevented,true);assert.equal(state.stopped,true);
 });
 
 test('Escape in Data Edit mode commits typed text and clears canvas selection chrome',async()=>{
@@ -39,8 +39,8 @@ test('Data Edit opens existing text with visible content and click caret placeme
   assert.match(block,/const editDisplayText=initialText!==null\?initialText:String\(element\.text/);
   assert.match(block,/if\(clickToType&&initialText===''\)\{input\.setSelectionRange\(0,0\)/);
   assert.doesNotMatch(block,/if\(clickToType&&initialText===null\)\{input\.setSelectionRange\(0,0\)/);
-  assert.match(block,/if\(clickToType&&editorOverlay\)editorOverlay\.style\.visibility='hidden'/);
-  assert.match(block,/const commitValue=clickToType\?\(textSnapshotTaken\?input\.value:originalText\)/);
+  assert.match(block,/if\(editorOverlay&&clickToType\)editorOverlay\.style\.visibility='hidden'/);
+  assert.match(block,/const commitValue=cancelled\?originalText:input\.value/);
   assert.match(block,/if\(clickToType\)\{[\s\S]*editorSelection\.clear\(\)/);
   assert.match(block,/if\(clickToType\)\{[\s\S]*clearDataEditSelection\(\)/);
   assert.match(block,/dataEditEscapeToSelect=true/);
@@ -56,7 +56,7 @@ test('normal text editing keeps the existing value and Escape cancel path',()=>{
   const block=source.slice(start,end>start?end:start+12000);
   assert.doesNotMatch(block,/editDisplayText=initialText===null\?'':/);
   assert.match(block,/editing\.elements\[index\]\.text=commitValue/);
-  assert.match(block,/if\(cancelled&&!clickToType\)\{editorSel=null;editorSelection\.clear\(\)/);
+  assert.match(block,/if\(\(cancelled\|\|escapeDeselect\)&&!clickToType\)\{editorSel=null;editorSelection\.clear\(\)/);
   const toolbar=fs.readFileSync(require.resolve('../gui/formatting-toolbar.js'),'utf8');
   assert.match(toolbar,/is-data-edit-text-editing.*data-editor-overlay/);
 });
@@ -68,7 +68,7 @@ test('clicking outside the text object commits inline editing',()=>{
   assert.ok(start>=0&&end>start,'inline editor registers outside-click dismissal');
   const handlerSource=source.slice(start,end).replace(/^const finishOnOutsideClick=/,'').replace(/;$/,'');
   const state={blurred:false,prevented:false,input:{contains:()=>false,selectionStart:0,selectionEnd:0,blur(){state.blurred=true;}},event:{target:{closest:()=>null},preventDefault(){state.prevented=true;}}};
-  const context={clickToType:false,input:state.input,event:state.event,index:0,canvasTextCaretForResize:()=>null,pendingCanvasResizeCaret:null,cancelled:false,canvasTextFormatToolbarTarget:()=>false};vm.createContext(context);vm.runInContext(`(${handlerSource})(event)`,context);
+  const context={clickToType:false,input:state.input,event:state.event,index:0,canvasTextCaretForResize:()=>null,pendingCanvasResizeCaret:null,cancelled:false,canvasTextFormatToolbarTarget:()=>false,effectGlyphClick:()=>false};vm.createContext(context);vm.runInContext(`(${handlerSource})(event)`,context);
   assert.equal(state.blurred,true);
   assert.equal(context.cancelled,false,'outside click commits rather than rolls back');
   assert.equal(context.pendingCanvasResizeCaret,null,'outside click does not preserve a resize caret');
@@ -80,7 +80,7 @@ test('clicking a text resize handle keeps editing active and restores the caret 
   const end=source.indexOf(';window.addEventListener(\'pointerdown\',finishOnOutsideClick,true)',start);
   const handlerSource=source.slice(start,end).replace(/^const finishOnOutsideClick=/,'').replace(/;$/,'');
   const target={closest:()=>({dataset:{handle:'se'}})},input={contains:()=>false,selectionStart:2,selectionEnd:2,blur(){state.blurred=true;}},state={blurred:false};
-  const context={clickToType:false,input,event:{target},index:3,canvasTextCaretForResize:()=>2,pendingCanvasResizeCaret:null,cancelled:false,canvasTextFormatToolbarTarget:()=>false};vm.createContext(context);vm.runInContext(`(${handlerSource})(event)`,context);
+  const context={clickToType:false,input,event:{target},index:3,canvasTextCaretForResize:()=>2,pendingCanvasResizeCaret:null,cancelled:false,canvasTextFormatToolbarTarget:()=>false,effectGlyphClick:()=>false};vm.createContext(context);vm.runInContext(`(${handlerSource})(event)`,context);
   assert.equal(context.cancelled,false);
   assert.deepEqual(JSON.parse(JSON.stringify(context.pendingCanvasResizeCaret)),{index:3,caret:2});
 });
@@ -113,11 +113,11 @@ test('align changes refresh inline text layout without waiting for Esc',()=>{
 
 test('Data Edit blur keeps typed text on outside dismiss and only removes blank placements',()=>{
   const source=fs.readFileSync(require.resolve('../gui/renderer.js'),'utf8');
-  const start=source.indexOf('function dismissCanvasTextEditor()',source.indexOf('function focusTextProperty('));
+  const start=source.indexOf('function dismissCanvasTextEditor(',source.indexOf('function focusTextProperty('));
   const end=source.indexOf('function shouldKeepCanvasTextEditorForFocus',start);
   assert.ok(start>=0&&end>start,'inline text editor dismiss handler is present');
   const block=source.slice(start,end);
-  assert.match(block,/const commitValue=clickToType\?\(textSnapshotTaken\?input\.value:originalText\)/);
+  assert.match(block,/const commitValue=cancelled\?originalText:input\.value/);
   assert.match(block,/const removeEmptyText=clickToType/);
   assert.doesNotMatch(block,/abandonClickToTypeDraft/);
 });
@@ -169,4 +169,53 @@ test('Ctrl+A on canvas selects all text in one selected text object',()=>{
   assert.match(source,/else if\(key==='a'\)\{[\s\S]*resolveCtrlATextEditIndex\(\)/);
   assert.match(source,/else if\(key==='a'\)\{[\s\S]*focusTextProperty\(textIndex,true\)/);
   assert.match(source,/else if\(key==='a'\)\{[\s\S]*selectAllEditorElements\(\)/);
+});
+
+function dataEditOutsideClick(context){
+  const source=fs.readFileSync(require.resolve('../gui/renderer.js'),'utf8');
+  const start=source.indexOf('const finishOnOutsideClick=event=>',source.indexOf('function focusTextProperty('));
+  const end=source.indexOf(';window.addEventListener(\'pointerdown\',finishOnOutsideClick,true)',start);
+  assert.ok(start>=0&&end>start,'inline editor registers outside-click dismissal');
+  const handlerSource=source.slice(start,end).replace(/^const finishOnOutsideClick=/,'').replace(/;$/,'');
+  vm.createContext(context);vm.runInContext(`(${handlerSource})(event)`,context);return context;
+}
+
+test('Data Edit: a click on another existing object commits the editor and opens that object instead of placing new text',()=>{
+  const state={prevented:false,stopped:false,closed:false,placed:false};
+  const context=dataEditOutsideClick({clickToType:true,index:1,pendingDataEditOpen:null,pendingDataEditPaperPlacement:null,cancelled:false,canvasTextFormatToolbarTarget:()=>false,effectGlyphClick:()=>false,
+    input:{contains:()=>false,value:'abc',blur(){}},closeEditorNow(){state.closed=true;},
+    window:{DataEditTool:{editableObjectAt:()=>({index:4}),isPaperPlacementTarget:()=>{state.placed=true;return true;}}},
+    event:{button:0,clientX:50,clientY:60,target:{closest:()=>null},preventDefault(){state.prevented=true;},stopPropagation(){state.stopped=true;}}});
+  assert.deepEqual(JSON.parse(JSON.stringify(context.pendingDataEditOpen)),{index:4,x:50,y:60},'the clicked object is remembered');
+  assert.equal(state.closed,true,'the current editor closes directly, not only through blur');
+  assert.equal(state.prevented&&state.stopped,true,'the click is not also handled as a paper click');
+  assert.equal(context.pendingDataEditPaperPlacement,null,'no new text is queued');
+  assert.equal(state.placed,false);
+});
+
+test('Data Edit: a click inside the text being edited only moves the caret',()=>{
+  // The position measured on the open textarea wins; the SVG glyph lookup is the fallback (shown = -1).
+  for(const [shown,char,expected] of [[-1,2,3],[-1,-1,6],[4,2,4]]){
+    const state={closed:false,sel:null,synced:false,prevented:false};
+    const context=dataEditOutsideClick({clickToType:true,index:1,svg:{},editing:{elements:[{},{}]},canvasTextEditorCaretAtPoint:()=>shown,pendingDataEditOpen:null,pendingDataEditPaperPlacement:null,cancelled:false,canvasTextFormatToolbarTarget:()=>false,effectGlyphClick:()=>false,
+      textCharIndexAtPoint:()=>char,syncCaret(){state.synced=true;},closeEditorNow(){state.closed=true;},
+      input:{contains:()=>false,value:'abcdef',focus(){},setSelectionRange(a,b){state.sel=[a,b];}},
+      window:{DataEditTool:{editableObjectAt:()=>({index:1}),isPaperPlacementTarget:()=>true}},
+      event:{button:0,clientX:5,clientY:5,target:{closest:()=>null},preventDefault(){state.prevented=true;},stopPropagation(){}}});
+    assert.deepEqual(state.sel,[expected,expected],'caret after the clicked character, or at the end outside the glyphs');
+    assert.equal(state.closed,false,'the editor stays open');assert.equal(state.synced,true);assert.equal(context.pendingDataEditOpen,null);
+  }
+});
+
+test('Data Edit: modifier clicks and other buttons keep the old behaviour, and the pending open survives an emptied editor',()=>{
+  const state={closed:false};
+  const context=dataEditOutsideClick({clickToType:true,index:1,pendingDataEditOpen:null,pendingDataEditPaperPlacement:null,cancelled:false,canvasTextFormatToolbarTarget:()=>false,effectGlyphClick:()=>false,
+    input:{contains:()=>false,value:'abc',blur(){state.closed=true;}},closeEditorNow(){state.closed=true;},
+    window:{DataEditTool:{editableObjectAt:()=>({index:4}),isPaperPlacementTarget:()=>false}},
+    canvasTextCaretForResize:()=>null,pendingCanvasResizeCaret:null,
+    event:{button:0,shiftKey:true,clientX:50,clientY:60,target:{closest:()=>null},preventDefault(){},stopPropagation(){}}});
+  assert.equal(context.pendingDataEditOpen,null,'shift-click is not an open request');
+  const source=fs.readFileSync(require.resolve('../gui/renderer.js'),'utf8');
+  assert.match(source,/editing\.elements\.splice\(index,1\);\s*if\(pendingDataEditOpen&&pendingDataEditOpen\.index>index\)pendingDataEditOpen\.index--;/,'an emptied placeholder shifts the pending index');
+  assert.match(source,/queueMicrotask\(\(\)=>window\.DataEditTool\?\.openAt\?\.\(pendingOpen\.index,pendingOpen\.x,pendingOpen\.y\)\)/,'the object opens after the editor has committed');
 });

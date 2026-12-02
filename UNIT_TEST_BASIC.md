@@ -1,5 +1,757 @@
+## Full-page print is not squeezed v0.2039 (2026-12-02)
+
+- [x] `test/print-job-sweep.test.js` ผ่าน: ภาพทั้งหน้าถูกส่ง 1:1 ไม่ว่าเครื่องพิมพ์จะรายงานความยาว/ความกว้างเท่าใด
+- [x] `npm run test:basic`: ไม่มีรายการไม่ผ่านใหม่ (ยัง 26 รายการเดิม)
+- [ ] พิมพ์จริงและวัดตำแหน่งกรอบบนกระดาษ 8 × 12.9 cm
+
+## Print button layout v0.2038 (2026-12-02)
+
+- [x] `electron test/print-dialog-enter-runtime.js` ผ่าน: ไอคอนไม่เกิน 20 px ปุ่มสูงไม่เกิน 48 px ไอคอน/ข้อความ/แป้น Enter อยู่แถวเดียวกัน
+- [ ] ดูปุ่มพิมพ์บนจอจริง
+
+## Print dialog Enter v0.2037 (2026-12-02)
+
+- [x] `electron test/print-dialog-enter-runtime.js` ผ่าน: ปุ่มพิมพ์มีไอคอน Enter, Enter ในช่อง/รายการพิมพ์ครั้งเดียว, Enter ค้างพิมพ์ครั้งเดียว, Enter บน Cancel ไม่พิมพ์
+- [ ] ดูหน้าต่างพิมพ์จริงและกด Enter ด้วยมือ
+
+## Stuck input: repeating keys and lost mouse release v0.2036 (2026-12-02)
+
+- [x] `test/stuck-input.test.js` ผ่าน: ตรวจโค้ดว่าการลากจบเมื่อเมาส์ขยับโดยไม่กดปุ่มหรือเมื่อหน้าต่างเสียโฟกัส และว่าแป้นเบิ้ลไม่วาง/ตัด/ทำซ้ำอีก
+- [x] `electron test/stuck-input-runtime.js` ผ่าน: Ctrl+V พร้อมแป้นเบิ้ล 4 ครั้งวางครั้งเดียว; Enter เบิ้ลบนปุ่ม Duplicate ถูกหยุด
+- [ ] ลากค้างยังไม่ได้ทดสอบด้วยเมาส์จริง; ลองรีโมตหน้าจอแล้วลากวัตถุ
+
+## Standby window for Ctrl+N v0.2034 (2026-12-01)
+
+- [x] `electron test/new-window-shortcut-runtime.js` ผ่าน: Ctrl+N ใช้หน้าต่างสำรอง, ตัวช่วยเปิดใน 66 ms, หน้าต่างเดิมยังมีข้อความที่ยังไม่บันทึก
+- [x] ปิดหน้าต่างจริงทั้งหมดแล้วโปรแกรมจบ (ไม่ค้างจากหน้าต่างสำรอง)
+- [x] `npm run test:basic`: ไม่มีรายการไม่ผ่านใหม่ (ยังมี 26 รายการเดิม)
+- [ ] วัดบนเครื่องผู้ใช้จริงหลังเปิดโปรแกรมมากกว่า 4 วินาที
+
+## Faster new window v0.2032 (2026-12-01)
+
+- [x] วัดเวลา Ctrl+N ก่อน/หลัง 4 รอบในโปรไฟล์ทดสอบ
+- [ ] `npm run test:basic` ผ่าน 2072/2098; ชื่อรายการที่ไม่ผ่าน 26 รายการไม่มีรายการใหม่เทียบกับโค้ดก่อน v0.2017 ในชุดไฟล์ที่เทียบ
+- [ ] เปิดหน้าเลือก Shapes ด้วยมือ
+
+## Styled text inside the selection frame v0.2031 (2026-12-01)
+
+- [x] `electron test/text-frame-contains-runs-runtime.js` ผ่าน: จัดซ้าย/กลาง/ขวา กล่องแคบและกว้างกว่าข้อความ ข้อความอยู่ในกรอบ และช่องพิมพ์ตรงกับข้อความ
+- [x] `electron test/multiline-text-editor-position-runtime.js` ผ่าน
+- [ ] `npm run test:basic` ยังมีรายการไม่ผ่านจากเดิม
+- [ ] ดูตัวอย่างและพิมพ์จริง
+
+## Multiline text editor position and caret v0.2030 (2026-12-01)
+
+- [x] `electron test/multiline-text-editor-position-runtime.js` ผ่าน: จัดซ้าย/กลาง/ขวา ช่องพิมพ์ตรงกับข้อความที่วาด, คลิกบรรทัดที่ 1–3 ได้ตำแหน่งถูกต้อง, พิมพ์ `=` อยู่ท้ายข้อความ (ก่อนแก้: เลื่อน 128 px และคลิกบรรทัด 3 ได้ตำแหน่ง 27 แทน 38)
+- [x] `test/canvas-text-selection-dismiss.test.js` เคสคลิกในข้อความ: ปรับให้รองรับการหาตำแหน่งจากช่องพิมพ์
+- [ ] `npm run test:basic` ยัง FAIL: รอบก่อนปรับเทสต์ได้ 2071/2098 ผ่าน, หนึ่งรายการมาจากการแก้นี้ (แก้แล้ว รันเฉพาะไฟล์ซ้ำ)
+- [ ] ลองพิมพ์และคลิกด้วยมือในแอปที่ใช้งานจริง
+- แก้ `test/new-window-shortcut-runtime.js` ให้ใช้โฟลเดอร์ Documents ชั่วคราว (เดิมเขียนไฟล์ทดสอบลง Documents จริง)
+
+## Copy objects through the system clipboard v0.2029 (2026-12-01)
+
+- [x] `test/copied-objects-clipboard.test.js` ผ่าน (การเชื่อมต่อคำสั่งคัดลอก/วางในโค้ด)
+- [x] ตรวจการส่งข้อมูลรูปแบบเฉพาะผ่านคลิปบอร์ดด้วย Electron ได้ข้อมูลตรงกัน
+- [ ] คัดลอกวัตถุจากโปรเจกต์หนึ่งแล้ววางอีกโปรเจกต์ด้วยมือ
+
+## Label height at 600 dpi v0.2027 (2026-12-01)
+
+- [x] `test/printer-media-profile.test.js` ผ่าน: แก้ค่าที่คาดหวังจาก 1180/24 เป็น 1180×25.4/600 (ความสูงที่ถูกต้อง); ค่าเดิมเป็นข้อผิดพลาดของการคำนวณ
+- [x] `test/print-horizontal-offset.test.js` ผ่าน 4/4
+- [ ] พิมพ์จริงและวัดตำแหน่งบนกระดาษ
+
+## Horizontal print offset in Settings v0.2026 (2026-12-01)
+
+- [x] `test/print-horizontal-offset.test.js` ผ่าน 4/4 (รวมการอ่านค่าที่บันทึกต่อเครื่องและใช้กับทั้งสองขนาด)
+- [ ] พิมพ์จริงบนเครื่อง ZT411 แล้ววัดตำแหน่งขอบ
+
+## Horizontal print offset v0.2025 (2026-12-01)
+
+- [x] `test/print-horizontal-offset.test.js` ผ่าน 3/3: เลื่อนบิตแมปไปขวาและซ้ายโดยขนาดหน้าเท่าเดิม และภาพเต็มแผ่นไม่ได้ใช้ ^LS
+- [x] `test/print-horizontal-offset.test.js` ผ่านในชุด `test:basic`
+- [ ] พิมพ์บนเครื่อง ZT411 จริงแล้ววัดว่าเส้นซ้ายและขวาตรงกับขอบกระดาษ
+
+## Ctrl+N opens a new window v0.2024 (2026-12-01)
+
+- [x] `test/new-window-shortcut-runtime.js` ผ่าน: Ctrl+N ในป้ายที่มีงานยังไม่บันทึกเปิดหน้าต่างที่สองพร้อมตัวช่วยสร้างป้ายใหม่ หน้าต่างแรกยังมีข้อความที่แก้ค้างไว้ (แทน `test/new-document-shortcut-runtime.js` ซึ่งทดสอบพฤติกรรมเดิมที่เปิดตัวช่วยในหน้าต่างเดิม และถูกยกเลิกตามคำขอ)
+- [x] `test/new-document-shortcut.test.js` ยังผ่าน (การจับคีย์และตัวจัดการฝั่ง renderer ไม่เปลี่ยน)
+- [ ] ตรวจด้วยคีย์บอร์ดจริงและสองหน้าต่างที่แก้ไฟล์เดียวกัน
+
+## Dark theme contrast v0.2021 (2026-11-30)
+
+- [x] `test/dark-theme-contrast.test.js` ผ่าน 2/2 (ตรวจว่า CSS มีกฎสำหรับแท็บ Page Setup, Print via Driver, Done, แถบหน้า และ color-scheme)
+- [x] `test/dark-theme.test.js` ล้มด้วย `ERR_REQUIRE_ESM` จาก jsdom บนเครื่องนี้ (ปัญหาเดิมของสภาพเครื่อง ไม่ใช่จากการแก้นี้)
+- [x] สคริปต์ Electron ตรวจอัตราส่วนความคมชัดและพื้นสว่างใน Page Setup และ Print: ก่อนแก้มี 2 แท็บ, Print via Driver และ Done ต่ำกว่า 3:1 หลังแก้ไม่เหลือ เหลือเพียงไฮไลต์เครื่องมือเหลืองที่เจตนาให้สว่าง
+- [ ] ตรวจในธีม Dark หน้า Settings, Connect database และ Print History ด้วยสายตา
+
+## Add page menu click v0.2020 (2026-11-30)
+
+- [x] `test/page-add-menu-click.test.js` ผ่าน 2/2 (ก่อนแก้ล้ม 2 ข้อ)
+- [x] `test/page-add-hover-runtime.js` ผ่าน
+- [x] สคริปต์ Electron ด้วยเมาส์จำลอง: ชี้แล้วคลิก ⌄ เมนูยังเปิด, คลิกนอกเมนูและ Esc ปิด, เลือก Add blank page เพิ่มหน้า, เลื่อนไปปุ่ม + เมนูปิด
+- [ ] ตรวจด้วยเมาส์จริง
+
+## Print Preview shortcut and Export menu v0.2019 (2026-11-30)
+
+- [x] `test/preview-shortcut-export-menu.test.js` ผ่าน 4/4 (ก่อนแก้ล้ม 4 ข้อ)
+- [x] `test/file-menu-export-group-runtime.js` ผ่าน โดยเปลี่ยนความคาดหวังตามคำขอผู้ใช้: คลิก Export หลังชี้เมาส์ต้องเปิดค้าง (เดิมคาดว่าคลิกแล้วปิด)
+- [x] สคริปต์ Electron: Ctrl+R เปิด Print Preview, หน้า Home ไม่เปิด, F5 และ Ctrl+Shift+R ไม่รีโหลด, คลิก Export สองครั้งเมนูย่อยยังเปิด
+- [ ] ตรวจด้วยคีย์บอร์ดและเมาส์จริง
+
+## Print and Page Setup fixes v0.2018 (2026-11-30)
+
+- [x] `test/print-page-setup-fixes.test.js` ผ่าน 9/9 (ก่อนแก้ล้ม 6 ข้อ): ถามก่อนส่ง ZPL ไปไดรเวอร์อื่น, Paper width/height เปลี่ยนขนาดป้าย, เมนู Print dialog ปิดตอน click
+- [x] สคริปต์ Electron ด้วยเมาส์จำลอง (บล็อกการส่งงานพิมพ์): Cancel ไม่ส่ง, Send ZPL anyway ส่ง, Paper width 60 แสดง Template Size 60 และ Cancel คืนค่า, คลิก ⋯ และ Preview ครั้งเดียวได้ผล
+- [ ] ตรวจกับเครื่องพิมพ์จริงและเมาส์จริง
+
+## Double and triple click selection v0.2017 (2026-11-30)
+
+- [x] สคริปต์ Electron ด้วยเมาส์จำลองกับ "ฟได ฟดฟไดฟ ABC": ดับเบิลคลิกได้ทีละช่วงทั้งสามช่วง คลิก 3 ครั้งได้ทั้งหมด คลิกเดียวยกเลิกการคลุม
+- [ ] ตรวจด้วยเมาส์จริงในแอป
+
+## Multi-selection rotate and move v0.2016 (2026-11-30)
+
+- [x] สคริปต์ Electron ด้วยเมาส์จำลอง: มีปุ่มหมุนและย้าย ลากปุ่มย้ายแล้ว 3 วัตถุย้ายพร้อมกัน หมุน 90 องศารอบจุดกลางกลุ่ม และ undo คืนค่าได้
+- [ ] ตรวจด้วยเมาส์จริงในแอป รวมถึงเส้นและบาร์โค้ด
+
+## Drag blank area of text frame v0.2015 (2026-11-30)
+
+- [x] สคริปต์ Electron ด้วยเมาส์จำลอง: เคอร์เซอร์เป็น move เหนือและใต้ตัวอักษร เป็น text บนตัวอักษร ลากพื้นที่ว่างบน/ล่างแล้วข้อความย้าย คลิกบนตัวอักษรเปิดตัวพิมพ์ และดับเบิลคลิกยังคลุมข้อความ
+- [ ] ตรวจด้วยเมาส์จริงในแอป
+
+## Double-click selects text v0.2014 (2026-11-30)
+
+- [x] สคริปต์ Electron ด้วยเหตุการณ์เมาส์จำลอง: คลิกเดียวได้เคอร์เซอร์ ดับเบิลคลิกคลุมข้อความภาษาไทยและอังกฤษทั้งหมด คลิกเดียวอีกครั้งยกเลิกการคลุม
+- [x] ผู้ใช้ตรวจด้วยเมาส์จริงในแอป: ดับเบิลคลิกคลุมข้อความได้
+
+## ZPL empty width v0.2013 (2026-11-30)
+
+- [x] `test/zpl-print-modes.test.js` ผ่าน 15/15
+- [x] สคริปต์ Electron กับเครื่องพิมพ์จำลอง: Width ว่าง, Height และ dpi มาจากเครื่อง, Finish ตอน Width ว่างไม่ผ่าน, กรอก 7.5 cm ได้เอกสาร 75 x 50 มม. 600 dpi
+- [ ] ตรวจในแอปกับเครื่องจริง
+
+## ZPL new label hint v0.2012 (2026-11-30)
+
+- [x] `test/zpl-print-modes.test.js` ผ่าน 14/14
+- [ ] ตรวจในแอป: หลังอ่านค่า ข้อความบอกให้กรอกขนาดใหม่เมื่อเปลี่ยนกระดาษ
+
+## ZPL auto read v0.2011 (2026-11-30)
+
+- [x] สคริปต์ Electron กับเครื่องพิมพ์จำลอง: เข้าหน้าแล้วอ่านค่าเอง ปุ่มทั้งสามซ่อน ปุ่ม ↻ อัปเดตความสูงโดยคงความกว้างที่พิมพ์ และ Finish ได้ 75 x 50 มม. 600 dpi
+- [x] `test/zpl-print-modes.test.js` ผ่าน 14/14
+
+## ZPL one-button calibrate v0.2010 (2026-11-30)
+
+- [x] สคริปต์ Electron กับเครื่องพิมพ์จำลองที่ 127.0.0.1:9100: อ่านค่า, Calibrate สองคลิก, พิมพ์ไม้บรรทัด, กัน Finish ตอนช่องกว้างว่าง, Finish บันทึกความกว้างและสร้างเอกสาร 100 x 63.2 มม. 600 dpi
+- [x] `test/zpl-print-modes.test.js`: ไม้บรรทัดเป็น มม. ไม่บันทึกค่า และคืนความกว้างเดิม (ผ่านทั้งไฟล์)
+- [ ] ตรวจกับเครื่องจริง: เลข 0 ชิดขอบกระดาษ ค่าที่อ่านตรงกับไม้บรรทัดจริง และหลัง Finish อ่านค่าได้ความกว้างใหม่
+
+## ZPL dpi and units v0.2009 (2026-11-30)
+
+- [x] `test/zpl-print-modes.test.js`: หน่วยตรงกับ System Settings, แปลง dots/mil/pt, ช่อง dpi อ่านอย่างเดียว (ผ่าน 13/13)
+- [ ] ตรวจในแอปกับเครื่องจริง: dpi ขึ้นหลังอ่านค่า และเลือกหน่วยครบ 6 แบบ
+
+## English UI text v0.2008 (2026-11-30)
+
+- [x] `test/zpl-print-modes.test.js`: ข้อความหน้า ZPL และปุ่มพิมพ์เป็นภาษาอังกฤษ (ผ่าน 12/12)
+- [ ] ตรวจในแอป: หน้า ZPL ของ wizard และ Print dialog ไม่มีข้อความภาษาไทย (`test/zpl-print-modes-runtime.js` ยังไม่ได้รัน)
+
+## ZPL width after Calibrate v0.2007 (2026-11-30)
+
+- [x] `test/zpl-print-modes.test.js`: หลัง Calibrate ช่องกว้างว่างและต้องวัดเอง (ผ่าน 12/12)
+- [ ] ตรวจในแอปกับเครื่องจริง: กด Calibrate แล้วช่องกว้างว่าง กด Finish โดยไม่ใส่ไม่ได้
+
+## ZPL save print width v0.2006 (2026-11-30)
+
+- [x] `test/zpl-print-modes.test.js`: เขียนความกว้าง อ่านกลับ แล้วจึงบันทึก และไม่บันทึกค่าที่เครื่องไม่รับ (ผ่าน 11/11)
+- [ ] ตรวจกับเครื่องจริง: บันทึกความกว้าง ปิดเปิดเครื่อง แล้ว "อ่านค่าจากเครื่อง" ได้ค่าใหม่
+
+## ZPL size units v0.2005 (2026-11-30)
+
+- [x] `test/zpl-print-modes.test.js`: แปลงขนาดระหว่างมม., ซม. และนิ้ว (ผ่าน 10/10)
+- [ ] ตรวจในแอป: เปลี่ยนหน่วยในหน้า ZPL แล้วตัวเลขกว้าง/สูงและข้อความสถานะเปลี่ยนตาม กด Finish ได้ขนาดกระดาษเท่าเดิม
+
+## Font size box focus v0.2004 (2026-11-30)
+
+- [ ] ตรวจในแอป: ระหว่างพิมพ์ข้อความ ใส่ 24 ในช่อง pt ได้ครบสองหลัก กด Enter แล้วพิมพ์ต่อได้
+
+## New document stale canvas v0.2003 (2026-11-30)
+
+- [x] `test/canvas-draw-blockers.test.js`: เปิดเอกสารแล้วล้างสถานะที่หยุดการวาด และ Page Setup ปล่อยกระดาษเมื่อถูกปิดทุกทาง
+- [x] สคริปต์ Electron ในโปรไฟล์ชั่วคราว: จำลองสถานะค้างแล้วเปิดเอกสารใหม่ กระดาษวาดเอกสารใหม่ และปิด Page Setup ด้วย close() แล้วไม่ค้าง
+- [ ] ตรวจในแอปจริง: เปิดไฟล์เดิม > New > Finish แล้วกระดาษว่างตามขนาดใหม่
+
+## Barcode data edit v0.2002 (2026-11-30)
+
+- [x] สคริปต์ Electron ในโปรไฟล์ชั่วคราว: focusBarcodeData เปิดตัวแก้ไขได้ และบาร์โค้ดยังแสดงครบ (ก่อนแก้โยน ReferenceError)
+- [ ] ตรวจด้วยเมาส์จริงในแอป: กดแก้ข้อมูลบาร์โค้ดแล้วบาร์โค้ดยังอยู่บนกระดาษ
+
+## Inverse resize placement v0.2001 (2026-11-30)
+
+- [x] ทดสอบด้วยสคริปต์ Electron ในโปรไฟล์ชั่วคราว: ปรับขนาด Inverse แล้วลำดับชั้นเปลี่ยนเป็น inverse ไว้ล่างสุด (ก่อนแก้ค้างที่ตำแหน่งบนสุดและบังข้อความ)
+- [ ] ตรวจด้วยเมาส์จริงในแอป: ลาก/ปรับขนาด Inverse ทับข้อความ แล้วข้อความยังเห็นเป็นตัวขาวบนพื้นดำ
+
+## Standard symbol fonts v0.2000 (2026-11-30)
+
+- [x] `test/standard-symbols.test.js`: รายการสัญลักษณ์เก็บเป็นช่วงรหัสตัวอักษรเท่านั้น ไม่มีข้อมูลโครงร่างฟอนต์ และรวมอย่างน้อย 5,000 สัญลักษณ์ (ผ่าน 2/2, รวม 49,649 รายการ)
+- [ ] ตรวจในแอป: เปิด Symbol, เลือกชุด Segoe Fluent Icons หรือ s_haz แล้วแทรกสัญลักษณ์ลงป้าย
+
+## Standard symbol fonts v0.1999 (2026-11-30)
+
+- [x] `test/standard-symbols.test.js`: รายการ 13 ฟอนต์สัญลักษณ์เก็บเป็นช่วงรหัสตัวอักษรเท่านั้น ไม่มีข้อมูลโครงร่างฟอนต์ และรวมอย่างน้อย 5,000 สัญลักษณ์
+- [ ] ตรวจในแอป: เปิด Symbol, เลือกชุด Wingdings แล้วแทรกสัญลักษณ์ลงป้าย
+
+## ZPL Offset X direction v0.1997 (2026-11-30)
+
+- [x] `test/print-job.js`: ค่า offsetX 1 มม. ที่ 203 dpi ส่ง `^LS8` (เลื่อนขวา) แทน `^LS-8`
+- [ ] พิมพ์จริงบน ZT411 พร้อมไม้บรรทัด เพื่อยืนยันว่าป้ายเลื่อนขวาเมื่อ Offset X เป็นบวก
+
+## ZPL and driver print paths v0.1996 (2026-11-27)
+
+- [x] `test/zpl-print-modes.test.js`: ค่า preset, การตรวจ IP/ขนาด, อ่านค่า dpi/ขนาดจากเครื่องจำลองโดยไม่สั่งป้อนกระดาษ, ตัวเลือกพิมพ์ผ่าน Driver และการแยกสองเส้นทางพิมพ์
+- [x] `test/zpl-print-modes-runtime.js` (Electron runtime, เครื่องพิมพ์ TCP จำลองที่ 127.0.0.1:9100 และ Driver จำลอง): wizard โหมด ZPL ตั้งขนาดกระดาษ, Finish จากหน้าเครื่องพิมพ์, ปุ่มพิมพ์ ZPL และ Driver
+- [ ] พิมพ์จริงบน ZT411 ผ่านปุ่มใหม่ และพิมพ์จริงผ่าน Driver ของ Windows
+
+## Barcode picker compact modal v0.1995 (2026-11-18)
+
+- [x] `test/barcode-catalog-responsive-chrome-runtime.js`: ตรวจขนาด 780 × 606px เท่ากับ Page Setup และย่อ modal จริงจนรายการต้อง scroll โดย Preview ไม่ถูก card ทับ
+
+## Responsive barcode picker v0.1994 (2026-11-18)
+
+- [x] `test/barcode-catalog.test.js`: ตรวจ CSS container query ที่เปลี่ยนจำนวนคอลัมน์และ stack panel ตามความกว้าง modal
+- [x] `test/barcode-catalog-responsive-chrome-runtime.js`: Chromium ย่อ modal จริงที่ 760px และ 560px แล้วตรวจ grid/panel layout
+
+## Barcode drag-size floor v0.1993 (2026-11-18)
+
+- [x] `test/native-barcode-drag-chrome-runtime.js`: ลากจริงกรอบ 34 × 20 mm แล้วตรวจ Barcode มาตรฐานทั้ง 6 ชนิดไม่เล็กกว่าขนาดที่ผู้ใช้ลาก พร้อมตรวจ artwork/HRI ก่อนและหลังวาง
+- [x] `test/catalog-barcode-drag-size-chrome-runtime.js`: ลาก Catalog Barcode จริงและตรวจว่าขนาดที่บันทึกหลังวางตรงกับกรอบลาก
+
+## Dragged barcode artwork parity v0.1992 (2026-11-18)
+
+- [x] `test/native-barcode-drag-chrome-runtime.js`: ลากจริงครบ Code 128, Code 39, Code 93, EAN-13, QR Code และ Data Matrix แล้วเปรียบ artwork raster, HRI และกรอบกับ SVG หลังวาง
+
+## Native sidebar barcode render v0.1991 (2026-11-18)
+
+- [x] `test/native-barcode-html5-drag-chrome-runtime.js`: จำลอง HTML5 drag/drop จาก sidebar และตรวจว่า Code 128 ถูกวาดใน SVG บนผืน label
+- [x] `test/native-barcode-drag-chrome-runtime.js`, `test/barcode-catalog-drop-chrome-runtime.js`: ตรวจ parity ของ Barcode เดิมและ Catalog Barcode หลัง redraw
+
+## Shared measurement-unit switching v0.1990 (2026-11-18)
+
+- [x] `test/page-unit-sync-chrome-runtime.js`: เปลี่ยนหน่วยที่ Paper width แล้วตรวจ dropdown ทุกช่องของ Page Setup และค่ามิลลิเมตรของ margins
+- [x] `test/measurement-units-chrome.js`: ตรวจ API กลางบันทึกหน่วย คงขนาดจริง และเติม dropdown ให้ช่องที่เกิดภายหลัง
+
+## Native Barcode drag/drop parity v0.1989 (2026-11-18)
+
+- [x] `test/native-barcode-drag-chrome-runtime.js`: ลากจริงและวัดกรอบก่อน/หลังวางของ Code 128, Code 39, Code 93, EAN-13, QR Code และ Data Matrix
+- [x] `test/tool-placement.test.js`: การวางด้วย sidebar/toolbar และเรขาคณิตของ tool อื่นยังทำงานเดิม
+
+## Catalog Barcode drag/drop parity v0.1988 (2026-11-18)
+
+- [x] `test/barcode-catalog.test.js`: drop ที่มี preview bitmap ต้องไม่เรียก encoder รอบสอง
+- [x] `test/tool-placement.test.js`: draft ระหว่างลากใช้ bitmap และเรขาคณิตเดียวกับ payload
+- [x] `test/barcode-catalog-drop-chrome-runtime.js`: ส่ง drop ที่ผืนผ้าใบจริงและวัด bitmap/กรอบหลังวางให้ตรงกับ preview
+
+## White label paper and matching dark rulers v0.1987 (2026-11-18)
+
+- [x] `test/dark-theme.test.js`: ธีม dark ต้องไม่กลับสีฉลาก และกำหนด dark treatment เดียวกันให้ไม้บรรทัดบน/ซ้าย
+- [x] `test/dark-theme-chrome-runtime.js`: Chromium ตรวจผืนฉลากสีขาว, artwork ไม่ถูก invert และ ruler ทั้งสองแกนใช้ computed filter เดียวกัน
+
+## Catalog Barcode drag preview v0.1986 (2026-11-18)
+
+- [x] `test/barcode-catalog.test.js`: payload ตอนลากเก็บ bitmap ที่เข้ารหัสตรงกับข้อมูลและตัวเลือกปัจจุบัน
+- [x] `test/tool-placement.test.js`: canvas draft ใช้ bitmap และเรขาคณิตเดียวกับวัตถุ Catalog Barcode หลังวาง
+
+## Data Edit Esc once v0.1985 (2026-11-18)
+
+- [x] `test/data-edit-click-existing-runtime.js`: เปิดแก้ไขข้อความเดิมจาก Select แล้วกด Esc หนึ่งครั้ง ต้องปิด editor และออกจาก Data Edit พร้อมกัน
+- [x] `test/canvas-home-tools.test.js`, `test/data-edit-tool.test.js`: ตรวจเส้นทางสลับ Select/Data Edit และอินไลน์ editor ที่เกี่ยวข้อง
+
+## Data Edit ribbon transition v0.1984 (2026-11-18)
+
+- [x] `test/canvas-home-tools.test.js`: Select ต้องปิด Data Edit ก่อน commit ข้อความ เพื่อไม่ให้ Ribbon คำสั่งวัตถุแสดงระหว่างสลับ
+- [x] `test/data-edit-click-existing-runtime.js`: Electron ตรวจคลิก/พิมพ์/กลับ Select ยังยืนยันข้อความได้
+
+## Data Edit commit on Select v0.1983 (2026-11-18)
+
+- [x] `test/canvas-home-tools.test.js`: กด Select ขณะมีข้อความใน Data Edit ต้อง commit ไม่ใช่ cancel
+- [x] `test/data-edit-click-existing-runtime.js`: Electron พิมพ์ข้อความ แล้วกด Select ยืนยันว่าข้อความยังอยู่
+
+## Data Edit reactivation v0.1982 (2026-11-18)
+
+- [x] `test/data-edit-tool.test.js`: สลับ Select แล้วสร้างผืนผ้าใบใหม่ กลับเข้า Data Edit และคลิกกระดาษต้องเปิด caret ที่พิมพ์ได้
+- [x] `test/data-edit-click-existing-runtime.js`: Electron ตรวจลำดับ Select → Data Edit → คลิกกระดาษ → พิมพ์จริง
+
+## UI audit (2026-11-16)
+
+- `test/ui-audit-toggle.test.js`: ตรวจสถานะปุ่มไม้บรรทัด ตัวเลข และชื่อที่เทคโนโลยีช่วยอ่านได้รับ; พบ 3 กรณีที่ยังไม่ผ่าน ดูผลในรายงาน UI audit
+- `test/ui-view-toggle-chrome-runtime.js`, `test/ui-printer-connection-chrome-runtime.js`, `test/ui-insert-menu-chrome-runtime.js`: ตรวจสถานะปุ่ม View เมนู Insert และเส้นทางเปิด Printer connection ใน Chromium พร้อมจำลองเอกสาร โดยไม่ส่งงานพิมพ์
+
+## Dark canvas v0.1898 (2026-11-16)
+
+- `test/dark-titlebar.test.js`, `test/dark-theme.test.js`, `test/dark-theme-chrome-runtime.js`: ตรวจ theme หน้าต่าง พื้นที่ออกแบบ และสีเอกสารส่งออก; ต้องตรวจ Electron Windows และพิมพ์จริงเพิ่มเติม
+
+## Startup v0.1897 (2026-11-16)
+
+- `test/startup-association.test.js`: ตรวจการสร้างหน้าต่างก่อนลงทะเบียนชนิดไฟล์ และการทำงานแยกจาก main thread; ต้องวัดเวลาเปิดจริงใน Electron เพิ่มเติม
+
+## Stability work v0.1896 (2026-11-16)
+
+- `test/number-type-ui.test.js`, `test/new-project-navigation-race.test.js`, `test/print-history-view.test.js`, `test/text-selection-background-visible.test.js`, `test/text-backspace-selection.test.js`, `test/dark-theme.test.js`, `test/source-preview-pending.test.js`: ตรวจค่าเริ่มต้น การนำทาง ประวัติ การเลือกและลบข้อความ ธีม และสถานะรอเตรียมข้อมูล
+- `test/page-unit-sync-chrome-runtime.js`, `test/wizard-unit-chrome-runtime.js`, `test/new-project-chrome-runtime.js`, `test/dark-theme-chrome-runtime.js`, `test/print-history-chrome-runtime.js`, `test/text-edit-chrome-runtime.js`, `test/serial-transform-chrome-runtime.js`: ตรวจส่วนติดต่อใน Chromium จำลอง ไม่ทดแทนการทดสอบ Electron และเครื่องพิมพ์จริง
+
+## Printer selection v0.1883 (2026-11-16)
+
+- `test/print-regressions.test.js`: เลือกเครื่องระหว่าง media query, รายการค้นพบเบื้องหลัง, Driver/Port ไม่รอ Settings, กันผล/ข้อผิดพลาดเก่าทับสถานะเครื่องใหม่
+- `test/printer-selection-runtime.js`: คีย์บอร์ดเลือกเครื่องและเมาส์กด Read/Cancel; ตรวจ media สองเครื่องตอบกลับต่างลำดับและเปิดใหม่คืนเครื่องที่เลือก ใน Chromium fixture ใช้ backend ควบคุม ไม่พิมพ์จริง
+- งานพิมพ์ยังเป็นขาวดำ; งานส่งเครื่องพิมพ์จริงยังคงปิดการเปลี่ยนเครื่องระหว่างส่ง
+- ผล v0.1883: Print 64 ข้อผ่าน, conditional editor 6 ข้อผ่าน; ทั้งระบบ 1,956 ผ่าน/2 Access fixture timeout, legacy 3 ชุดผ่าน; runtime UI ยังไม่ผ่านเพราะ Chromium GPU child เริ่มไม่ได้ ดู `.loop/printer-selection-evidence.md`
+- `test/print-condition-dialog.test.js`: Expression แบบเงื่อนไขเดียวที่พิมพ์ใน Text View กลับมา Tree View แล้วยังเพิ่มเงื่อนไขได้; แก้สาเหตุจริงที่ชุดทดสอบรวมพบ
+
+## Inverse placement v0.1927 (2026-11-17)
+
+- `test/tool-placement.test.js`: วาง Inverse ทับ Text แล้วคงเรขาคณิตของ Text ทุกช่อง
+
+## Margin precision v0.1882 (2026-11-16)
+
+- `test/page-setup.test.js`: Margin สี่ด้านรับ 0.0787 นิ้ว คงค่าหลังออกจากช่องและเปิดใหม่ รวมถึงค่ามิลลิเมตรและขอบที่เชื่อมกัน
+- `test/page-setup-runtime.js`: ตรวจ 0.0787 นิ้วใน Electron ก่อนตรวจหน้าตั้งค่าส่วนอื่น
+- `test/print-condition-dialog.test.js`: การแก้ไขเงื่อนไขการพิมพ์ผ่านหน้าต่าง Object
+- `test/print-expression.test.js`: การอ่านและคำนวณนิพจน์เงื่อนไขการพิมพ์
+
+## Font and asset distribution policy v0.1874 (2026-11-13)
+
+- `test/font-redistribution-policy.test.js`: กรอง vendor fonts, ไม่มี binary ที่คัดลอก, ไม่แก้เอกสารต้นฉบับ และ packaging excludes
+- `test/stock-guides.test.js`: มีเฉพาะ SVG วาดใหม่, รองรับ image_id เก่า, guide ไม่ลงหมึก/encoder
+- `test/font-family-catalog-runtime.js`: รายการฟอนต์ติดตั้งผ่าน IPC ไม่มี vendor families
+
+## BarTender anchor reference semantics v0.1873 (2026-11-13)
+
+- `test/anchor-moves-object.test.js`: เปลี่ยนข้อกำหนดกลับเป็นคงตำแหน่งทุก 9 anchor/3 มุมหมุน และไม่ใช้ HRI เป็นพื้นที่ anchor
+- `test/anchor-moves-barcode-runtime.js`: คลิก Center คงกรอบและโมเดล เปลี่ยน X/Y ตาม reference แล้วแก้ X เพื่อย้ายจริง
+
+## Nested modal input v0.1872 (2026-11-13)
+
+- `test/modal-windows.test.js`: modal ลูกออกจาก ancestor ที่ inert และคืน parent หลังปิด
+- `test/transform-modal-input-runtime.js`: คลิก textarea พิมพ์จริง Ω/Close Test Transform และ OK บันทึก
+
+## Anchor moves artwork v0.1871 (2026-11-13)
+
+- `test/anchor-moves-object.test.js`: ทุก 9 anchor และมุม 0/45/90 คง X/Y และเปลี่ยนตำแหน่งวัตถุ
+- `test/anchor-moves-barcode-runtime.js`: คลิก Center แล้วพิกัดโมเดลและกรอบบาร์โค้ดบนฉลากเคลื่อนจริง
+- อัปเดตเทสต์ Anchor เดิมตามพฤติกรรมใหม่ที่ผู้ใช้เลือก
+
+## Line caps and transparency v0.1870 (2026-11-13)
+
+- `test/line-artwork.test.js`: รูปทรง caps และ ZPL raster; จุดหมึก 50% ลดลง 100% ไม่เหลือหมึก
+- `test/line-properties-runtime.js`: เปลี่ยน cap/transparency ผ่านหน้าต่างจริงและตรวจ SVG
+
+## Line Properties v0.1869 (2026-11-13)
+
+- `test/line-properties-page.test.js`: ความยาว ปลายเส้น ความหนา เส้นประ Compound
+- `test/print-condition-comparisons.test.js`: ตัวเปรียบเทียบตัวเลขและข้อความ
+- `test/line-properties-runtime.js`: เปลี่ยนความยาวจริงผ่านหน้า Properties
+
+## Manual source names v0.1868 (2026-11-13)
+
+- `test/barcode-source-name.test.js`: Name เริ่มว่าง ผู้ใช้กรอกได้ แก้ข้อมูลไม่เปลี่ยนชื่อ และชื่อเดิมคงไว้
+
+## Object Values source name v0.1867 (2026-11-13)
+
+- `test/object-value-tree.test.js`: ชื่อ source และการเปลี่ยนชื่อ รวม fallback หลาย source
+- `test/object-value-source-name-runtime.js`: ตรวจรายการจริงก่อนและหลังเปลี่ยนชื่อ
+
+## Preview modal size v0.1866 (2026-11-13)
+
+- ตรวจ Preview Settings ด้วย `test/page-setup.test.js` และ `test/preview-settings-scale-runtime.js`
+
+## Preview Settings scale v0.1865 (2026-11-13)
+
+- `test/page-setup.test.js`: ตรวจขนาด CSS และ SVG เท่ากับ Page Setup
+- `test/preview-settings-scale-runtime.js`: วัด SVG และขนาดฉลากจริงในสอง dialog ต่างกันไม่ถึง 0.01 px; ตรวจภาพจริงแล้ว
+- ผล unit 1,920 ผ่าน, legacy basic 3 ชุดผ่าน; รายงาน `test-results/preview-scale-all.log` และ `test-results/preview-scale-runtime.log`; ไม่ได้เปลี่ยนสเกลพิมพ์
+
+## Q-Label branding and SVG v0.1863 (2026-11-13)
+
+- `test/qlabel-launcher.test.js`: start/gui ใช้ launcher, เตรียม Q-Label.exe โดยคงต้นฉบับ
+- `test/barcode-font-page.test.js`: SVG ทุกแท็บ Font และ Outline width ใช้ pt
+- อัปเดตเทสต์แบรนด์เพื่อใช้ชื่อ Q-Label ตามคำขอ
+- ผล: unit 1,919 ผ่าน, legacy basic 3 ชุดผ่าน; เปิดทดสอบด้วย Q-Label.exe ผ่าน ตรวจ Windows ProductName/FileDescription/OriginalFilename และภาพ `test-results/qlabel-font-buttons.png` แล้ว
+- รายงาน `test-results/qlabel-brand-final.log`; ยังไม่ได้สร้าง installer ใหม่หรือพิมพ์จริง
+
+## Native Human Readable v0.1862 (2026-11-13)
+
+- `test/native-hri-page.test.js`: หน้าเต็มของ legacy barcode, เปิดไม่แปลงวัตถุ, แก้ Top/Prefix แล้วมีผล, ข้อมูล encoding คงเดิม
+- `test/native-hri-runtime.js`: Electron ตรวจ prefix และเปรียบเทียบแท่งก่อน/หลัง transforms ผ่าน พร้อมตรวจภาพจริง
+- Unit 1,915 ผ่าน; legacy basic 3 ชุดผ่าน; รายงาน `test-results/native-hri-all.log` และ `test-results/native-hri-runtime.log`; ยังไม่พิมพ์จริง
+
+## Point Size precision v0.1861 (2026-11-13)
+
+- `test/barcode-font-page.test.js`: ตรวจ 10.62992125984252 แสดง 10.63, ค่าล้นไม่บันทึก, ทศนิยม 12.34 และลูกศร 12.35
+- ผล: unit 1,914 ผ่าน, legacy basic 3 ชุดผ่าน, Electron ผ่าน; รายงาน `test-results/point-size-all.log` และ `test-results/point-size-runtime.log`; ไม่ได้พิมพ์จริง
+
+## Native Barcode Font v0.1859 (2026-11-13)
+
+- `test/barcode-font-page.test.js`: เพิ่มเคสบาร์โค้ดเดิมไม่ใช้ barcode_spec; Font เต็มและบันทึกค่า; Electron ผ่านและตรวจภาพ `test-results/native-font-page.png`
+- Full unit รอบนี้ 1,911 ผ่าน/1 ล้ม (`access-lazy`: PowerShell fixture crash); ผลตรวจซ้ำดูรายงานงาน; legacy basic 3 ชุดผ่าน
+
+## Properties icon colours v0.1858 (2026-11-13)
+
+- เปลี่ยน CSS สีไอคอนเฉพาะ SVG; unit 1,911 ผ่าน และ legacy basic 3 ชุดผ่าน; รายงาน `test-results/icon-colours-all.log`; ตรวจค่าสี computed style ยังไม่ได้ตรวจภาพในแอปจริง
+
+## Barcode Font page v0.1856 (2026-11-13)
+
+- ผลตรวจสุดท้าย: ทุก unit test 1,911 ผ่าน (รัน concurrency 8), legacy basic 3 ชุดผ่าน; `npm run test:basic` รอบแรกพบ 2 เคส ซึ่งแก้และตรวจซ้ำแล้ว รายงาน `test-results/font-final-all.log`
+- ตัวเลือกสี Font เป็นดำ/ขาว/ไม่มีพื้นหลังตามระบบ Zebra; ไม่ได้พิมพ์จริง
+
+- `test/barcode-font-page.test.js`: แก้ขนาด/สีบันทึกจริง และรายการฟอนต์ยังอยู่เมื่อสลับแท็บ; Electron `test/barcode-font-runtime.js` ผ่านขนาด 18 pt และสลับ Underline
+
+## Anchor dropdown v0.1855 (2026-11-13)
+
+- `test/anchor-dropdown-regression.test.js`: ตรวจเมนูอยู่ใน modal การเลือก Bottom Right พิกัดและสีสถานะเลือก; Electron `test/anchor-dropdown-runtime.js` คลิกจริง Bottom Right ผ่าน; เทสต์ Position เดิมยังล้มกรณีลากหลังปลดล็อก
+
+## Position decimal input v0.1854 (2026-11-13)
+
+- `test/position-controls-live.test.js`: ตรวจ 2.1494 ผ่าน validation และปุ่มเพิ่มค่าทำงาน; Electron ตรวจ Anchor/origin/layer ผ่าน แต่เคสลากหลังปลดล็อกล้ม
+
+## Border control contrast v0.1853 (2026-11-13)
+
+- `test/border-control-contrast.test.js`: ตรวจสถานะ enabled/disabled และกฎสีสำหรับช่อง Border; ยังไม่ได้ตรวจหน้าต่างแอปจริง
+
+## Position controls v0.1852 (2026-11-13)
+
+- `test/position-controls-live.test.js`: ตรวจเลือก Anchor, X step และมุมหมุน; ตรวจ Position ใน Electron ล้มเพราะตำแหน่ง/ลำดับ fixture ไม่ตรง
+
+## Live barcode color v0.1851 (2026-11-13)
+
+- `test/symbology-color-live.test.js`: ตรวจ input สีหลายครั้งส่งค่าไปยังบาร์โค้ดก่อนปิดตัวเลือก; ยังไม่ได้ตรวจหน้าต่างแอปจริง
+
+## Data Sources introduction v0.1850 (2026-11-13)
+
+- `test/object-properties-pages.test.js`: ตรวจเลือกหัวข้อเพื่อแสดงคำแนะนำ เลือกรายการเพื่อแก้ค่า และกลับมายังคำแนะนำ; ปรับเคสการเลือกเดิมตามพฤติกรรมใหม่
+- `test/object-data-sources-ui.test.js`: ตรวจแก้และบันทึกข้อมูลหลังเลือกรายการ; ยังไม่ได้ตรวจในหน้าต่างแอปจริง
+
+## Transform output visibility v0.1849 (2026-11-13)
+
+- `test/transform-output-visibility.test.js`: ตรวจซ่อนช่องว่างก่อนทดสอบและเมื่อผลว่าง แสดงผลเมื่อมีข้อมูล; ยังไม่ได้ตรวจในหน้าต่างแอปจริง
+
+## Data Source icon consistency v0.1848 (2026-11-13)
+
+- `test/source-icon-consistency.test.js`: ตรวจ SVG รายการ Data Source ก่อนและหลังเลือกจากหน้าต่าง Properties; ยังไม่ได้ตรวจหน้าต่างแอปจริง
+
+## Barcode source names v0.1847 (2026-11-13)
+
+- `test/barcode-source-name.test.js`: ตรวจชื่อจากข้อมูล การเติมเลขเมื่อซ้ำ ชื่อวัตถุ ชื่อกำหนดเอง และการอัปเดตใน Properties; ยังไม่ได้พิมพ์จริง
+
+## Barcode default data v0.1846 (2026-11-13)
+
+- `test/barcode-default-data.test.js`: ตรวจค่าเริ่มต้นและแหล่งข้อมูลแบบ embedded ของ Barcode, Code 39, Code 93, QR Code และ Data Matrix; ยังไม่ได้ตรวจพิมพ์จริง
+
+## Symbology specific options v0.1842 (2026-11-13)
+
+| ไฟล์ | รายละเอียด |
+| --- | --- |
+| `test/symbology-profiles.test.js` | (ใหม่ 5) ทุกตัวเลือกของทุกชนิดเข้ารหัสได้ ตัวเลือกเปลี่ยนสัญลักษณ์จริง Check digit ปิดเป็นค่าเริ่มต้นแต่เอกสารเก่าคงเดิม Telepen/Codabar ไปรษณีย์ไม่มี X dimension และ 2D ไม่มี Density/Height |
+| `test/symbology-options-extra.test.js` | (6) QR Error correction ตรงระดับ, ECI, GS1 Digital Link, Supplemental, White on black, Prefix ของ Data Matrix, check digit 5 แบบของ MSI, MaxiCode Mode 2/3 และ Data Source Wizard ของไปรษณีย์สร้างข้อมูลที่เข้ารหัสได้และปฏิเสธช่องผิด และ Ratio 2.0-3.0 เปลี่ยนความกว้างแท่งจริง และ Pharmacode ไม่มีกรอบ/สูงตาม Height, Bearer bars บนล่าง, DataBar Stacked ไม่มี Height |
+| `test/hri-options.test.js` | (11) VB script ปลอดภัยและหยุดลูปไม่รู้จบ, transform HR เรียงตามลำดับ BarTender, Placement/Alignment/Offset เปลี่ยนบิตแมปจริง, Visibility None/ว่าง, ตัวเลือกเฉพาะชนิด, หน้า Human Readable เขียน barcode_spec.hri และตรวจหน้าต่างย่อย และบั๊กจากการไล่ทุกชนิด: 2 มิติเริ่มที่ None, EAN/UPC คงตำแหน่งตัวเลข, ITF-14 ไม่ทับกรอบ, MaxiCode Auto และงานพิมพ์ Code 128 ที่ตั้งค่า HR หรือ White on black ใช้ภาพจากโปรแกรม และ MaxiCode มีตัวอักษร, VB script รันบน Windows Script Host |
+| `test/print-job-sweep.test.js` | (7) รายการระเบียนว่างไม่พิมพ์ฉลากเปล่า, serial ที่เริ่มด้วยศูนย์คงความกว้าง, ตัวอย่างหน้ากระดาษแนวนอนอ่าน viewBox ถูก และขนาดฉลากไม่เป็น 0/NaN และภาพบาร์โค้ดความละเอียดเครื่องพิมพ์ขนาดเท่าเดิม/ใช้เมื่อขนาดตรง, ข้อความฟอนต์ผ่านเส้นทางเครื่องพิมพ์ไม่กว้างเป็นพันจุด และ Darkness/Speed ต้องอยู่ในช่วงก่อนเป็น ~SD/^PR และเครื่องที่ calibrate ผิดความยาวไม่บีบภาพ ส่ง ^LL ตาม Page Setup |
+| `test/database-date-text.test.js` | (ใหม่ 2) วันที่จากฐานข้อมูลเป็นรูปแบบ 2026-01-02 (มีเวลาเมื่อมี) และ Excel นำเข้าวันที่ไม่ขึ้นกับเขตเวลาของเครื่อง |
+| `test/page-setup-unit-switch-runtime.js` | (ใหม่ 1, สคริปต์ Electron) สลับหน่วย cm/mm/in ใน Page Setup ค่ามิลลิเมตรของกระดาษ margin และฉลากไม่เพี้ยน และตัวเลือกหน่วยกดได้ทุกช่อง |
+| `test/page-setup-unit-select-runtime.js` | (ใหม่ 1, สคริปต์ Electron) กดคีย์จริงที่ตัวเลือกหน่วยใน Page Setup แล้วหน่วยเปลี่ยนและคงที่ ค่ามิลลิเมตรไม่เพี้ยน |
+| `test/ui-fixes-sweep.test.js` | (ใหม่ 4) Preview ไม่รอเครื่องพิมพ์, แถบ Preview ใช้คำและซ่อนหน้าเมื่อมีหน้าเดียว, ช่อง Line แสดงหน่วยไม่มีลูกศร, ลากจาก Insert ไม่ถูกกล่องแก้ไขข้อความรับไว้ |
+| `test/insert-drag-text-editor-runtime.js` | (ใหม่ 1, สคริปต์ Electron) ลากจริงจากแท็บ Insert ลงฉลากทั้งตอนเปิดและไม่เปิดกล่องแก้ไขข้อความ วัตถุถูกวาง |
+
+## Full BarTender list, small-X fixes v0.1841 (2026-11-13)
+
+| ไฟล์ | รายละเอียด |
+| --- | --- |
+| `test/barcode-symbology-list.test.js` | (แก้) ครบ 75 รายการ ลำดับตาม BarTender ชนิดที่ยังไม่มีตัวเข้ารหัส 15 ชนิดเป็นสีเทา |
+| `test/barcode-symbology-samples.test.js` | (เพิ่ม 2) EAN-2/EAN-5 เข้ารหัสได้ที่ X 3.28 mils และ HRI ในบิตแมปคิดขนาดจริง |
+
+## BarTender symbology list v0.1840 (2026-11-13)
+
+| ไฟล์ | รายละเอียด |
+| --- | --- |
+| `test/barcode-symbology-list.test.js` | (แก้) รายการ Symbology ตรงกับรายการของ BarTender ทั้งชื่อ ลำดับ และทุกรายการมีตัวเข้ารหัส |
+
+## Symbology list and round-trip v0.1839 (2026-11-13)
+
+| ไฟล์ | รายละเอียด |
+| --- | --- |
+| `test/barcode-symbology-list.test.js` | (ใหม่ 2) ลำดับชื่อ Symbology แบบ BarTender และถอดรหัสบาร์โค้ด 20 ชนิดกลับมาตรงข้อมูล |
+
+## Barcode symbology samples v0.1838 (2026-11-13)
+
+| ไฟล์ | รายละเอียด |
+| --- | --- |
+| `test/barcode-symbology-samples.test.js` | (ใหม่ 2) ข้อมูลตัวอย่างของทุกชนิดบาร์โค้ดเข้ารหัสได้ และชนิดที่รูปแบบข้อมูลต่างกันมีตัวอย่างต่างกัน |
+
+## Window title without version v0.1837 (2026-11-13)
+
+- `test/app-branding.test.js` และ `test/version-display.test.js` แก้ 5 ข้อ: ชื่อหน้าต่างเป็น Q Label ไม่มีเวอร์ชัน
+
+## Background controls hidden without a background v0.1836 (2026-11-13)
+
+- `test/text-resize-release.test.js` เพิ่ม 1: ตรวจโค้ดซ่อน/แสดงปุ่มจัดการพื้นหลังตามสถานะ editing.background
+
+## Page Setup Wizard, fit paper, text resize release v0.1835 (2026-11-13)
+
+| ไฟล์ | รายละเอียด |
+| --- | --- |
+| `test/page-setup-wizard.test.js` | (ใหม่ 7): ปุ่ม Wizard เปิดได้ Finish ด้วย stock สำเร็จรูปและแบบกำหนดเอง ตรวจค่าศูนย์ ยกเลิกไม่แตะเอกสาร โหลดสคริปต์ต่อจาก page-setup.js และ Fit paper to layout |
+| `test/text-resize-release.test.js` | (ใหม่ 1): โค้ดปล่อยเมาส์ของการ resize ข้อความปรับกรอบกลับตรงกับที่ลาก |
+- test/page-setup.test.js และ test/page-setup-runtime.js แก้ข้อกำหนดเดิมว่าปุ่ม Wizard ต้อง disabled เป็นต้องใช้งานได้
+
+## Delete button rule and dev exe brand v0.1834 (2026-11-13)
+
+- test/ribbon-availability.test.js (เพิ่ม 2): ปุ่ม selection-bound ใช้กฎเดียวกับ deleteSelectedElement และ npm start ประทับแบรนด์ electron.exe ผ่าน prestart/pregui
+
+## Print alert always visible v0.1833 (2026-11-12)
+
+- ยังไม่ได้เพิ่มเทสต์และยังไม่ได้รัน npm run test:basic หลังแก้ (ค้างอยู่); ตรวจด้วยสคริปต์ Electron ชั่วคราวเท่านั้น
+
+## Layout error names the short side v0.1832 (2026-11-12)
+
+- test/print-regressions.test.js (เพิ่ม 1): ข้อความ error ระบุเฉพาะด้านที่ไม่พอ (ความสูง) ตัวเลขที่ต้องการและที่มี ในหน่วยนิ้วหรือมม. และไม่มีคำว่า Fit template size; ล้มกับข้อความเดิม
+- ช่องว่าง: ไม่ได้เปิดดูในหน้าต่างพิมพ์จริง
+
+## Gap captions follow the unit v0.1831 (2026-11-12)
+
+- test/page-gap.test.js (เพิ่ม 1): คำบรรยาย margin และ tab เป็น mm โดยปริยาย และเป็น in เมื่อผู้ใช้ตั้งนิ้ว ไม่มี mm เหลือ; ตรวจ mutation แล้ว
+- ช่องว่าง: ไม่ได้เปิดดูใน Electron จริง
+
+## Preview Settings matches Page Setup v0.1830 (2026-11-12)
+
+- test/page-setup.test.js (เพิ่ม 1): SVG และคำอธิบายของ Preview Settings ตรงกับ Page Setup แท็บ Layout (ทำ id ให้เหมือนกันก่อนเทียบ); ตรวจ mutation แล้ว
+- ช่องว่าง: ไม่ได้เปิดดูใน Electron จริง
+
+## Equal left and right paper margin on every tab v0.1829 (2026-11-12)
+
+- test/page-setup.test.js (เพิ่ม 1): ทุกแท็บ Page Setup เว้นขอบกระดาษซ้ายขวาเท่ากันรอบป้าย; ตรวจ mutation แล้ว
+- ช่องว่าง: ไม่ได้เปิดดูใน Electron จริง
+
+## Gap button toggles like grid v0.1828 (2026-11-12)
+
+- test/page-gap.test.js: แก้เทสต์ toggle ให้เป็น Show gap (ไม่เน้น) เมื่อซ่อน และ Hide gap (เน้น) เมื่อแสดง
+- Electron runtime (ไม่ใช่ unit): page-gap-runtime.js และ new-project-runtime.js ปรับตามรูปแบบใหม่; page-gap-runtime ยังล้มที่ลูกศรวัดระยะใน Page Setup (ไม่เกี่ยวกับปุ่ม)
+
+## Grid dots and gap edges visible v0.1827 (2026-11-12)
+
+- test/design-grid.test.js (เพิ่ม 1): จุดกริดไม่เล็กกว่า minRadiusMm และไม่ชนกัน (ล้มเมื่อถอดโค้ด); แก้ context ของ gridSVG ให้มี editorOverlayPixelsPerMm
+- test/page-gap.test.js (เพิ่ม 1): แถบขอบกระดาษใช้สีเทาและเส้นขอบเดียวกับแถบ gap
+- ช่องว่าง: ไม่ได้เปิดดูใน Electron เพื่อเทียบภาพ
+
+## All basic tests green v0.1826 (2026-11-12)
+
+- ผลรัน npm run test:basic ดูท้ายงาน; เทสต์ที่ปรับ: source-wizard, formatting-capabilities, font-family-catalog, native-text-layout, preview-text-italic (assertion สูตร), object-raster (เทสต์เดิมผ่านหลังแก้โค้ด)
+- ไม่ได้ลบเทสต์ใด; เทสต์ live color drag เปลี่ยนเป็นตัวตรวจไม่มี colour picker ตามนโยบาย Zebra ขาวดำ
+
+## All Page Setup tabs match Layout cells v0.1825 (2026-11-12)
+
+- `test/page-setup.test.js` (เพิ่ม 1): ทุกแท็บยกเว้น Shape วาดเซลล์เท่าแท็บ Layout; ตรวจ mutation แล้ว
+- ช่องว่าง: ไม่ได้เปิดดูใน Electron จริง
+
+## Layout and Page previews agree v0.1824 (2026-11-12)
+
+- `test/page-setup.test.js`: เทสต์ใหม่ "Layout and Page tabs draw the same label cells" (ล้มก่อนแก้); แก้ assertion เดิมของแท็บ Page ให้เท่าเซลล์แท็บ Layout ตามคำขอผู้ใช้; ตรวจ mutation แล้ว
+- ช่องว่าง: ไม่ได้เปิดดูใน Electron จริง; แท็บอื่นนอกจาก Page ไม่เปลี่ยน
+
+## Page tab roll preview shows every row v0.1823 (2026-11-12)
+
+- `test/page-setup.test.js` (เพิ่ม 1): หน้า 70 x 49.6 มม. Template manual 2 แถว แท็บ Page แสดงสองเซลล์และทุกแถวอยู่ในกรอบตัวอย่าง; ตรวจ mutation แล้วล้มเมื่อถอดโค้ดแก้
+- ช่องว่าง: ไม่ได้เปิดดูในหน้าต่าง Electron จริง
+
+## Database toolbar wrap and anchor picker v0.1822 (2026-11-12)
+
+- `test/object-anchor-picker.test.js` (2): Anchor ใช้เมนู SVG มาตรฐาน และแถบเครื่องมือ Database Setup ขึ้นบรรทัดใหม่
+- `test/database-manager-layout-runtime.js` (Electron): วัดแถบเครื่องมือเทียบแถบด้านซ้าย
+- ช่องว่าง: ยังไม่ได้เปิดเมนู Anchor ใน Electron
+
+## Database Setup pane clipping v0.1821 (2026-11-12)
+
+- `test/database-manager-layout.test.js` (1): กฎ CSS ให้แถบ error ไม่ยืดและซ่อนเมื่อว่าง
+- `test/database-manager-layout-runtime.js` (Electron, ไม่ใช่ unit): เปิด Database Setup ผ่าน DatabaseSetupUI.open() พร้อม database_connection แล้ววัดขนาด panes (layout 572 px, main ไม่มี overflow)
+- ช่องว่าง: ยังไม่ตรวจปุ่มเครื่องมือด้านซ้ายที่ถูกตัดขวา
+
+## Idle gap follows the other gap v0.1820 (2026-11-12)
+
+- `test/page-setup.test.js` (เพิ่ม 1): แถวเดียวสองแถว/คอลัมน์เดียวสองคอลัมน์ ช่อง gap ที่ปิดอยู่ตามค่าช่องที่แก้ทั้งใน editing.page และค่าที่แสดง; หลายแถวหลายคอลัมน์ยังแยกกัน; ตรวจ mutation แล้วเทสต์ล้มเมื่อถอดโค้ดแก้
+- ช่องว่างที่บันทึกไว้: ไม่ได้กดทดสอบในหน้าต่าง Electron จริง
+
+## Sticker size ruler templates v0.1819 (2026-11-12)
+
+- `test/sticker-ruler.test.js` (8): ตำแหน่งขีด mm และ 1/16 นิ้ว, ความยาวขีด, ตัวเลข, ทุกวัตถุอยู่ในป้ายและเป็นสีดำ, ชื่อ Box/Text ไม่ซ้ำ, ขนาดเล็กเกินและหน่วยผิดถูกปฏิเสธ, การ์ดคลัง 2 ใบ, ตัวช่วยสร้างสเกลใหม่ตามขนาดที่เลือก, งานพิมพ์ไม้บรรทัด 1:1 (ไม่ fit, ไม่ใช้ calibration/photo alignment, ขีด 70 มม. อยู่ที่จุด 1680), ป้ายทั่วไปยังใช้ calibration และ fit เดิม
+- `test/own-template-library.test.js`: ยอมให้มีห้าแบบป้ายบวกไม้บรรทัดสองแบบ และตรวจว่าไม้บรรทัดพิมพ์ขนาดจริง
+- `test/template-library-switch.test.js`: จำนวนการ์ดนับจากคลังจริง (7) แทนเลขคงที่ 5
+- ผล `npm run test:basic` หลังแก้: 1845 ทดสอบ ล้ม 12 ก่อนแก้ `template-library-switch` (เหลือ 11 รายการเดิมที่รอตัดสินใจจาก v0.1818)
+- ตรวจใน Electron (runtime ไม่ใช่ unit): `npx electron test/sticker-ruler-runtime.js` rasterize ไม้บรรทัดด้วย renderer จริงที่ 24 จุด/มม. ขีดครบทุกอัน คลาดไม่เกิน 1.1 จุด
+- ช่องว่างที่บันทึกไว้: ไม่ได้พิมพ์จริง; ไม่ได้กดผ่านหน้าต่าง Label templates และตัวช่วยใน UI
+
+## Failing basic tests triage v0.1818 (2026-11-12)
+
+- ก่อนแก้: 96 ล้มจาก 1832 (รันสรุปที่ v0.1817) หลังแก้ ดูผลรันล่าสุดท้ายงาน; ยังล้ม 11 รายการเพราะต้องตัดสินใจพฤติกรรม (ไม่ได้ลบหรือลดเงื่อนไข): `source-wizard` (ชื่อแหล่งข้อมูลซ้ำ 2), `formatting-capabilities` (5), `font-family-catalog` (1), `native-text-layout` (1), `preview-text-italic` (1), `object-raster` (1)
+- เทสต์ที่แก้พฤติกรรมในโค้ด: `object-value-tree` (บรรทัดค้างและ `listsElement`), `live-time-editor` (`now`), `insert-sidebar-collapse` (`--insert-sidebar-inset`)
+- เทสต์ harness ที่ปรับ: `save-as-end-to-end`, `new-document-shortcut`, `object-data-sources-ui` (DOM และ stub ของโค้ดเริ่มต้นที่อยู่ในช่วงที่ตัดมา eval), `editor-selection-render`, `editor-undo-inline-text`, `object-selection-name`, `source-output-parity`, `barcode-inline`, `workspace-layout-persistence`
+- เทสต์ที่อัปเดตให้ตรงกับพฤติกรรมปัจจุบัน: `barcode-catalog`, `stroke-width-control`, `document-icon-geometry` (accent เขียว), `navbar-collapse`, `ribbon-availability`, `ribbon-color-icons`, `text-style-buttons-select-mode`, `formatting-active-border`, `svg-artwork`, `text-frame-horizontal`, `database-online-retired`, `print-regressions` (Ctrl+P ผ่านตัวเร่งความเร็วของเมนูหลัก)
+
+## Page wider than template: no squeeze v0.1817 (2026-11-12)
+
+- `test/print-live-length.test.js` (7): เพิ่มกรณี Page 70 มม. มีขอบข้างละ 2.03 มม. และ Template 65.94 มม. ความกว้างที่ใช้ปรับให้พอดีเป็น 70.0024 มม. (ความกว้าง Page ไม่ใช่ Template), ภาพ 1680 x 1191 จุดไม่ถูกบีบ, `^PW1680` และ `^FO0,0^GFA,…,210` (1680 จุดต่อแถว); กรณีเครื่องที่ไม่เคยอ่านโปรไฟล์ไม่ถามเครื่องตอนพิมพ์
+- ช่องว่างที่บันทึกไว้: ไม่ได้พิมพ์จริงหลังแก้; ไม่ได้กดผ่าน UI ของ Electron
+
+## Live printer label length v0.1816 (2026-11-12)
+
+- `test/print-live-length.test.js` (5): prepare ในโหมด Automatic อ่านความยาวจากเครื่องจำลองบน loopback เมื่อค่าถูกจำไว้ใต้ชื่อเครื่องอื่น แล้วบันทึกใต้เครื่องที่เลือก (1191 จุด, `print_media.height_mm` = 1191/24, fit `fill`) โดยไม่แก้ค่าของเครื่องอื่น; แทนค่าเก่า 1183 และถามแค่ `zpl.label_length` เมื่อค่าเท่ากัน; `print()` รีเฟรชก่อนส่ง; Manual และ Print to file ไม่ถามเครื่อง; เครื่องไม่ตอบยังเตรียมงานได้; ไม่มีคำสั่ง `~JC`/`^XA` ไปที่เครื่อง
+- ตรวจแบบอ่านอย่างเดียวกับเครื่อง ZT411 จริงที่ 192.168.1.5 (สคริปต์ชั่วคราว ไม่ส่งงาน): โปรไฟล์ถูกบันทึกใต้ "ZDesigner ZT411-600dpi ZPL" และงานกราฟิกเต็มหน้าถูกปรับเป็น 1776 x 1191 จุด
+- ช่องว่างที่บันทึกไว้: ไม่ได้พิมพ์จริงหลังแก้; ความกว้างของสติ๊กเกอร์ยังไม่ยืนยัน; ไม่ได้กดผ่าน UI ของ Electron
+
+## One sheet, one label: ป้ายเต็มกระดาษและ Preview/PDF/พิมพ์ตรงกับหน้าจัดการ (2026-11-06)
+
+เมื่อ Page Setup เปิด "Use separate paper size" และมี 1 แถว 1 คอลัมน์ ป้ายคือทั้งแผ่น (กระดาษหักขอบหน้า) ขนาด template จึงต้องตามกระดาษเสมอ เดิมถ้า template ค้างเป็นขนาดเก่า (เช่น 33.3 x 22.7 มม. บนกระดาษ 75 x 53 มม.) หน้า Print Preview, PDF และงานพิมพ์ถูกตัดที่ขนาด template ทำให้งานอยู่แค่มุมซ้ายบน Stock จากแค็ตตาล็อก (`template.stock.paper_width_mm`) ยังคงขนาดป้ายของตัวเอง เพราะมี 763 แบบที่ม้วนกว้างกว่าป้าย
+
+- `test/sheet-fit.test.js` (ใหม่, 10 เคส): `PrintGeometry.sheetLabelSize` คืนกระดาษหักขอบ (ขอบซ้ายขวาบนล่างแยกกัน) และคืน null เมื่อไม่มี page แยก, หลายแถวหรือคอลัมน์, ขอบกินทั้งป้าย หรือไม่รู้ขนาดกระดาษ; `fitTemplateToSheet` ปรับ template ที่เล็กกว่ากระดาษและขยายงานตาม (กล่อง x/y/กว้าง/สูง/ความหนาเส้น, ตัวอักษรขยายสัดส่วนเดียว, ขนาดฟอนต์รายตัวอักษร `text_runs`, บาร์โค้ด, ทุกหน้า/ทุก design ของเอกสารหลายหน้า) โดยไม่แก้ต้นฉบับ, ทำซ้ำแล้วไม่เปลี่ยนอีก (idempotent), ความต่างปัดเศษ 0.01 มม. ไม่นับ, ตัวเลือก `scaleArtwork:false` และขนาดเดิมเป็น 0 ได้แค่ตั้งขนาด; วนทุก stock แค็ตตาล็อกที่เป็นป้ายเดี่ยว 4,440 แบบ (275 แบบม้วนกว้างกว่าป้าย) ต้องไม่ถูกแตะ; เช็กว่า `openEditor` เรียกซ่อม และ `readPageSetup` เรียกให้ป้ายตามกระดาษ
+- `test/page-setup.test.js` (เพิ่ม 4 เคส เป็น 59): 1 แถว 1 คอลัมน์ ป้ายตามกระดาษและขอบ (Set Manually หรืออัตโนมัติ), ช่อง Width/Height ใน Layout ถูกล็อกพร้อมข้อความบอกว่าไปแก้ที่แท็บ Page, ขอบขวา/ล่างตามขอบซ้าย/บน; หลายคอลัมน์ ขนาดป้ายยังเป็นของผู้ใช้และแก้ได้ แล้วกลับเป็น 1 คอลัมน์ป้ายกลับไปเต็มแผ่น; เลือกขนาดกระดาษจากรายการแล้วป้ายตาม; เปลี่ยนขนาดกระดาษแล้วกด OK ขึ้นหน้าต่าง Scale Templates และ Yes ขยายงานตาม
+- `test/native-text-layout.test.js` (เพิ่ม 1 เคส): กรอบเขียวอ่อนของกล่องข้อความ (`text_box_border` จากพรีเซ็ตเครื่องมือข้อความ) เป็นตัวช่วยออกแบบ ไม่วาดในหน้า Preview/PDF/พิมพ์ (editor ซ่อนอยู่แล้ว ส่วนภาพที่พิมพ์ตัดสีอ่อนทิ้ง) แต่ภาพตัวอย่างบนไทล์เครื่องมือยังมีกรอบ; ตัวอักษรยังถูกวาดครบ
+- `test/template-scaling.test.js` (ไม่แก้ไฟล์): ยังผ่านหลังเพิ่ม `text_runs` ในรายการที่ขยายขนาดฟอนต์ (เคสใหม่ของเรื่องนี้อยู่ใน `test/sheet-fit.test.js`)
+- Electron runtime: `npx electron test/sheet-parity-runtime.js` -> `Sheet parity runtime: PASS` (appData ชั่วคราว) เปิดไฟล์เก่า (template 33.3 x 22.7 มม. บนกระดาษ 75 x 53 มม.) แล้วเช็ก 4 ข้อ: (1) openEditor ซ่อมเป็น 75 x 53 และงานขยายตาม, sheet ของ editor (`viewBox`) เท่ากระดาษ; (2) หน้า PDF/Preview ขนาดหน้า, `viewBox` และ clip ของป้ายเท่ากระดาษ; (3) ภาพที่พิมพ์ (`rasterizePrintGraphic`) ขอบกล่องซ้าย/บน/ขวา/ล่างตรงกับตำแหน่งในหน้าจัดการภายใน 0.35 มม.; (4) ขอบกระดาษ 1.27/2 มม. ทุกมุมมองเลื่อนตามขอบเท่ากัน. รันสคริปต์เดียวกันกับ worktree ของ HEAD ก่อนแก้ ล้มที่ข้อ (1) (`template fills the sheet: {"w":33.3,"h":22.7,...}`)
+- ตรวจด้วยตาในแอปจริง (ภาพ editor / PDF / bitmap พิมพ์ ของไฟล์ทดสอบที่ใกล้ของผู้ใช้): ตำแหน่งตัวหนังสือโค้งตรงกันทั้งสามมุมมอง
+- ข้อจำกัด: ไม่ได้พิมพ์กับเครื่อง Zebra จริงและไม่ได้วัดด้วยไม้บรรทัดบนป้ายจริง; กล่องที่ผู้ใช้วาดใหญ่กว่า sheet เดิม (เลยขอบขวา/ล่างราว 0.1 นิ้ว) ยังถูกตัดที่ขอบกระดาษตอนพิมพ์เหมือนที่ editor แสดงว่าเลยขอบ
+
+## Barcode proportions, Inverse layer, menus (2026-11-06)
+
+- `test/barcode-catalog-aspect.test.js`: ตระกูล 2D/stacked/composite ทุก symbology ใน catalog (107 แบบ) ต้องมีสัดส่วน bitmap ตรงตาราง module (QR/Aztec/HIBC Aztec/DataMatrix เป็นสี่เหลี่ยมจัตุรัส) เมื่อตั้ง X dimension และ bar height; ความกว้างจริง = จำนวน module x X dimension; linear ยังใช้ bar height ตรวจใน Electron: Inverse ที่วางทับ QR 2 ตัวถูกจัดไว้ใต้ทั้งสอง, เมนู Text actions ไม่มี scrollbar แนวนอน, เมนูหน้า template ไม่มี Rename (F2 ยังใช้ได้)
+
+## Remove the BarTender import stack v0.1804 (2026-11-06)
+
+ถอดโค้ดนำเข้าไฟล์ .btw ออกจากแอป (commit แยก) เทสต์ของโค้ดนั้นถูกลบพร้อมกัน ส่วนที่เหลือถูกแก้ให้ใช้เทมเพลตของ Q LABEL
+
+- ลบ 21 ไฟล์ (191 เคส) ที่ทดสอบโมดูลที่ถูกถอด: `test/a4a-native-package.test.js`, `test/bartender-cloud-templates.test.js`, `test/btw-draft-library.test.js`, `test/btw-library-import.test.js`, `test/btw-metadata.test.js`, `test/btw-native-data-sources.test.js`, `test/btw-native-document.test.js`, `test/btw-native-format-inventory.test.js`, `test/btw-native-forms.test.js`, `test/btw-native-object-converter.test.js`, `test/btw-native-package-builder.test.js`, `test/btw-native-package.test.js`, `test/btw-native-source-converter.test.js`, `test/btw-object-package.test.js`, `test/btw-preview.test.js`, `test/draft-library-layout.test.js`, `test/draft-sheet.test.js`, `test/library-large-picture.test.js`, `test/library-reopen.test.js`, `test/library-template-files.test.js`, `test/library-template-opening.test.js`
+- `test/template-library.test.js` (แก้): `gui/main.js` และ `gui/preload.js` ไม่มีช่อง `bartender-template-cloud`, `ensure-bartender-library-btw`, `ensureBarTenderLibraryBtw`, `openBarTenderTemplateCloud` และไม่อ้างไฟล์ `.btw`; ป้าย ZT410 ยังตรวจเหมือนเดิม (ลบ 2 เคสเรื่อง URL ดาวน์โหลดและแผนที่โฟลเดอร์อุตสาหกรรม)
+- `test/template-library-switch.test.js` (แก้): ค่า `QLabelBrandUi` มี `templateLibraryEnabled=true` และไม่มีคีย์ที่ขึ้นต้นด้วย bartender หรือ btw; หน้าต่างเลือกเทมเพลตปิดแล้วไม่สร้าง dialog, เปิดแล้วมี 5 การ์ด (ลบ 2 เคสเรื่องดาวน์โหลดไฟล์)
+- `test/printer-resolution.test.js` (แก้): ลบ 10 เคสของตัวช่วยสร้างที่ใช้ draft, native package และภาพจากแค็ตตาล็อก พร้อมตัวช่วย `draftLibraryFile`, `finishDraftLibrary` และ stub `ensureBarTenderLibraryBtw` ในชุดทดสอบ; เขียนใหม่ให้ใช้เทมเพลตของ Q LABEL: ภาพตัวอย่างเป็น `data:image/svg+xml` วาดจากวัตถุ, caption Page Size / Template Size ไม่มีทศนิยม 0 และคงเศษจริง (3.5 x 1.25), ขนาดละเอียดไม่ปัดเป็น 0.1 นิ้ว, Finish คัดลอกวัตถุและเอกสารไม่มีคีย์ bartender/btw, รายการที่ไม่ใช่ของ Q LABEL ถูกปฏิเสธและ Next/Finish ปิด
+- `test/picture-ink-preview.test.js` (แก้): ลบเคสที่อ่านซอร์สของ `btw-draft-library.js`
+- `test/unsaved-document.test.js` (แก้): ลบ 2 เคสเรื่องการเติมบาร์โค้ดทีหลังของเอกสารไลบรารีเก่า (โค้ด `encodeLibraryDecomposedBarcodes` ถูกถอด)
+- ตรวจ mutation 8 จุดใน worktree แยก (ทำลายโค้ดแล้วเทสต์ที่เขียนหรือเขียนใหม่ต้องแดง): ยอมรับรายการที่ไม่ใช่ของ Q LABEL, ชื่อฟังก์ชันภาพตัวอย่าง, ช่อง preload เก่ากลับมา, ใช้ array เดียวกับไลบรารีแทนสำเนา, คีย์ `bartender_library_template` กลับมา, ค่า brand มีคีย์ bartender, ปัดขนาดเป็น 0.1 นิ้ว, caption มีทศนิยม 0 ผลคือแดงครบทั้ง 8
+- Electron runtime (นอก repo): `sweep-own.js` เปิดเทมเพลตของ Q LABEL ทั้ง 5 ใบผ่านตัวช่วยสร้าง วาด แก้ข้อความ undo บันทึก ไม่มี error; `wizard-check.js` ตรวจภาพตัวอย่างและข้อความใต้ตัวเลือก Library ในตัวช่วยสร้าง และเปิดเอกสารเก่าที่มี `bartender_library_template` ได้โดยไม่ต่อเครือข่าย
+
+## Per-character text formatting (2026-11-06)
+
+- `test/text-runs.test.js`: สร้าง/แยก/รวมช่วงสไตล์รายตัวอักษร (`text_runs`), สลับเปิด-ปิดตามข้อความที่เลือก, ค่า false ที่ override ค่าวัตถุ, ช่วงตามข้อความเมื่อพิมพ์หรือลบ และการเชื่อมกับ index.html/แถบเครื่องมือ/ตัวแก้ไขข้อความ ตรวจใน Electron: เลือกอักษรหนึ่งตัวแล้ว Italic/Bold/Underline/ขนาดเฉพาะตัว, พิมพ์ต่อท้าย, ปิดแล้วเปิดใหม่, บันทึกแล้วโหลดคืน และภาพพิมพ์ (raster) ต่างจากแบบไม่มีช่วงสไตล์ ยังไม่ได้ทดสอบพิมพ์จริง
+
+## RFID Encoder v0.1802 (2026-11-05)
+
+- `test/rfid-encoder.test.js`: ค่าเริ่มต้นและรายการตัวเลือกตามภาพ BarTender, ค่าเริ่มต้น Error Handling, เลือกเทคโนโลยีสำหรับวัตถุถัดไป, ตรวจข้อมูล hex, ZPL `^RFW,H` ของ EPC/User/Attribute Bits, ข้อมูลผิด/scheme ที่ยังไม่รองรับหยุดพิมพ์, ข้อมูลว่างและวัตถุที่ปิดไม่เขียนแท็ก, ชื่อ "RFID Encoder N", การเชื่อมปุ่ม Insert/ตัวแสดงผล/หน้า Properties/เส้นทางพิมพ์ภาพ
+- ตรวจใน Electron (สคริปต์ชั่วคราว ไม่ได้เก็บใน test/): ปุ่มและเมนู Encoder, คลิกแล้ววาง, เทคโนโลยี ISO ถูกวาง, หน้า RFID/Security/Error Handling/Data Sources, บันทึกแล้วโหลดกลับ, `rasterizePrintGraphic` ยังเก็บวัตถุ rfid ไว้ ยังไม่ได้ทดสอบกับเครื่องพิมพ์จริง
+
+## Aligned text selection v0.1801 (2026-11-05)
+
+- `test/text-aligned-frame-runtime.js` และ `--center`: ตรวจกรอบของข้อความชิดขวา/กึ่งกลาง ขณะพิมพ์ และรักษากรอบ Wrapped
+- `test/text-aligned-gesture-runtime.js` พร้อม `--west`, `--center`: ตรวจการย้ายและลากขอบทั้งสองฝั่งโดยรักษาข้อความและขอบตรงข้าม
+
+## Own template library v0.1803 (2026-11-05)
+
+- `test/own-template-library.test.js`: ไม่เกิน 5 เทมเพลต, id ไม่ซ้ำ, ขนาดนิ้วกับ mm ตรงกัน, ทุกวัตถุอยู่ในป้ายและชื่อไม่ซ้ำ, บาร์โค้ดเข้ารหัสได้และมี bitmap ถูกต้อง, SSCC เลขตรวจถูก, ไม่มีชื่อ BarTender/Seagull/แบรนด์อื่น/.btw, ไม่มีสีนอกจากดำ/none, สตาร์ตอัปโหลดไลบรารีของเราไม่ใช่แค็ตตาล็อกเดิม, หน้าต่างแสดงเฉพาะ 5 ใบ (แม้มีแค็ตตาล็อกภายนอก) และทุกใบ Editable
+- `test/printer-resolution.test.js` (เพิ่ม): เทมเพลตของเราเปิดโดยไม่ดาวน์โหลด Finish คัดลอกวัตถุเป็นของเอกสาร (แก้เอกสารไม่กระทบไลบรารี) ไม่มี `bartender_library_template`; เทมเพลตจากแค็ตตาล็อกภายนอกถูกปฏิเสธและ Finish ไม่ได้
+- `test/template-library-switch.test.js` (แก้): ค่าที่ส่งมาคือเทมเพลตภายนอกปิด และไลบรารีของเราเปิด
+- Electron runtime (นอก repo): `sweep-runtime.js` รุ่นปรับให้อ่านไลบรารีของเรา 5 ใบ เปิด วาด แก้ undo บันทึก เปิดกลับ ผ่านครบ
+
+## Template library switched off v0.1800 (2026-11-05)
+
+ปิดการใช้ Template library และถอดข้อมูลเทมเพลตที่ได้จาก BarTender ออกจากแอป (commit แยก `a3eed5d9`) unit tests ด้านล่างคือการป้องกันถอยหลัง ไม่ได้ลองกดจริงใน Electron
+
+- `test/template-library-switch.test.js`: ค่าเริ่มต้นปิดทั้งสองที่ (`lib/qlabel-brand-ui.js`, `gui/qlabel-brand-ui.js`), `ensureLibraryBtwFile` ตอนปิดไม่ยิง request ไม่เขียนแคช ทั้งแหล่ง cloud และ local, เปิดด้วย `{enabled:true}` แล้วดาวน์โหลดได้, หน้าต่างเลือกเทมเพลตตอนปิดไม่ถูกสร้างและคืน cancel, ตอนเปิดสวิตช์ทำงานเดิม
+- `test/printer-resolution.test.js` (เพิ่ม): ตัวช่วยสร้างเอกสารตอนปิดสวิตช์ปิดตัวเลือก Template library และปุ่ม Select, เลือก Blank, ไม่เปิดคลัง
+- `test/template-browser.test.js`, `test/library-card-status.test.js`, `test/library-template-files.test.js`: เทสต์เดิมของหน้าต่างและการดาวน์โหลดเปิดสวิตช์เองในชุดทดสอบ (`templateLibraryEnabled=true`, `{enabled:true}`)
+- `test/library-draft-pack.test.js`: ตัดเทสต์สองข้อที่ตรวจแพ็กที่ส่งไปกับแอป (ถอดแพ็กแล้ว) เหลือเทสต์ตัวอ่านและตัวสร้างแพ็กที่ไม่มีข้อมูล
+
+## Label templates open and edit v0.1799 (2026-11-05)
+
+ทดสอบการกดเทมเพลตจริงทั้ง 480 ใบผ่านเส้นทางเดียวกับผู้ใช้ (New Document, Select template from library, การ์ด, Finish, editor) ด้วย Electron script นอก repo และ profile ชั่วคราว ผลอยู่ใน `D:/QLabel-agent-work/template-sweep-20261104/` ส่วน unit tests ด้านล่างคือการป้องกันถอยหลังของต้นเหตุที่แก้ ไม่ได้พิสูจน์ความเร็ว UI หรือผลพิมพ์จริง
+
+- `test/library-template-files.test.js`: ดาวน์โหลด BTW หลุดกลางทาง, ไม่ใช่ไฟล์ BTW, เซิร์ฟเวอร์ค้าง (timeout), แคชเสีย และชื่อแคชแยกตามแหล่ง ต้องไม่ค้าง ไม่เก็บไฟล์ครึ่งเดียว และคลิกครั้งถัดไปต้องสำเร็จ
+- `test/library-template-opening.test.js`: ขนาดแม่แบบหน่วย mm/cm/ทศนิยมจุลภาค, ขนาด label ที่ไฟล์กำหนดไม่ถูกแทนด้วยขอบวัตถุหรือสต็อกที่เดา, วัตถุที่ไม่พิมพ์ไม่ทำให้ label โต, fit ครั้งเดียว (`draft_fitted`) เปิดไฟล์ที่บันทึกแล้ววัตถุไม่ขยับ, ค่าตัวอย่างจาก source ชนิด Object/Script/Date/Time/PrintJob และ source ที่มี transform/culture/เงื่อนไข/ฐานข้อมูลที่ยังประเมินไม่ได้, บาร์โค้ดที่แปลงไม่ได้ยังคง symbology, รายการ placeholder
+- `test/library-draft-pack.test.js`: แพ็ก export ของเทมเพลต (brotli) ให้ draft เท่ากับโฟลเดอร์ export, ไฟล์เสียไม่ทำให้พัง, ดัชนีชื่อไฟล์, รูปทรง label จากไฟล์ (เหลี่ยม/โค้ง/วงรี) และแพ็กที่ส่งไปกับแอปครบทั้ง 480 การ์ด ถอดรหัสได้ และมี hash ของตัวเอง
+- `test/library-large-picture.test.js`: รูปในเทมเพลตที่ใหญ่เกิน 4096 พิกเซล/4 ล้านพิกเซล (ป้ายที่ export 600 dpi) ถูกย่อ ไม่ถูกทิ้งเป็นกล่องว่าง รักษาสัดส่วนและตำแหน่งหมึก
+- `test/library-template-opening.test.js` (เพิ่ม): ตำแหน่งที่ไม่เก็บถือเป็น 0 mm, ข้อความ placeholder แสดงค่าที่เก็บ, บาร์โค้ดเข้ารหัสไม่ได้เป็น Code 128 พร้อมรายการ placeholder และตัด native settings ออก
+- `test/library-card-status.test.js`: การ์ดบอกสิ่งที่จะเปิดจริง (Editable objects / Editable draft / Preview only), Editable only, จำนวนใน batch และไม่ซ้ำการ์ดที่ติดตั้งในเครื่อง
+- `test/svg-text-baseline.test.js`: แก้ข้อความบนวัตถุที่ข้อความว่างต้องไม่โยน `getStartPositionOfChar`
+- `test/live-element-text.test.js`: การวาด editor resolve เอกสารครั้งเดียวแล้วส่ง data ให้ทุกวัตถุ (ลด O(N²))
+- `test/source-types.test.js`: formatter วันที่ถูกใช้ซ้ำ ผลลัพธ์ถูกต้องข้าม locale/timezone
+- `test/source-session.test.js`: key ของ prepared preview ไม่รวม provenance (`native`) แต่ยังตามพฤติกรรมของ source
+- `test/printer-resolution.test.js`: wizard เปิด draft ตามขนาดตรงและรูปทรงที่ไฟล์เก็บ (ไม่ปัด 0.1 นิ้ว), เตือน placeholder ก่อนพิมพ์, และเลือกเทมเพลตซ้อนกันต้องเก็บครั้งสุดท้าย
+- Electron runtime (นอก repo): `sweep-runtime.js` + `run-ids.sh` + `summarize.js` + `classify.js` ใน `D:/QLabel-agent-work/template-sweep-20261104/tools/` วัด open/render/edit/undo/save/reopen, ข้อผิดพลาด renderer, ความตรงของป้ายการ์ด, ขนาด และ f1 เทียบรูปตัวอย่างในไฟล์ BTW
+- ผล `npm run test:basic` ของรุ่นนี้ (2026-11-05): 1957 tests, ผ่าน 1858, ล้ม 98, ข้าม 1 ล้มเดิม 101 รายการในล็อกก่อนหน้า หายไป 5 (เทสต์ของวัตถุที่ไม่พิมพ์/ขนาดที่ไฟล์กำหนด) ใหม่ 2 รายการที่ไม่เกี่ยวกับงานนี้: `missing recent project gives a missing-file dialog...` (`window.alertAction is not a function` จากการแก้ renderer ส่วนเปิดไฟล์ที่หายโดยงานอื่น) และ `native fallback refuses an existing evidence directory...` (ไม่มี `pwsh` ในเครื่องนี้) เทสต์ใหม่ทั้ง 8 ไฟล์ของงานนี้ผ่านทั้งหมด
+
+## Normal text visual alignment v0.1798 (2026-11-05)
+
+- `test/normal-text-drag-runtime.js` และ `--reverse`: ตรวจขนาดจริง ตำแหน่งช่องพิมพ์ กรอบ ภาษาไทยและอังกฤษ บันทึกและเปิดกลับ
+- `test/normal-text-legacy-runtime.js`: ข้อความปรับขนาดจากรุ่นก่อนแสดงและแก้ไขในกรอบได้
+- `test/tool-placement.test.js`, `test/line-color-menus.test.js`, `test/line-controls.test.js`, `test/text-selection-background-visible.test.js`: ตรวจการวางและพฤติกรรมรอบข้าง
+
+## Normal text drag placement v0.1797 (2026-11-05)
+
+- `test/tool-placement.test.js`: ตรวจการลากกำหนดขนาดข้อความ Normal และรักษาพฤติกรรมกรอบข้อความ Wrapped
+- `test/normal-text-drag-runtime.js` และ `--reverse`: เลือก Normal ลากบนฉลาก พิมพ์ข้อความ และตรวจขนาดใน Electron profile แยก
+
+## Access selected-table reading v0.1796 (2026-11-05)
+
+- `test/access-lazy.test.js`: ไฟล์ Access จริงที่มีตารางว่าง ตารางเล็ก และตาราง 16,384 แถว; ดูตัวอย่าง เลือกอ่าน และรักษาข้อมูลเดิมเมื่อเกินขีดจำกัด
+- `.loop/access-big-runtime-probe.js --access --large`: ตรวจเลือกตารางเล็ก รีเฟรช บันทึกและเปิดฉลากใน Electron profile แยก
+
+## XML scalar refresh v0.1795 (2026-11-05)
+
+- `test/database-xml-shrink.test.js`: รีเฟรชหนึ่งแถวและกลุ่มซ้อน เปิดการเชื่อมต่อใหม่ ป้องกันข้อมูลหายและกู้คืนหลังไฟล์เปลี่ยน
+- `test/database-provider-runtime.js --xml --scalar --shrink`: บันทึก เปิดฉลากกลับ และรีเฟรชแถวเดียวใน Electron profile แยก
+
+## Table keyboard and Quick Tables v0.1794 (2026-11-05)
+
+- `test/table-content-fit.test.js`, `test/table-ribbon-selection.test.js`: ตารางและ ribbon ยังผ่านหลังเพิ่มคีย์ลัด Word, Quick Tables แบบปุ่ม และ dropdown ตำแหน่ง fixed
+- `test/database-setup.test.js`, `test/database-catalog.test.js`: ชนิด SQLite (22 ชนิดใน catalog, 11 ในวิซาร์ด), ตัวอ่านเห็นตารางและวิว ข้อความไทย NULL/BLOB และปฏิเสธไฟล์ที่ไม่ใช่ SQLite (fixture test/fixtures/products.sqlite)
+- `test/sqlite-database.test.js`: เล่น WAL ที่ยังไม่ checkpoint, checksum ผิดถูกข้าม, registry open/refresh พร้อมไฟล์ -wal, ไฟล์ใหญ่ ~18 MB และเพดาน 10,000 แถว
+- `test/access-database.test.js`: ตัวอ่าน Access ในตัวอ่าน test/fixtures/records.accdb ได้โดยไม่ใช้ ACE
+- `test/database-catalog.test.js`, `test/database-setup.test.js`: catalog ยัง 21 ชนิด แต่หน้า wizard แสดง 20 (ซ่อน Import From File) และ footer ปุ่มแบบ BarTender
+
+## XML scalar records v0.1793 (2026-11-05)
+
+- `test/database-xml-scalar.test.js`: ตารางข้อความและแถวว่าง ลำดับเดิม ชื่อเส้นทางชนกัน ขีดจำกัด และการเก็บ snapshot เมื่อรีเฟรชไม่สำเร็จ
+- `test/database-provider-runtime.js --xml --utf16 --scalar`: เลือกตาราง นำเข้า รีเฟรช บันทึก และเปิดกลับใน Electron profile แยก
+
+## XML nested records v0.1792 (2026-11-05)
+
+- `test/database-xml-nested.test.js`: รวมรายการซ้อน รักษาลำดับ ค่าข้อความ แถวว่าง ลิมิต คอลัมน์ชนกัน รีเฟรชและ snapshot เดิม
+- `test/database-provider-runtime.js --xml --utf16 --nested`: นำเข้า รีเฟรช บันทึก และเปิดกลับใน Electron profile แยก
+
+## XML empty records v0.1791 (2026-11-05)
+
+- `test/database-xml-empty.test.js`: แถวว่างต้น/กลาง/ท้าย, ตัวอย่าง, จำนวนสำเนา, ความเข้ากันได้กับตารางเดิมและข้อมูลแม่
+- `test/database-provider-runtime.js --xml --utf16 --empty`: เลือกตาราง นำเข้า รีเฟรช บันทึก และเปิดกลับใน Electron profile แยก
+
+## XML optional fields v0.1790 (2026-11-05)
+
+- `test/database-xml-optional.test.js`: XML ฟิลด์ขาดบางแถว ตัวอย่าง/รีเฟรช การเก็บข้อมูลหลังผิดพลาด และขีดจำกัดการขยายข้อมูล
+- `test/database-provider-runtime.js --xml --utf16 --optional`: หน้าต่างนำเข้า รีเฟรช บันทึก และเปิดกลับใน Electron profile แยก
+
+## XML UTF-16 BOM v0.1789 (2026-11-05)
+
+- `test/database-setup.test.js`: XML UTF-16 LE/BE และตัวเลือก Auto ในหน้าต่างนำเข้า
+- `test/database-text-encoding.test.js`: ยืนยันค่าเริ่มต้น JSON ไม่เปลี่ยน
+- `test/database-provider-runtime.js --xml --utf16`: นำเข้า UTF-16 LE และรีเฟรช UTF-16 BE พร้อมบันทึก/เปิดกลับใน Electron profile แยก
+
+## Save As suggests a unique name v0.2023 (2026-12-01)
+
+- `test/label-document-unique-save-name.test.js`: `uniqueLabelDocumentDefaultPath` keeps a free name, adds ` (1)`, ` (2)` ... for existing exact duplicates, leaves other numbered names alone, ignores non-document names; `gui/main.js` save-file uses it. Source-level and unit check only; the real Save As dialog is not covered.
+
+## Inline edit shows one copy of multi-run text v0.2022 (2026-12-01)
+
+- `test/canvas-text-editor-single-copy.test.js`: for text with `text_runs` or `text_effect`, the SVG glyphs stay visible and the inline textarea text is `transparent` (one visible copy); plain text still hides the SVG glyphs. Source-level check only; pixel overlap in Electron is not covered by this unit test.
+
+## Text selection shows live background color v0.1783 (2026-11-04)
+
+- `test/text-selection-background-visible.test.js`: `#canvasTextEditor::selection` background is translucent (alpha between 0 and 1) and keeps `color:#111`, so a changed text background is visible while text stays selected. Source-level check only; real rendering not covered by this unit test.
+- `test/text-style-buttons-select-mode.test.js`: B/I/U/S/W ribbon buttons apply to a selected text object without Data Edit; hover/focus CSS never hides the active (pressed) style; ribbon panel and first format row never create a vertical scrollbar; W keeps a fixed 30px width; font menu renders in batches; W disables text colour tools; colour tools removed (Zebra is black and white); alignment/width/vertical alignment stay on the second row; Cut/Copy/Duplicate/Delete/Paste are disabled when they cannot act; Data Edit click-to-type undo removes the new empty text; rendering and the Data Edit draft reduce stored colours to black or white.
+
 ## Home ribbon spacing and height controls removed (2026-11-04)
 
+- `test/formatting-toolbar-dimensions.test.js`: Home formatting row omits line spacing and text box height inputs.
 - `test/context-home-tools.test.js`, `test/barcode-tools-runtime.js`: Line spacing and Text box height are no longer on the Home formatting row; width and vertical alignment remain for barcodes.
 
 ## Live text color while Data Edit is open (2026-11-04)
@@ -2262,13 +3014,18 @@ application unit/runtime coverage.
 | `test/line-controls.test.js` | ปุ่มและการควบคุมเส้น, ลากย้ายเส้นทแยงหลังวางโดยรักษามุมและ endpoints ก่อน/หลัง commit, floating toolbar ไม่มีปุ่ม More สำหรับเส้น/รูป/ข้อความ, ปุ่มหมุน/ย้ายแสดงกรอบเขียวเมื่อ mouse/pen hover และคืนสถานะเมื่อ pointer leave โดยไม่ตอบสนอง touch hover / unit |
 | `test/line-geometry.test.js` | endpoint, quadrants, ย้าย/หมุน, snap และ preview SVG เส้นทแยงตรงกับ endpoint / unit |
 | `test/modal-windows.test.js` | Settings title stays outside its separate content scroll area; footer ของ Modal ที่ resizable อยู่ชิดล่างด้วย body ที่เลื่อนภายในได้ทั้ง footer ตรงและ footer ภายใน form; modal resize อิสระแยกแกน/ขนาดขั้นต่ำตามเนื้อหา และ New Label Wizard ที่กำหนด data-fixed-size ไม่มีปุ่ม maximize/edge-resize; เมื่อเปิด dialog ใหม่ให้ซ่อนตัวก่อนหน้าและคืนกลับเมื่อปิด, เปิดซ้ำเลื่อนขึ้นหน้าและปิดตัวที่พักไว้ไม่รบกวนหน้าปัจจุบัน / DOM unit |
+| `test/modern-dialogs.test.js` | alert แบบ modern มีปุ่ม OK เดียว รักษาการขึ้นบรรทัดและเข้าคิวตามลำดับ, confirm คืน false เมื่อ Cancel และ true เมื่อยืนยัน, `window.alert` เดิมใช้กล่องใหม่ / unit + DOM |
+| `test/renderer-dialog-bridge.test.js` | dialog ฝั่ง main รอการยืนยันจริงจาก renderer และปฏิเสธเมื่อ renderer ที่ขอไม่พร้อม / unit |
 | `test/object-distance-guides.test.js` | ขอบ object, ระยะใกล้สุด, หมุน และ guide / unit |
 | `test/object-names.test.js` | ชื่อ object 1..n ใช้ลำดับร่วมกันทุกชนิด, แปลงชื่อ default แบบเก่า, คงชื่อ custom, นับใหม่หลังลบ, reuse เลขต่ำสุด, paste ได้เลขถัดไป, ห้ามชื่อซ้ำ/ว่าง และ modern alert พร้อม SVG error/checkmark ในปุ่ม OK / unit + DOM unit |
 | `test/object-selection-name.test.js` | ชื่อ object เหนือมุมซ้ายบนและชิดกรอบเลือก, ชื่อกำหนดเอง/ชื่อว่าง, escape markup, ชื่อยาว, zoom และ rotation / DOM unit |
 | `test/page-gap.test.js` | gap overlay ซ่อนตั้งต้น, วาดแถบตามระยะ/rows/columns ที่ตั้งใน Page Setup โดยไม่รับ pointer, toggle สลับ Show/Hide พร้อม ARIA/disabled เมื่อไม่มี gap และไม่แก้ข้อมูล layout / DOM unit; Electron ตรวจ canvas, selection, model invariance และลูกศร Page Setup |
 | `test/page-setup.test.js` | includes no-stock documents leaving saved stock list unselected (`selectedIndex=-1`) and not applying its first entry; bottom continuation rounded corner visibility for both upper arcs, one/two columns and multiple radii; Page Setup tab order, Stock encoder tabs visible/disabled with explanations, paper/units/margins/layout/apply and dialog rollback, inch width/height accepts four displayed decimals, inch width/height step follows displayed precision and accepts four decimals such as 2.0079/0.9843; inch corner radius accepts and stores four decimal places; every Page Setup tab hides object artwork, editor preview retains artwork, Layout divides blank paper into selected rows/columns in manual mode, rounded and ellipse label shapes match the Layout preview, all modal preview pages show only Template Size and hide margin dimension labels, always draws physical gap arrows between label cells on both axes, unusable saved gap does not block column selection and restores editable gap field, OK recovers an unusable gap draft and saves selected columns with the last usable gap, automatic template recovers saved manual_gap=false and keeps applicable gap editable, manual gap toggle precedes inputs, Page Setup closes before confirmation and Scale Templates; scaling OK leaves both dialogs closed; Cancel/Escape restores Page Setup draft, app-styled accessible confirmation with current/new sizes, explicit Scale/Keep choices, Escape restores draft without saving, complete scaling option lists, editor paper bounds/canvas stay at opening size through Page Setup and Scale Templates draft/Cancel, then shrink to one template only after acceptance, significant-size threshold prompt, Yes/No paths, modal current/new sizes and percentages/default rules, modal Cancel/Escape retains Page Setup draft, OK scales artwork with one undo snapshot and one persistence, validation error rollback / DOM + unit |
+| `test/database-manager-layout.test.js` | แถบ error ของ Database Setup ไม่ยืดกินพื้นที่ panes และซ่อนเมื่อว่าง / unit |
+| `test/object-anchor-picker.test.js` | Anchor ใช้เมนู SVG มาตรฐาน และแถบเครื่องมือ Database Setup ขึ้นบรรทัดใหม่ / unit |
 | `test/page-setup-capabilities.test.js` | Media modes resolve supported/unsupported/unknown from selected printer profile evidence / unit |
 | `test/photo-registration.test.js` | registration รูป, อัตราส่วนและพิกัด / unit |
+| `test/print-live-length.test.js` | Page กว้างกว่า Template (มีขอบข้าง) ใช้ความกว้าง Page ปรับภาพให้พอดีสติ๊กเกอร์โดยไม่บีบ; Automatic size mode อ่านความยาวป้ายจากเครื่องก่อน prepare/print เมื่อเครื่องที่เลือกยังไม่มีค่าที่จำไว้ (เช่นค่าถูกบันทึกใต้ชื่อเครื่องอื่น) หรือค่าไม่ตรงกับเครื่อง, อ่านอย่างเดียว ไม่มี `~JC`/`^XA`, ไม่ถามเครื่องในโหมด Manual และ Print to file, เครื่องไม่ตอบใช้ค่าเดิม / unit และ loopback integration |
 | `test/print-regressions.test.js` | print routing, validation, duplicate submit, graphic/page origin, measured-media fitting preserves multi-column page geometry and repeats artwork into every column, Print dialog uses semantic printer/preview/cancel SVGs and one Cancel action, titlebar X closes even after preference persistence failure, Cancel closes without saving, closed Print has display:none at startup/after Cancel/X, held Ctrl+P does not reopen after Cancel and Electron shortcut rejects auto-repeat, footer stays at the dialog bottom while settings content scrolls / unit + DOM |
 | `test/printer-media-profile.test.js` | media profile และค่ากระดาษ, แยก print-mode choices จาก `media.printmode` ใน `allcv` มาเป็น capability ของ profile / unit และ loopback integration |
 | `test/stock-catalog.test.js` | รายชื่อผู้ผลิตและ stock จาก `mfg.stk`, การแปลง mil เป็น mm และค่าขนาด/ขอบ/gap แบบสี่ตำแหน่ง / unit |
@@ -2298,11 +3055,13 @@ application unit/runtime coverage.
 | `test/table-corner-controls.test.js` | SVG + ที่มุมขวาบน/ซ้ายล่าง, hover icon คงขนาด 24px และ hit target 32px ทุก zoom, click/keyboard action, เพิ่มแถว/คอลัมน์ว่างโดยคงข้อมูลเดิม, ปฏิเสธตารางผิดรูปและ limit 100 / DOM unit |
 | `test/table-context-menu.test.js` | จัดคำสั่งตารางเป็นกลุ่ม Rows/Columns/Cell/Style/Layer/Table, submenu เปิดด้วย hover/focus โดย click ไม่เปิดหรือ toggle ปิด, ส่ง action layer z-order ทั้ง 4 แบบ, ส่ง action เดิม และซ่อนคำสั่งลบแกนที่ไม่เกี่ยว / DOM unit |
 | `test/table-divider-gesture.test.js` | ลากเส้นแถว/คอลัมน์แบบ live ไม่ bake/draw ทุกเฟรม, เรียก repaint กรอบ active cell หลัง live geometry update, commit หลัง pointerup ครั้งเดียว / unit |
+| `test/sticker-ruler.test.js` | ไม้บรรทัดวัดขนาดสติ๊กเกอร์: ขีดทุก 1 มม. (หรือ 1/16 นิ้ว) อยู่กลางตำแหน่งพอดี, ตัวเลขทุก 10 มม. (หรือครึ่งนิ้ว), ทุกวัตถุอยู่ในป้าย สีดำเท่านั้น ชื่อตามชนิดไม่ซ้ำ, การ์ด mm และ inch ในคลัง, ตัวช่วยสร้างป้ายสร้างสเกลใหม่ตามขนาดที่เลือก, พิมพ์ขนาดจริง (ไม่ fit กับสติ๊กเกอร์ ไม่ใช้ Print calibration หรือ photo alignment ที่บันทึกไว้) และป้ายทั่วไปยังใช้ค่าเดิม / unit + integration |
 | `test/stroke-width-control.test.js` | hover เครื่องมือความหนาเส้นแสดงวงขอบเขียวรอบปุ่มรัศมี 17px หนา 2px และเส้นไกด์ตามขอบวัตถุ, ซ่อนเมื่อออกจาก hover, ไม่มีเส้นเฉียงโยงจากขอบไปไอคอน และล้างสถานะเมื่อกลับมาที่ canvas / DOM unit |
 | `test/text-measure.test.js` | font cache, invalidate, Thai/emoji grapheme / unit |
 | `test/template-pages.test.js` | Selected thumbnail keeps its green border without dark outer shadow rings; filmstrip แสดง SVG thumbnail ของ artwork ทุกหน้า, เลขหน้า, ขนาดการ์ดและปุ่มเพิ่ม, split add control 114×64px (72px + 40px), hover ที่ลูกศรเปิดเมนูทันทีและเมนูอยู่เหนือปุ่ม/จัดขอบขวาตรง พร้อม ARIA expanded, เมนูปิดทันทีเมื่อ pointer จาก dropdown เข้า split control และไม่เปิดซ้ำเมื่อผ่านลูกศรจน pointer ออกจาก control; ปุ่ม + หลักไม่เปิดเมนูและ hover ลูกศรเปิดได้หลัง pointer ออกจาก control, ย้ายจากลูกศรเข้าเมนูแล้วคงเปิด, เพิ่มหน้าเปล่า/ทำสำเนาเมื่อเลือก, พื้น light glass, ellipsis SVG แสดงเมื่อ hover/focusและไอคอนอยู่กึ่งกลางปุ่ม, hover ที่ ellipsis เปิด page action menu ทันทีโดยไม่ต้องคลิกและไม่เปลี่ยนหน้า, เมนู … ยึดกับการ์ดหน้า เปิดเหนือปุ่มและจำกัดความสูง/เลื่อนภายในเมื่อพื้นที่เหนือไม่พอ โดยไม่ทับปุ่มหรือสืบทอดข้อจำกัดไปยังเมนูเพิ่มหน้า, ไม่สร้าง native scrollbar ของ thumbnail/bottom preview, ความกว้างตามจำนวนหน้าและเลื่อนด้วยล้อ/drag เมื่อเกินพื้นที่, accessible name, เลือกหน้า, ลาก reorder ซ้าย/ขวาพร้อมคงหน้า active และ content, undo/dirty/persistence ครั้งเดียวต่อ reorder, เมนูแสดงและทำงาน Ctrl+X/Ctrl+C/Ctrl+V/Ctrl+D/Ctrl+Enter/Delete/F2/Alt+Enter เมื่อ focus อยู่ที่แท็บหรือเมนูหน้า; Cut disabled เมื่อเหลือหน้าเดียวและย้ายหน้าลง clipboard เมื่อยังมีหน้าอื่น, F2 แก้ชื่อ และ Alt+Enter เปิด Page Setup > Templatesโดยไม่เรียก object hotkeys, Properties ใช้ SVG sliders ที่แสดงรางและปุ่มปรับ 3 จุดแยกกัน; Rename inline ผ่าน Enter/blur และ Escape cancel / DOM unit |
 | `test/template-scaling.test.js` | Do Not Scale preserves geometry, Scale Thickness adjusts line stroke, template size threshold (10% inclusive), proportional/free text with independent horizontal/vertical metrics, text/barcode/picture/line/shape/table/QR geometry formulas, barcode proportional/free choices, picture-backed table row/column sizing, all design sides and template pages, metadata preservation, atomic failure / unit |
 | `test/text-range-format.test.js` | รูปแบบข้อความเป็นช่วง UTF-16, bold/italic/underline/strike/font/size/color/background/inverse, toggle/clear เฉพาะ selection, normalize และเลื่อน offset หลังแก้ข้อความ / unit |
+| `test/text-script.test.js` | ตัวห้อย/ตัวยก (script) ของช่วงข้อความและทั้งวัตถุ: คงข้อความ/ค่า override/รูปแบบอื่น, ขนาดฐานและกล่องบรรทัด, ช่วง normal override, ล้างค่าทั้งวัตถุ, ไทยฐานและสระ, caret ล้าง pending style, copy/paste, SVG คง inverse และ opacity / unit + DOM |
 | `test/tool-placement.test.js` | วาง object, point/drag, preview/commit เส้นทแยงตรงกับ pointer และชนิด tool / DOM unit |
 | `test/transform-history.test.js` | transform history และ reset เดี่ยว/กลุ่ม / unit |
 | `test/barcode-hri-drag-runtime.js` | Electron runtime: HRI left/center/right, vertical drag, cursor, live marker, Undo/Redo และ ZPL alignment; isolated appData |
@@ -14719,3 +15478,135 @@ Full basic suite run-start v1.301: FAIL, 1371/1380 passed, 9 failed, 0 skipped; 
 - Current authoring integration: `test/canvas-text-caret.test.js` extracts only caret geometry; `test/tool-placement.test.js` loads actual current placement/temporal-payload helpers; `test/source-empty-sidebar.test.js` covers embedded values under Object Values and expand/collapse of populated Global Data Fields; `test/object-value-tree.test.js` covers owner-document selection and distinct box/ellipse/shape icons.
 
 - Final candidate v0.1576 / SemVer1.0.428 preserves concurrent v0.1575 empty Data Edit draft cancellation in renderer.js; SQL persistence patch merged in a separate function with no conflict.
+
+
+## Text/CSV choose-once retry — source implementation2026-11-03
+
+- `test/database-text-retry.test.js`: actual temporary files through production IPC/provider/parser and production wizard in JSDOM; initial Windows874 decoding error recovered with one chooser, invalid headers/fixed widths recover without reselecting, selected identity visible, Back/Next retains options, cancelled replacement retains preview, invalid replacement blocks old fields, late picker/inspection cannot replace newer/reopened state; document and Undo/Redo unchanged before Finish.
+- `test/database-ipc.test.js`: selection-only route allocates no session or parse; owner-only file approval, invalid type/cancel/destroyed sender rejection. Existing pick/open/inspect behavior retained.
+- `test/database-preload-contract.test.js`: retains every database method including additive selectFile.
+- These are source/JSDOM tests; actual Electron Text retry runtime and release remain Task2. No native pixel or physical-printer result claimed.
+
+## Text/CSV runtime acceptance —2026-11-03
+
+- `test/database-text-retry-runtime.js`: actual Electron renderer/preload/IPC/real files/parser with controlled OS chooser count; Windows874 retry, headers/fixed widths and Back/Next, cancelled/invalid replacement, complete snapshot, real disk save/reopen/source update/failed and deleted-source retention, real-response timing races and selected-record/copies print data without hardware. Normal/compact positive geometry, error/options/footer and painted preview checked. Isolated appData/Documents/Desktop and own-window development reload guard.
+- `test/helpers/database-text-fixture.js`: own UTF8/explicit Windows874/fixed-width/malformed files, owner marker/prefix verified cleanup. No new runtime dependency.
+- `test/database-text-retry.test.js`: selected-file parse error gives Encoding/options/file-availability guidance. `test/database-ipc.test.js`: sender destruction during chooser and sanitized thrown errors cannot approve paths or disclose diagnostics.
+- Source and prepared-current runtime passed separately; this does not establish native pixel parity, custom parser formats, other vendors or physical printing.
+
+
+## Text/CSV correctness delivery1 (2026-11-04)
+
+- `test/database-text-correctness.test.js`: Auto delimiter over first nonblank logical record; all four delimiters, quoted newlines/escaped quotes, explicit blank/space records, no phantom EOF row, manual override and invalid-header/quote/row-limit protection; source/bundle parity and actual file/provider snapshot/print-data copies.
+- `test/database-text-retry-runtime.js`, `test/helpers/database-text-fixture.js`: own-file real Electron preview/Finish/disk save/reopen/source refresh retains explicit blank records; actual renderer bundle agrees with main parser. No hardware dispatch.
+- `test/database-manager.test.js`: existing query/filter/sort/join behavior remains; new direct query checks in correctness test distinguish empty Text, real NULL and numeric blanks.
+- Whole-suite baseline failures are reported independently from feature acceptance. Later encoding guidance and large-file work remain outside delivery1.
+
+
+## Text/CSV encoding guidance delivery2 (2026-11-04)
+
+- `test/database-text-encoding.test.js`: BOM UTF8/UTF16LE/BE and strict BOMless UTF8, manual override, offset views, UTF32/invalid label/decode classification, real session sanitization, unchanged non-Text defaults and bundle parity.
+- `test/database-text-retry.test.js`: new Auto/manual choices, same-file correction, hidden/disabled irrelevant controls, retained raw widths/Back/Next, saved policy.
+- `test/database-text-retry-runtime.js`, `test/helpers/database-text-fixture.js`: actual isolated Electron Auto LE BOM import, manual error/recovery, disk save/reopen, real BE BOM source refresh and normal/compact guidance/controls/footer. No hardware dispatch.
+- Existing correctness/query/manager/IPC/preload regressions remain included; full-suite failures are reported separately.
+
+
+## Text/CSV performance delivery3 (2026-11-04)
+
+- `test/database-text-performance.test.js`: long fields/quoted newlines/escaped quotes, generated all-delimiter data and early excess-row rejection.
+- `test/database-text-correctness.test.js`, `test/database-text-encoding.test.js`, `test/database-text-retry.test.js`: existing boundaries, grammar, bundle/encoding/session behavior retained.
+- Own real-file benchmark verifies schema/preview50/full10000 and required fresh read; isolated Electron acceptance and full basic results are reported separately.
+- `test/print-regressions.test.js` (v0.1805): printed label border is inset 1.5 mm from the label edge (^FO/^GB), `print_border_inset_mm: 0` keeps the edge-to-edge border, and the inset is capped at a quarter of the shorter side. Unit test only; real printer output not measured.
+- `test/source-model.test.js` (v0.1806): deleting an object drops its automatically named embedded source so the next new object is "Text 1", not "Text 1 (n)"; user-named unused sources are kept by `pruneUnusedSources(doc,{autoOnly:true})`.
+- `test/source-wizard.test.js` (v0.1806): Date type page has a Locale select with display names, a Format list box with 14/03/2001 examples, Pattern, Time Zone select (first entry Local) and a live Sample; choosing a format writes the pattern. The ISO week test now changes Time Zone with a `change` event.
+- `test/project-home.test.js` (v0.1806): the source watcher is opt-in (`QLABEL_HOT_RELOAD=1`, not packaged); the grey-workspace marquee and the double click on `#canvasTextEditor` are wired in `gui/renderer.js` (source checks only).
+- `test/workspace-marquee-runtime.js` (v0.1806, Electron runtime, `npx electron test/workspace-marquee-runtime.js`): a pointer drag that starts on the workspace outside the paper shows `.marquee-box` and selects both text objects. Runtime check; a real mouse was not used.
+- `test/print-regressions.test.js` (v0.1807): Print Preview and Save as PDF build pages without printer offset or calibration scale (`applyPrinterAdjustments`), only an active photo alignment is drawn in the on-screen preview; the print job still reports the printer offset. Source and unit checks only, real preview window not exercised.
+- `test/page-setup.test.js` (v0.1808): `stockLeft` and `stockRight` use step "any" so a converted liner width (0.0512 in) is valid and Page Setup OK closes. Source check; the real app was also run with unit in and the dialog closed.
+- `test/page-setup.test.js` (v0.1809): the Page tab preview draws `pageW`/`pageH` dimension arrows across the paper while those inputs have focus. Source check; the real app was also driven with focusin events and returned the matching width and height spans.
+- `test/page-setup.test.js` (v0.1810): the Page tab preview draws an orientation cue (arrow and F) inside the rotated content group, so Portrait 180 and Landscape 180 differ visibly. Source check; the real app was driven through all four options (paper shape and group rotation).
+- `test/page-setup.test.js` (v0.1811): Print orientation is four radio buttons (Portrait, Landscape, Portrait 180, Landscape 180) in that order, exactly one checked, the illustration rotates 0/90/180/270, the dropdown picker is gone; choosing Landscape from Portrait swaps paper width and height, and the paper shape no longer decides the selected choice.
+- `test/print-regressions.test.js` (v0.1812): System Settings default vertical offset is 0 (matches `printerLabelTopMm`), so saving settings no longer stores +1.2 mm. Source check.
+- `test/page-setup.test.js` (v0.1813): the orientation radios have no printer illustration beside them and the Page preview draws no orientation cue; the old cue test was removed.
+- `test/page-setup.test.js` (v0.1814): Landscape and Landscape 180 render the Page preview inside a group rotated 90 degrees (`data-turned-preview`), Portrait and Portrait 180 do not.
+- `gui/page-design-options.js` (v0.1815): changing Print orientation dispatches `preview-updated` so the Page preview redraws; covered by the existing quarter-turn preview test.
+
+- v0.1866 ผล: unit 1,920 ผ่าน; legacy basic 3 ชุดผ่าน; runtime วัดทั้งสอง modal 780 × 606 px สเกลฉลากเดิมตรงกัน รายงาน `test-results/modal-dimensions.log`
+
+- v0.1867 ผล: unit 1,921 ผ่าน, legacy basic 3 ชุดผ่าน; runtime ตรวจชื่อ 12345678aa และเปลี่ยนเป็น Renamed ผ่าน รายงาน `test-results/object-source-name-all.log` และ `test-results/object-source-name-runtime.log`
+
+- v0.1868 ผลสุดท้าย: unit 1,921 ผ่าน, legacy basic 3 ชุดผ่าน; `test/manual-source-name-runtime.js` ผ่าน Name ว่าง/กรอกเอง/คงชื่อหลังแก้ข้อมูล; รายงาน `test-results/manual-source-name-final.log`
+
+- v0.1869 ผล: unit 1,923 ผ่าน; legacy basic 3 ชุดผ่าน; ตรวจความยาวใน runtime ดู `test-results/line-properties-runtime.log`; ยังไม่ครบภาพอ้างอิงตาม CHANGELOG
+
+- v0.1870 ผล: unit 1,926 ผ่าน, legacy basic 3 ชุดผ่าน, Caps/Transparency SVG runtime ผ่าน; รายงาน `test-results/line-caps-final-all.log` และ `test-results/line-caps-runtime-final.log`; ไม่ได้พิมพ์จริง
+
+- v0.1871 ผล: unit 1,927 ผ่าน, legacy basic 3 ชุดผ่าน; runtime คลิก Center ทำให้พิกัด/กรอบ Barcode ขยับโดย X/Y เดิมคงไว้; รอบแรกหมดเวลาขณะเริ่มแอป รอบตรวจซ้ำผ่าน รายงาน `test-results/anchor-move-all.log` และ `test-results/anchor-move-runtime-retry.log`
+
+- v0.1872 ผล: unit 1,928 ผ่าน, legacy basic 3 ชุดผ่าน; runtime คลิก/พิมพ์ Prefix/Suffix, เปิด Ω/Close, Test Transform และ OK ผ่าน รายงาน `test-results/nested-modal-input-all.log` และ `test-results/transform-modal-input-final-verified.log`
+
+- v0.1873 ผล: unit 1,929 ผ่าน, legacy basic 3 ชุดผ่าน; runtime สลับครบ 9 anchor คง model/กรอบจริงและ marker เปลี่ยน แล้วแก้ X ขยับจริง รายงาน `test-results/anchor-reference-all.log` และ `test-results/anchor-reference-allpoints-runtime.log`
+
+- หลังพบ SVG font outlines เพิ่มเติม: ทดสอบ catalog ว่าง ไม่มี SVG ที่สกัดไว้ และปิด extractor; ทวนเมนู Symbols และ installer policy
+
+- v0.1887: `test/windows-qlabel-association.test.js` เพิ่มเคส openCommand (คำสั่งเปิดไฟล์ .qlabel ตอนไม่ได้แพ็กเกจต้องมีโฟลเดอร์แอปก่อน "%1") ผ่าน 5 ข้อ
+
+- v0.1888: `test/print-job-sweep.test.js` เพิ่มเคสเลื่อนจุดเริ่มพิมพ์ตาม margin เมื่อ label ของเครื่องเท่ากับหน้ากระดาษลบ margin (^LS48, ^LT-24) และไม่เลื่อนเมื่อ margin เป็น 0 ผ่าน 8 ข้อ
+
+- v0.1889: ปรับ `test/print-job-sweep.test.js`, `test/print-live-length.test.js`, `test/printer-media-profile.test.js` ให้ใช้ 23.622 จุดต่อมม. (600 dpi จริง) และ ^LT นับจุด ผ่านทุกข้อ
+
+- v0.1890: `test/print-job-sweep.test.js` เพิ่มเคส cropGraphicOrigin (ตัดแถวบน/คอลัมน์ซ้ายของภาพเต็มหน้าแทน ^LT/^LS) ผ่าน 9 ข้อ
+
+- v0.1891: `test/print-job-sweep.test.js` เพิ่มเคสย่อภาพเต็มหน้าให้อยู่ในความกว้างที่เครื่องรายงาน ผ่าน 10 ข้อ
+
+- v0.1892: `test/print-history-list.test.js` (ใหม่ 2 ข้อ) แถว List กะทัดรัดไม่มีภาพแบบ windowed และปุ่มสลับ List/Grid
+
+- v0.1894: `test/toolbar-undo.test.js` (ใหม่ 2 ข้อ) Ctrl+Z ในช่องแถบจัดรูปแบบย้อนวัตถุ และช่องว่างไม่ถูกนำไปใช้ ทดสอบในแอปจริงแล้ว
+
+- v0.1895: `test/print-job-sweep.test.js` เปลี่ยนเคส margin: ไม่มี ^LS/^LT ย่อภาพเต็มหน้าจากมุมซ้ายบนให้อยู่ในขนาดที่เครื่องรายงาน ผ่าน 10 ข้อ
+
+- v0.1896: `test/print-dialog-clean.test.js` (ใหม่ 4 ข้อ) หน้าต่าง Print แบบเรียบง่าย พรีวิวเต็มกระดาษสี gap เทาเข้ม ปรับ print-regressions และ page-gap ให้ตรง ทดสอบในแอปจริงแล้ว
+
+- v0.1899: `test/object-value-named.test.js` (ใหม่ 2 ข้อ) Object Values แสดงเฉพาะวัตถุที่ตั้งชื่อ
+
+- v0.1900: `test/page-setup-scrollbar.test.js` (ใหม่ 1 ข้อ) Page Setup มีแถบเลื่อนที่มองเห็นและ preview ไม่เลื่อนตาม ทดสอบในแอปจริงแล้ว
+
+- v0.1901: `test/page-gap.test.js` ปรับเคส layout (ไม่บวก liner เมื่อมีขนาดกระดาษ) และเพิ่มเคส liner เฉพาะเมื่อไม่มีขนาดกระดาษ ผ่านทุกข้อ ทดสอบในแอปจริงแล้ว
+
+- v0.1902: `test/serial-counter-reset.test.js` (ใหม่ 2 ข้อ) reset ตัวนับของฉลากเดียว และหน้าออกแบบใช้ค่าเริ่มต้น ทดสอบในแอปจริงแล้ว
+
+- v0.1903: แก้เคอร์เซอร์นอกตัวข้อความในกรอบวัตถุ ผ่าน ui-fixes-sweep และ data-sources-ui
+
+- v0.1909: test/transforms-behavior.test.js (5 ข้อ) พฤติกรรม Transforms ผ่านงานพิมพ์จริง
+
+- v0.1910: ดับเบิลคลิกในกรอบเขียวเปิด Properties ผ่าน ui-fixes-sweep, data-sources-ui, object-value-tree
+
+- v0.1911: ไอคอนในหน้าต่าง Transform ผ่าน object-data-sources-ui และ data-sources-ui รวม 47 ข้อ ตรวจในแอปจริง
+
+- v0.1912: หน้าต่าง Transform แบบ checkbox ติดข้อความ ผ่าน object-data-sources-ui และ data-sources-ui รวม 47 ข้อ ตรวจในแอปจริง
+
+- v0.1913: ดับเบิลคลิกนอกตัวข้อความเปิด Properties ผ่าน ui-fixes-sweep, data-sources-ui, object-value-tree ตรวจด้วยเมาส์จริงกับฉลากของผู้ใช้
+
+- v0.1914: test/suppression-modes.test.js (6 ข้อ) Suppression ทุกโหมดและผ่านงานพิมพ์จริง ตรวจหน้าต่างในแอปจริง
+
+- v0.1915: suppression-modes เพิ่มสรุปประโยคและ Tree View (8 ข้อ) ตรวจ Next/Named/นิพจน์ในแอปจริง
+
+- v0.1916: ค่าเริ่มต้น Suppression = Do not suppress (ผ่าน suppression-modes 9 ข้อ)
+
+- v0.1917: สีปุ่มแถบ Data Sources ผ่าน object-data-sources-ui และ data-sources-ui (47 ข้อ)
+
+- v0.1918: Serialization ในโหมดแก้ไขไม่ error, โหมดพิมพ์ยัง error (suppression-modes 10 ข้อ)
+
+- v0.1919: สีไอคอนแถบ Data Sources ตรวจค่าสีที่คำนวณได้ในแอปจริง
+
+- [x] `test/suppression-modes.test.js`: Suppression ทุกโหมด (none, previous/next empty, condition, expression), สรุปประโยค, Tree View, ค่าเริ่มต้น และงานพิมพ์จริง
+- [x] `test/transforms-behavior.test.js`: Prefix/Suffix, Number of Characters, Search and Replace, Truncation ผ่านงานพิมพ์จริง
+- [x] `test/object-overflow-warning.test.js`: เตือนเป็นภาษาอังกฤษก่อน Print/Save/Save As เมื่อมีวัตถุล้นขอบฉลาก (ตรวจรายชื่อ, ข้อความ 1 หรือหลายชิ้น, ไม่เตือนเมื่อไม่ล้น, ต่อเข้ากับ Print/Save/Save As) และตรวจกล่องในแอปจริง
+- [x] `test/object-name-editor.test.js`: เปลี่ยนชื่อวัตถุที่ป้ายชื่อบนผืนผ้าใบ (ปากกาตอน hover, caret ท้ายชื่อตอนคลิก, ติ๊กวงกลมเพื่อบันทึก, Enter/Esc, ปฏิเสธชื่อว่างหรือซ้ำ) และตรวจในแอปจริง
+- [x] `test/line-picker-contrast.test.js`: ปุ่มเลือกลักษณะเส้นและเส้นซ้อนใช้เส้นสีดำทึบหนา 6 และไม่จางเมื่อถูกปิดการใช้งาน (กฎแถบ text-format-row ไม่ทำให้จางซ้ำ) ตรวจในแอปจริงด้วยภาพ
+- [x] `test/snap-toggle-caption.test.js`: ปุ่ม Snap to grid ไม่มีสถานะ active เปลี่ยนข้อความเป็น Free move/Snap to grid ตามการตั้งค่า เหมือน Show gap/Hide gap และตรวจในแอปจริง
+- [x] `test/inline-editor-inverse-color.test.js`: ช่องแก้ไขข้อความบนผืนผ้าใบยังเป็นสีขาวเมื่อเปิด text_inverse (ไม่ถูกบังคับเป็น #111) และปุ่ม W สลับตามตัวอักษรที่เลือก
+- [x] `test/database-next-opens-picker.test.js`: กด Next ที่หน้าเลือกชนิดแหล่งข้อมูลแบบไฟล์ เปิดหน้าต่างเลือกไฟล์ทันที (gui/database-setup.js openFilePicker)
+- [x] `test/serial-trailing-number.test.js`: Serialization แบบ Automatic นับเลขท้ายค่า (ABCDE9 เป็น ABCDE10 ไม่ใช่ ABCDF0), padding, rollover, วิธีอื่นไม่เปลี่ยน และผ่านงานพิมพ์จริง
+- [x] `test/hide-disabled-tools.test.js`: ซ่อนเครื่องมือที่ใช้ไม่ได้ใน ribbon, แถวจัดรูปแบบข้อความและเมนูคลิกขวา (ซ่อนกลุ่มที่ว่าง, ตัดเส้นคั่นซ้ำ) และปุ่มเลือกเส้น 2 ปุ่มใช้ไอคอนต่างกัน (เส้นประ, เส้นคู่) ตรวจในแอปจริงด้วยภาพ
+- [x] `test/startup-splash.test.js`: หน้าจอเริ่มต้น (splash) เปิดทันทีเมื่อ Electron พร้อม ปิดเมื่อหน้าต่างหลักแสดง และใช้เฉพาะตอนเปิดผ่านตัวเปิดโปรแกรมหรือรุ่นติดตั้ง ตรวจเวลาด้วยสคริปต์ Electron

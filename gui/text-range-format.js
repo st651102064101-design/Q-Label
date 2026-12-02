@@ -1,6 +1,6 @@
 (function(root){
   'use strict';
-  const keys=new Set(['bold','italic','underline','strike','font_family','font_size_pt','text_color','text_background','text_inverse']);
+  const keys=new Set(['bold','italic','underline','strike','font_family','font_size_pt','text_color','text_background','text_inverse','script']);
   function normalize(ranges,textLength){
     const points=new Map();
     for(const range of Array.isArray(ranges)?ranges:[]){

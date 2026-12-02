@@ -24,7 +24,7 @@ app.on('browser-window-created',(_event,win)=>{
         while(appInitializing)await new Promise(resolve=>setTimeout(resolve,30));
         hideProjectHome();autoSaveEnabled=false;current=null;rawTemplate=null;
         editing={name:'Font picker fixture',width_mm:60,height_mm:40,dpi:203,elements:[{type:'text',text:'Sample',x_mm:4,y_mm:4,font_family:'Arial',font_size_pt:12}]};
-        editorSel=0;editorSelection=new Set();refreshEditorUI();drawEditorCanvas();
+        window.DataEditTool.setActive(true);editorSel=0;editorSelection=new Set([0]);refreshEditorUI();drawEditorCanvas();
         const families=await window.zebra.getInstalledFontFamilies();
         for(let i=0;i<60;i++){
           const picker=document.querySelector('.format-font');
@@ -32,14 +32,20 @@ app.on('browser-window-created',(_event,win)=>{
           await new Promise(resolve=>setTimeout(resolve,50));
         }
         const picker=document.querySelector('.format-font');
-        return {families,options:[...picker.options].map(option=>({name:option.value,face:option.style.fontFamily})),pickerFace:picker.style.fontFamily};
+        const trigger=picker.closest('.format-font-shell').querySelector('.format-font-trigger');if(trigger.disabled)throw new Error('Font picker disabled in fixture: '+document.querySelector('.text-format-tools')?.outerHTML.slice(0,300));trigger.click();
+        await new Promise(resolve=>setTimeout(resolve,60));
+        const buttons=[...document.querySelectorAll('.format-font-menu-list button')];
+        const result={families,options:[...picker.options].map(option=>({name:option.value})),previews:buttons.map(button=>({name:button.dataset.fontFamily,face:button.style.fontFamily})),pickerFace:trigger.style.fontFamily};
+        const search=document.querySelector('.format-font-menu-search');search.value='Consolas';search.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.format-font-menu-list button[data-font-family="Consolas"]').click();result.appliedFont=editing.elements[0].font_family;return result;
       })()`);
       assert.ok(result.families.length>12,'the Windows installed-font query returns more than the bundled fallback list');
+      assert.ok(result.families.every(name=>!/\b(?:seagull|bar[\s-]*tender)\b/i.test(name)),'vendor families are absent');
       assert.ok(result.families.includes('Arial'),'the installed font collection includes Arial');
       assert.ok(result.families.every(name=>result.options.some(option=>option.name===name)), 'every installed family appears in the picker');
-      const fontNameFromCss=value=>String(value).startsWith('"')?JSON.parse(value):value;
-      assert.ok(result.options.every(option=>fontNameFromCss(option.face)===option.name), 'each option uses its font family for preview');
+      const fontNameFromCss=value=>String(value).split(',')[0].trim().replace(/^"|"$/g,'');
+      assert.ok(result.previews.length>0&&result.previews.every(option=>fontNameFromCss(option.face)===option.name), 'each option uses its font family for preview');
       assert.equal(fontNameFromCss(result.pickerFace),'Arial','the selected font face appears in the closed picker');
+      assert.equal(result.appliedFont,'Consolas','selecting a system font updates the object');
       console.log(JSON.stringify({installedCount:result.families.length,first:result.families.slice(0,8)}));
       finish();
     }catch(error){finish(error);}

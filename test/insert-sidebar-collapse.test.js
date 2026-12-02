@@ -40,7 +40,7 @@ test('sidebar chevrons use green border only while pointer is over the control',
 });
 
 test('design status bar inset follows expanded sidebar and reveal tab when collapsed', () => {
-  const { dom, window, hide, reveal } = fixture();
+  const { dom, window, hide, reveal, move } = fixture();
   try {
     Object.defineProperty(reveal, 'offsetWidth', { value: 28, configurable: true });
     const inset = () => window.document.documentElement.style.getPropertyValue('--insert-sidebar-inset').trim();
@@ -107,7 +107,7 @@ test('hovering the sidebar or adjacent ruler strip reveals the centered left che
 });
 
 test('collapse and reveal keep state without leaving chevron focus accent', () => {
-  const { dom, window, sidebar, hide, reveal } = fixture();
+  const { dom, window, sidebar, hide, reveal, move } = fixture();
   try {
     hide.focus();
     hide.click();
@@ -129,7 +129,7 @@ test('collapse and reveal keep state without leaving chevron focus accent', () =
 });
 
 test('saved collapsed state always offers the reveal control and binding is idempotent', () => {
-  const { dom, window, sidebar, hide, reveal } = fixture(true);
+  const { dom, window, sidebar, hide, reveal, move } = fixture(true);
   try {
     window.InsertSidebarCollapse.bind();
     assert.equal(sidebar.dataset.collapsed, 'true');
@@ -143,7 +143,7 @@ test('saved collapsed state always offers the reveal control and binding is idem
 });
 
 test('reopening positions the chevron at the expanded edge throughout the slide transition', () => {
-  const { dom, sidebar, hide, reveal } = fixture();
+  const { dom, sidebar, hide, reveal, move } = fixture();
   try {
     hide.click();
     sidebar.getBoundingClientRect = () => ({ left: -154, right: 10, top: 140, bottom: 700, width: 164, height: 560 });

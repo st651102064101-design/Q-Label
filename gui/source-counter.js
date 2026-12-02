@@ -6,6 +6,14 @@
     let letters=config.letters==='lower'?'abcdefghijklmnopqrstuvwxyz':'ABCDEFGHIJKLMNOPQRSTUVWXYZ';if(config.excludeConfusing)letters=letters.replace(config.letters==='lower'?/l/g:/[IO]/g,'');
     const method=config.method||'auto';let alphabet;
     if(method==='numeric')alphabet='0123456789';else if(method==='alphabetic')alphabet=letters;else if(method==='alphanumeric')alphabet='0123456789'+letters;else if(method==='hex')alphabet='0123456789'+(config.letters==='lower'?'abcdef':'ABCDEF');else if(method==='custom'){alphabet=String(config.sequence||'');if(Array.from(alphabet).length<2||new Set(Array.from(alphabet)).size!==Array.from(alphabet).length)throw Error('Custom sequence must contain unique characters');}else if(method!=='auto')throw Error('Unknown serialization method: '+method);
+    // Automatic: a value that ends in digits counts up that trailing number and leaves the text in front alone (ABCDE9 -> ABCDE10, A099 -> A100).
+    if(method==='auto'){const tail=text.match(/^([\s\S]*?[^0-9])(\d+)$/);if(tail){
+      let number=BigInt(tail[2])+delta;
+      if(config.rollover!=null&&config.rollover!==''){const limit=integer(config.rollover),reset=integer(config.resetValue??config.start??1);if(delta>=0n&&number>limit){if(limit<reset)throw Error('Rollover limit must be at least the reset value');number=reset+(number-reset)%(limit-reset+1n);}}
+      if(number<0n)throw Error('Serialization is below the first value of the sequence');
+      const width=Math.max(tail[2].length,Number(config.digits||0));if(!Number.isInteger(width)||width>10000)throw Error('Invalid serialization digit count');
+      return tail[1]+number.toString().padStart(width,'0');
+    }}
     const chars=Array.from(text),positions=[];
     for(let i=0;i<chars.length;i++){const set=method==='auto'?/^[0-9]$/.test(chars[i])?'0123456789':letters:alphabet,index=Array.from(set).indexOf(chars[i]);if(index>=0)positions.push({at:i,set:Array.from(set),index});}
     if(!positions.length)throw Error('Serialization value contains no characters from the selected sequence');

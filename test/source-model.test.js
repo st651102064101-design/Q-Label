@@ -3,6 +3,37 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const Model=require('../gui/source-model');
 const ids=()=>{let n=0;return ()=>`id-${++n}`;};
+test('duplicate data source names get the first free suffix while the current source may keep its name',()=>{
+ const definitions={a:{name:'test'},b:{name:'test (1)'},c:{name:'other'}};
+ assert.equal(Model.uniqueSourceName(definitions,' test '),'test (2)');
+ assert.equal(Model.uniqueSourceName(definitions,'test','a'),'test');
+ assert.equal(Model.uniqueSourceName(definitions,'new'),'new');
+});
+test('new and legacy unnamed sources remain unnamed',()=>{
+ const doc=Model.migrate({elements:[{label:'Old',text:'old'},{label:'Text 1',text:'hello',pendingSourceName:'Text 1'},{label:'Text 1',text:'world',pendingSourceName:'Text 1'}]},{newId:ids()});
+ const sources=doc.elements.map(element=>doc.sourceDefinitions[element.dataSourceRefs[0]]);
+ assert.equal(sources[0].name,'');assert.equal(sources[1].name,'');assert.equal(sources[2].name,'');
+ assert.equal(sources[1].config.value,'hello');assert.equal(doc.elements[1].pendingSourceName,undefined);
+});
+test('editing an unnamed embedded source preserves its identity',()=>{
+ const newId=ids(),doc=Model.migrate({elements:[{label:'Text 1',text:'before',pendingSourceName:'Text 1'}]},{newId}),element=doc.elements[0],id=element.dataSourceRefs[0];
+ element.text='after';Model.reconcileInPlace(doc,{newId});assert.equal(element.dataSourceRefs[0],id);assert.equal(doc.sourceDefinitions[id].name,'');assert.equal(doc.sourceDefinitions[id].config.value,'after');
+});
+test('duplicating an automatically named source creates a unique copy unless it is shared',()=>{
+ const newId=ids(),doc=Model.migrate({elements:[{label:'Text 1',text:'value',pendingSourceName:'Text 1'}]},{newId}),original=doc.elements[0],id=original.dataSourceRefs[0],copy=structuredClone(original);
+ doc.sourceDefinitions[id].name='Text 1';doc.sourceDefinitions[id].autoAssignedName=true;Model.cloneObjectSources(doc,[copy],{newId});assert.notEqual(copy.dataSourceRefs[0],id);assert.equal(doc.sourceDefinitions[copy.dataSourceRefs[0]].name,'Text 1 (1)');
+ doc.elements.push({...structuredClone(original),id:newId()});const linkedCopy=structuredClone(original);Model.cloneObjectSources(doc,[linkedCopy],{newId});assert.equal(linkedCopy.dataSourceRefs[0],id);
+});
+test('blank source names survive serialization and reopening',()=>{
+ const doc=Model.migrate({elements:[{label:'Text 1',text:'hello',pendingSourceName:'Text 1'}]},{newId:ids()}),reopened=Model.migrate(JSON.parse(JSON.stringify(doc))),id=reopened.elements[0].dataSourceRefs[0];
+ assert.equal(reopened.sourceDefinitions[id].name,'');assert.equal(reopened.sourceDefinitions[id].config.value,'hello');assert.deepEqual(reopened,doc);
+});
+test('a duplicate requested name is suffixed before dependent references are updated',()=>{
+ const doc=Model.migrate({elements:[{text:'2'},{text:'other'},{text:'file'}]},{newId:ids()}),[first,second,file]=doc.elements.map(element=>element.dataSourceRefs[0]);
+ doc.sourceDefinitions[first].name='Old';doc.sourceDefinitions[second].name='test';doc.sourceDefinitions[file].kind='file';doc.sourceDefinitions[file].config={pathMode:'named',pathSource:'Old'};
+ const name=Model.uniqueSourceName(doc.sourceDefinitions,'test',first),updated=Model.renameSource(doc,first,name);
+ assert.equal(updated.sourceDefinitions[first].name,'test (1)');assert.equal(updated.sourceDefinitions[file].config.pathSource,'test (1)');assert.equal(doc.sourceDefinitions[first].name,'Old');
+});
 test('renaming a source preserves named file and transform dependencies without changing unrelated fields',()=>{
   const Resolver=require('../gui/source-resolver');const doc=Model.migrate({elements:[{type:'text',text:'2'},{type:'text',text:'10'},{type:'text',text:'KEEP'},{type:'text',text:'file'},{type:'text',text:'database'}]},{newId:ids()});const refs=doc.elements.map(e=>e.dataSourceRefs[0]);doc.sourceDefinitions[refs[0]].name='Amount';doc.sourceDefinitions[refs[1]].dataType={kind:'number'};doc.sourceDefinitions[refs[1]].transforms=[{kind:'offset',offsetSource:'named',source:'Amount'}];doc.sourceDefinitions[refs[2]].transforms=[{kind:'suppression',when:'equals',source:'Amount',value:'2'}];doc.sourceDefinitions[refs[3]].kind='file';doc.sourceDefinitions[refs[3]].config={pathMode:'named',pathSource:'Amount'};doc.sourceDefinitions[refs[4]].kind='database';doc.sourceDefinitions[refs[4]].config={field:'Amount',sampleData:'untouched'};const before=JSON.stringify(doc);
   const next=Model.renameSource(doc,refs[0],'Quantity');assert.equal(JSON.stringify(doc),before);assert.equal(next.sourceDefinitions[refs[3]].config.pathSource,'Quantity');assert.equal(next.sourceDefinitions[refs[4]].config.field,'Amount');const result=Resolver.evaluateDocument(next);assert.equal(result.objects[doc.elements[1].id].text,'12');assert.equal(result.objects[doc.elements[2].id].text,'');assert.equal(result.namedValues.Quantity,'2');assert.equal(result.namedValues.Amount,undefined);assert.deepEqual(next.elements.map(e=>e.dataSourceRefs),doc.elements.map(e=>e.dataSourceRefs));
@@ -150,3 +181,21 @@ test('legacy object.0 binds to stable identity across reorder, deletion and reop
  test('unused source cleanup retains shared, hidden, inactive-page, named and script dependencies',()=>{
  const doc=Model.migrate({elements:[{type:'text',text:'A'}]});const root=doc.elements[0].dataSourceRefs[0];doc.sourceDefinitions[root].kind='vbscript';doc.sourceDefinitions[root].config={code:'Value = NamedSubString("ScriptInput")'};for(const name of ['ScriptInput','FileInput','Hidden','Inactive','orphan'])doc.sourceDefinitions[name]={id:name,name,kind:'embedded',config:{value:name}};doc.sourceDefinitions.ScriptInput.transforms=[{kind:'offset',offsetSource:'named',source:'FileInput'}];doc.elements.push({id:'hidden',enabled:false,type:'text',dataSourceRefs:['Hidden']});doc.pages=[{elements:[{id:'inactive',type:'text',dataSourceRefs:['Inactive']}]}];doc.data_sources={orphan:{type:'constant',value:'stale'}};assert.deepEqual(Model.pruneUnusedSources(doc),['orphan']);for(const name of ['ScriptInput','FileInput','Hidden','Inactive'])assert.ok(doc.sourceDefinitions[name],name);assert.equal(doc.data_sources.orphan,undefined);assert.deepEqual(Model.pruneUnusedSources(doc),[]);
  });
+
+test('deleting and recreating an object leaves the new source unnamed',()=>{
+ const newId=ids(),doc=Model.migrate({elements:[{label:'Text 1',text:'a',pendingSourceName:'Text 1'}]},{newId});
+ assert.equal(Object.values(doc.sourceDefinitions)[0].name,'');
+ doc.elements.length=0;
+ doc.elements.push({label:'Text 1',text:'b',pendingSourceName:'Text 1'});
+ Model.reconcileInPlace(doc,{newId});
+ const names=Object.values(doc.sourceDefinitions).map(source=>source.name);
+ assert.ok(names.every(name=>name===''),'no automatic source name or suffix is assigned');
+ assert.equal(doc.sourceDefinitions[doc.elements[0].dataSourceRefs[0]].name,'');
+});
+test('automatic pruning keeps user-named sources that no object uses',()=>{
+ const newId=ids(),doc=Model.migrate({elements:[{label:'Text 1',text:'a',pendingSourceName:'Text 1'}]},{newId});
+ const keep=Object.values(doc.sourceDefinitions)[0];keep.autoAssignedName=false;
+ doc.elements.length=0;
+ assert.deepEqual(Model.pruneUnusedSources(doc,{autoOnly:true}),[]);
+ assert.ok(doc.sourceDefinitions[keep.id]);
+});

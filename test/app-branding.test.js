@@ -13,12 +13,12 @@ const {
   pinBrowserWindowTitle,
 } = require('../gui/app-branding');
 
-test('application window title uses Q Label with version in parentheses', () => {
-  assert.equal(applicationWindowTitle('1.110'), 'Q Label (1.110)');
-  assert.equal(applicationWindowTitle(''), 'Q Label');
-  assert.equal(documentWindowTitle('new-label.qlabel'), 'new-label - Q Label');
-  assert.equal(isBrandedWindowTitle('Q Label (1.110)'), true);
-  assert.equal(isDocumentWindowTitle('new-label - Q Label'), true);
+test('application window title is Q-Label without the version', () => {
+  assert.equal(applicationWindowTitle('1.110'), 'Q-Label');
+  assert.equal(applicationWindowTitle(''), 'Q-Label');
+  assert.equal(documentWindowTitle('new-label.qlabel'), 'new-label - Q-Label');
+  assert.equal(isBrandedWindowTitle('Q-Label (1.110)'), true);
+  assert.equal(isDocumentWindowTitle('new-label - Q-Label'), true);
   assert.equal(isBrandedWindowTitle('Electron'), false);
 });
 
@@ -35,7 +35,7 @@ test('configureApplicationIdentity sets app name and Windows AppUserModelId', ()
   assert.deepEqual(calls, [['name', APP_NAME], ['id', `${APP_ID}.dev`]]);
 });
 
-test('pinBrowserWindowTitle blocks Electron page titles but allows Q Label titles', () => {
+test('pinBrowserWindowTitle blocks Electron page titles but allows Q-Label titles', () => {
   const events = {};
   const contents = { on(event, handler) { events[`wc:${event}`] = handler; } };
   const win = {
@@ -44,23 +44,23 @@ test('pinBrowserWindowTitle blocks Electron page titles but allows Q Label title
     setTitle(title) { this._title = title; },
     on(event, handler) { events[event] = handler; },
   };
-  pinBrowserWindowTitle(win, 'Q Label (1.110)');
-  assert.equal(win._title, 'Q Label (1.110)');
+  pinBrowserWindowTitle(win, 'Q-Label (1.110)');
+  assert.equal(win._title, 'Q-Label (1.110)');
   const blocked = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
   events['page-title-updated'](blocked, 'Electron');
   assert.equal(blocked.defaultPrevented, true);
-  assert.equal(win._title, 'Q Label (1.110)');
+  assert.equal(win._title, 'Q-Label (1.110)');
   const { isFallbackProcessTitle, applicationUserModelId } = require('../gui/app-branding');
   assert.equal(isFallbackProcessTitle('Electron'), true);
   assert.equal(isFallbackProcessTitle('node.js'), true);
-  assert.equal(isFallbackProcessTitle('Q Label (1.110)'), false);
+  assert.equal(isFallbackProcessTitle('Q-Label (1.110)'), false);
   assert.equal(applicationUserModelId({ packaged: true }), 'com.qlabel.app');
   assert.equal(applicationUserModelId({ packaged: false }), 'com.qlabel.app.dev');
   const allowed = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
-  events['page-title-updated'](allowed, 'Q Label (1.111)');
+  events['page-title-updated'](allowed, 'Q-Label (1.111)');
   assert.equal(allowed.defaultPrevented, false);
   const documentTitle = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
-  events['page-title-updated'](documentTitle, 'new-label - Q Label');
+  events['page-title-updated'](documentTitle, 'new-label - Q-Label');
   assert.equal(documentTitle.defaultPrevented, false);
 });
 
@@ -88,7 +88,7 @@ test('desktop shortcut icon rejects document artwork paths', () => {
     packaged: true,
     resourcesPath: 'C:/resources',
     sourceRoot: 'C:/source',
-    execPath: 'C:/apps/Q Label.exe',
+    execPath: 'C:/apps/Q-Label.exe',
   });
   assert.notEqual(icon.toLowerCase(), 'c:/resources/qlabel-project.ico');
 });
@@ -119,14 +119,14 @@ test('window title refreshes from a dynamic version provider when Electron reset
   };
   let version = '1.338';
   pinBrowserWindowTitle(win, () => applicationWindowTitle(version));
-  assert.equal(win.title, 'Q Label (1.338)');
+  assert.equal(win.title, 'Q-Label');
   version = '1.339';
   const blocked = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
   events['page-title-updated'](blocked, 'Electron');
   assert.equal(blocked.defaultPrevented, true);
-  assert.equal(win.title, 'Q Label (1.339)');
+  assert.equal(win.title, 'Q-Label');
   const documentTitle = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
-  events['page-title-updated'](documentTitle, 'new-label - Q Label');
+  events['page-title-updated'](documentTitle, 'new-label - Q-Label');
   assert.equal(documentTitle.defaultPrevented, false);
-  assert.equal(win.title, 'new-label - Q Label');
+  assert.equal(win.title, 'new-label - Q-Label');
 });

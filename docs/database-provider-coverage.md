@@ -10,6 +10,7 @@ Native catalog evidence: D:/QLabel-agent-work/rea-database-20261021/REVIEW.md an
 | Microsoft Excel | Native picker + staged import | Main-process file provider | PASS: XLSX reorder/removal fixtures; native workbook parity unverified |
 | Excel Online | Removed from source picker on 2026-10-22 at user request | OAuth/Graph reader retired; legacy `online` connections reject refresh with a clear unsupported-provider error | Unit checked; saved label row snapshots are retained; no live Microsoft connection |
 | Microsoft Access | Catalog integrated | Existing ACE IPC | Not run in this change |
+| SQLite | Built-in file reader (.db, .sqlite, .sqlite3, .db3) | sql.js (WASM) in the main process, read-only, no driver install | PASS: unit fixture, real wizard run to Finish; WAL replay verified against real SQLite WAL files and packaged build; encrypted (SQLCipher) files unsupported |
 | Microsoft SQL Server | ODBC DSN form, enabled when SQL Server ODBC driver is detected | Windows ODBC DSN adapter; prompts for password on refresh when needed | Mocked wizard/IPC/provider checks; real SQL Server integration not run |
 | Oracle | ODBC DSN form, enabled when Oracle ODBC driver is detected | Windows ODBC DSN adapter; prompts for password on refresh when needed | Mocked wizard/IPC/provider checks; no Oracle driver or real Oracle database available for integration |
 | JSON | Native picker + staged import | Main-process file provider | PASS: generated JSON records through Electron picker, changed-file refresh, explicit save/reopen; picker response controlled |

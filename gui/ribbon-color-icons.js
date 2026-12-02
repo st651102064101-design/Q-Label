@@ -33,8 +33,8 @@
     'Duplicate':S(box(3,7,12,12,C.sky,C.blue,2)+box(9,3,12,12,C.paper,C.blue,2)+`<circle cx="17.5" cy="17.5" r="4.5" fill="${C.mint}" stroke="${C.green}"/>`+line('M17.5 15.2v4.6M15.2 17.5h4.6',C.green,1.8)),
     'Delete object':S(`<path d="M5 7h14M9 7V4.5h6V7" stroke="${C.red}" stroke-width="1.8"/><path d="M6.5 7l1 13h9l1-13z" fill="${C.rose}" stroke="${C.red}"/><path d="M10 10.5v6M14 10.5v6" stroke="${C.red}"/>`),
     'Delete picture':S(picture(2,4,16,13)+`<circle cx="17.5" cy="17.5" r="5" fill="${C.rose}" stroke="${C.red}"/>`+line('m15.3 15.3 4.4 4.4m0-4.4-4.4 4.4',C.red,1.8)),
-    'Undo':S(`<path d="M9 6 4 10.5 9 15" stroke="${C.orange}" stroke-width="2.2"/><path d="M4.5 10.5h9.5a5.5 5.5 0 0 1 0 11H10" stroke="${C.blue}" stroke-width="2"/>`),
-    'Redo':S(`<path d="m15 6 5 4.5-5 4.5" stroke="${C.orange}" stroke-width="2.2"/><path d="M19.5 10.5H10a5.5 5.5 0 0 0 0 11h4" stroke="${C.blue}" stroke-width="2"/>`),
+    'Undo':S(`<path d="M9 6 4 10.5 9 15" stroke="${C.blue}" stroke-width="2.2"/><path d="M4.5 10.5h9.5a5.5 5.5 0 0 1 0 11H10" stroke="${C.blue}" stroke-width="2"/>`),
+    'Redo':S(`<path d="m15 6 5 4.5-5 4.5" stroke="${C.blue}" stroke-width="2.2"/><path d="M19.5 10.5H10a5.5 5.5 0 0 0 0 11h4" stroke="${C.blue}" stroke-width="2"/>`),
     'SVG':S(box(3,3,18,18,C.lilac,C.purple,3)+`<path d="M6.5 16.5c2.5-9 8-9 11-9" stroke="${C.purple}" stroke-width="1.8"/><circle cx="6.5" cy="16.5" r="1.6" fill="${C.paper}" stroke="${C.purple}"/><circle cx="17.5" cy="7.5" r="1.6" fill="${C.paper}" stroke="${C.purple}"/>`),
     'Text':S(box(3,3,18,18,C.sky,C.blue,3)+line('M7 8V6.5h10V8M12 6.5v11M10 17.5h4',C.blue,2)),
     'Rectangle':S(box(3.5,6,17,12,C.amber,C.orange,2)),
@@ -183,7 +183,8 @@
     const style=document.createElement('style');style.textContent=css;document.head.append(style);
     const run=()=>apply(document);
     run();
-    new MutationObserver(()=>run()).observe(document.body||document.documentElement,{childList:true,subtree:true});
+    // Canvas redraws replace hundreds of SVG nodes while dragging; they never contain ribbon icons, so skip them.
+    new MutationObserver(records=>{if(records.some(record=>!record.target.closest?.('#previewFrame')))run();}).observe(document.body||document.documentElement,{childList:true,subtree:true});
     root.RibbonColorIcons=api;
   }
   if(typeof module!=='undefined'&&module.exports)module.exports=api;

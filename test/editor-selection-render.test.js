@@ -14,7 +14,7 @@ function selectionUpdateAfterCanvasRedraw(nextSelection){
   assert.ok(start>=0&&end>start);
   const context={liveOverlay:()=>svg,editorSelectionIndices:()=>new Set(nextSelection),editorSel:nextSelection.at(-1)??-1,editorSelectionChromeKey:'',editing:{elements:[{},{}]},
     clearEditorOverlayChrome:group=>group.querySelectorAll('.sel,.line-controls').forEach(node=>node.remove()),
-    refitBoxForSelectionChrome:box=>box,paintEditorOverlayChrome:box=>{const group=svg.querySelector(`[data-editor-overlay="${box.index}"]`);group.classList.add('is-selected');group.insertAdjacentHTML('beforeend','<rect class="sel"/><g class="line-controls"/>');},
+    refitBoxForSelectionChrome:box=>box,editorOverlayPixelsPerMm:()=>1,paintEditorOverlayChrome:box=>{const group=svg.querySelector(`[data-editor-overlay="${box.index}"]`);group.classList.add('is-selected');group.insertAdjacentHTML('beforeend','<rect class="sel"/><g class="line-controls"/>');},
     updateMultiSelectionFrame:()=>{},bindLineSelectionControls:()=>{},bindOverlayHandlePointerDown:()=>{},refreshObjectTools:()=>{},document:dom.window.document,Event:dom.window.Event};
   vm.runInNewContext(source.slice(start,end)+'\nupdateCanvasSelection();',context);
   return svg;

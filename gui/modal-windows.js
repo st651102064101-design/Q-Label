@@ -108,6 +108,8 @@
     if (existing) { if (existing.minimized) restoreEntry(existing); else if (topEntry()) focusDialog(topEntry().dialog); return; }
     window.dismissFloatingCanvasEditors?.();
     const entry = {dialog:this, opener:document.activeElement, originalInert:!!this.inert, zIndex:++nextFloatingZIndex};
+    // A floating child cannot receive input beneath an inert ancestor. Keep its DOM outside that ancestor.
+    if(this.parentElement?.closest('dialog,[role="dialog"]'))document.body.append(this);
     this.classList.add('workspace-floating-window');
     if (!this.open) this.show();
     dialogStack.push(entry);

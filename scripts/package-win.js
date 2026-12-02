@@ -11,7 +11,9 @@ const outputName = process.env.BRATENDER_OUTPUT || `dist-${productName.toLowerCa
 // folders named "dist" (for example bwip-js/dist) are required at runtime.
 function ignore(file) {
   const rel = String(file).replace(/\\/g, '/');
-  return /^\/dist(?:-[^/]+)?(?:\/|$)/i.test(rel)
+  return /\/gui\/assets\/rfid\/[^/]+\.png$/i.test(rel)
+    || /\/gui\/assets\/WordSymbols(?:\/|$)/i.test(rel)
+    || /^\/dist(?:-[^/]+)?(?:\/|$)/i.test(rel)
     || /^\/node_modules\/\.pnpm(?:\/|$)/i.test(rel)
     || /\/package-lock\.json$/i.test(rel)
     || /\/yarn\.lock$/i.test(rel)

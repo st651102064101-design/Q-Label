@@ -3,7 +3,7 @@
  const clone=value=>JSON.parse(JSON.stringify(value));
  const quote=name=>'"'+String(name).replaceAll('"','""')+'"';
  function infer(values){const v=values.filter(v=>v!==''&&v!=null).map(String);if(v.length&&v.every(v=>/^-?(?:0|[1-9]\d*)$/.test(v)))return 'Integer';if(v.length&&v.every(v=>/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(v)))return 'Number';return 'Text';}
- function typed(value,type){if(value===''||value==null)return null;if(type==='Integer'||type==='Number'){const n=Number(value);if(!Number.isFinite(n)||(type==='Integer'&&!Number.isInteger(n)))throw Error('Invalid '+type+' value: '+value);return n;}return String(value);}
+ function typed(value,type){if(value==null)return null;if(value==='')return type==='Text'?'':null;if(type==='Integer'||type==='Number'){const n=Number(value);if(!Number.isFinite(n)||(type==='Integer'&&!Number.isInteger(n)))throw Error('Invalid '+type+' value: '+value);return n;}return String(value);}
  function validateSQL(sql){let stripped='',quoted=null;for(let i=0;i<sql.length;i++){const c=sql[i];if(quoted){if(c===quoted){if(sql[i+1]===quoted)i++;else quoted=null;}continue;}if(c==='"'||c==="'"||c==='`'){quoted=c;stripped+=' ';}else stripped+=c;}
   if(quoted||!/^\s*SELECT\b/i.test(stripped)||stripped.trim().replace(/;$/,'').includes(';')||/--|\/\*/.test(stripped))throw Error('Use one SELECT statement.');
   return stripped;

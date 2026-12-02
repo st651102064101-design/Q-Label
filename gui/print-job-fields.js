@@ -62,7 +62,7 @@
     const total = Number(context.total || 1);
     const recordIndex = Number(context.recordIndex ?? context.index ?? 0);
     const values = {
-      applicationEdition: context.applicationEdition ?? 'Q LABEL',
+      applicationEdition: context.applicationEdition ?? 'Q-Label',
       applicationVersion: context.applicationVersion ?? context.version ?? '',
       computerName: context.computerName ?? '',
       databaseFileName: context.databaseFileName ?? context.databaseFile ?? '',
@@ -90,7 +90,7 @@
       jobId: context.jobId ?? '',
       document: document.name ?? context.document ?? '',
       file: context.file ?? '',
-      application: context.application ?? 'Q LABEL',
+      application: context.application ?? 'Q-Label',
       version: context.applicationVersion ?? context.version ?? '',
       date: context.printJobStartTime ?? context.date ?? (Number.isFinite(now.getTime()) ? now.toISOString() : '')
     };

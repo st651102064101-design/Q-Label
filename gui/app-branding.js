@@ -57,8 +57,8 @@ function normalizeDisplayVersion(displayVersionLabel) {
 }
 
 function applicationWindowTitle(displayVersionLabel) {
-  const version = normalizeDisplayVersion(displayVersionLabel);
-  return version ? `${APP_NAME} (${version})` : APP_NAME;
+  // The version is shown inside the app, not in the window or Task Manager title.
+  return APP_NAME;
 }
 
 function documentWindowTitle(documentName) {

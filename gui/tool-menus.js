@@ -1,7 +1,7 @@
 (function(){
   'use strict';
-  // BarTender-style Text and Picture dropdowns. Entries Q LABEL cannot perform yet are shown disabled, never faked.
-  const NOT_YET='Not available in Q LABEL yet';
+  // BarTender-style Text and Picture dropdowns. Entries Q-Label cannot perform yet are shown disabled, never faked.
+  const NOT_YET='Not available in Q-Label yet';
   const item=(text,value,extra={})=>({text,value,...extra});
   const todo=(text,value,extra={})=>item(text,value,{disabled:true,title:NOT_YET,...extra});
   const sample='<b>Sample Text</b>';
@@ -19,7 +19,7 @@
   function effectPose(name,t){
     const pose=globalThis.LabelPreview?.effectPose||globalThis.window?.LabelPreview?.effectPose;if(pose)return pose(name,t);
     const s=Math.sin(t*Math.PI),s2=Math.sin(t*Math.PI*2),circle=-Math.PI/2+t*Math.PI*2;
-    const poses={'Arch up':{x:t,y:.78-s*.55,rot:(t-.5)*-62,scale:1},'Arch down':{x:t,y:.22+s*.55,rot:(t-.5)*62,scale:1},'Circle':{x:.5+Math.cos(circle)*.34,y:.5+Math.sin(circle)*.36,rot:circle*180/Math.PI+90,scale:.72},'Button':{x:t,y:.62-s*.38,rot:(t-.5)*-36,scale:.75+s*.55},'Wave 1':{x:t,y:.5+s2*.32,rot:Math.cos(t*Math.PI*2)*-32,scale:1},'Wave 2':{x:t,y:.5+Math.sin(t*Math.PI*3)*.28,rot:Math.cos(t*Math.PI*3)*28,scale:1},'Slant up':{x:t,y:.78-t*.5,rot:-32,scale:1},'Slant down':{x:t,y:.28+t*.5,rot:32,scale:1},'Fade right':{x:t,y:.55,rot:0,scale:1.35-t*.85},'Fade left':{x:t,y:.55,rot:0,scale:.5+t*.85},'Fade up':{x:t,y:.78-t*.42,rot:0,scale:1.3-t*.75},'Fade down':{x:t,y:.3+t*.42,rot:0,scale:.55+t*.75},'Inflate':{x:t,y:.55,rot:0,scale:.55+s*.9},'Deflate':{x:t,y:.55,rot:0,scale:1.25-s*.75},'Curve up':{x:t,y:.72-s*.42,rot:(t-.5)*-42,scale:1},'Curve down':{x:t,y:.28+s*.42,rot:(t-.5)*42,scale:1}};
+    const poses={'Arch up':{x:t,y:.78-s*.55,rot:(t-.5)*62,scale:1},'Arch down':{x:t,y:.22+s*.55,rot:(t-.5)*-62,scale:1},'Circle':{x:.5+Math.cos(circle)*.34,y:.5+Math.sin(circle)*.36,rot:circle*180/Math.PI+90,scale:.72},'Button':{x:t,y:.62-s*.38,rot:(t-.5)*36,scale:.75+s*.55},'Wave 1':{x:t,y:.5+s2*.32,rot:Math.cos(t*Math.PI*2)*32,scale:1},'Wave 2':{x:t,y:.5+Math.sin(t*Math.PI*3)*.28,rot:Math.cos(t*Math.PI*3)*28,scale:1},'Slant up':{x:t,y:.78-t*.5,rot:-32,scale:1},'Slant down':{x:t,y:.28+t*.5,rot:32,scale:1},'Fade right':{x:t,y:.55,rot:0,scale:1.35-t*.85},'Fade left':{x:t,y:.55,rot:0,scale:.5+t*.85},'Fade up':{x:t,y:.78-t*.42,rot:0,scale:1.3-t*.75},'Fade down':{x:t,y:.3+t*.42,rot:0,scale:.55+t*.75},'Inflate':{x:t,y:.55,rot:0,scale:.55+s*.9},'Deflate':{x:t,y:.55,rot:0,scale:1.25-s*.75},'Curve up':{x:t,y:.72-s*.42,rot:(t-.5)*42,scale:1},'Curve down':{x:t,y:.28+s*.42,rot:(t-.5)*-42,scale:1}};
     return poses[name]||{x:t,y:.5,rot:0,scale:1};
   }
   function transformTile(name){

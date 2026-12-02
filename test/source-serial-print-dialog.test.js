@@ -28,7 +28,7 @@ test('Print source counter enables serial quantities and changing Preview pages 
  const doc=require('../gui/source-model').migrate({...base(),elements:[{type:'barcode128',text:'0001',x_mm:2,y_mm:2,module_width:2,bar_height_mm:10}],data_sources:{},database_connection:null});
  doc.sourceDefinitions[doc.elements[0].dataSourceRefs[0]].transforms=[{kind:'serialization',step:1}];
  const h=harness(doc);try{
-  h.w.zebra.preparePrintJob=async job=>{try{const prepared=await require('../lib/print-job').preparePrintJobAsync(job);return{ok:true,...prepared,bytes:prepared.zpl.length}}catch(e){return{ok:false,error:e.message}}};
+  let preparations=0;h.w.zebra.preparePrintJob=async job=>{preparations++;try{const prepared=await require('../lib/print-job').preparePrintJobAsync(job);return{ok:true,...prepared,bytes:prepared.zpl.length}}catch(e){return{ok:false,error:e.message}}};
   h.w.LabelPreview.renderPreviewSVG=(t,data)=>'<svg xmlns="http://www.w3.org/2000/svg"><text>'+h.w.ObjectData.resolve(doc.elements[0],data)+'</text></svg>';
   await h.w.openPrintDialog();const q=id=>h.w.el('pd'+id),p=id=>h.w.el('pp'+id);
   assert.equal(q('SerialEnabled').disabled,false);assert.equal(q('SerialEnabled').checked,true);
@@ -40,7 +40,8 @@ test('Print source counter enables serial quantities and changing Preview pages 
   assert.equal(q('SerialField').closest('label').hidden,true);
   q('SerialCount').value='10';q('Copies').value='1';
   await q('Preview').onclick();assert.equal(h.w.el('printPreviewDialog').open,true,q('Message').textContent);
-  assert.equal(p('Count').textContent,'of 10');assert.match(p('Sheet').textContent,/0001/);
+  assert.equal(p('Count').textContent.trim(),'of 10');assert.match(p('Sheet').textContent,/0001/);
+  assert.equal(preparations,1,'preview prepares the job once');assert.equal(h.rasterized.length,1,'only the visible page is rasterized');
   p('Next').click();await new Promise(r=>setTimeout(r,0));assert.match(p('Sheet').textContent,/0002/);
   p('Last').click();await new Promise(r=>setTimeout(r,0));assert.match(p('Sheet').textContent,/0010/);
   p('First').click();await new Promise(r=>setTimeout(r,0));assert.match(p('Sheet').textContent,/0001/);
@@ -58,7 +59,7 @@ test('sidebar legacy serial opens direct quantity controls without automatically
   h.w.LabelPreview.renderPreviewSVG=(_t,data)=>'<svg><text>'+data.serial+'</text></svg>';
   // Use the real async preparation through the same contract as desktop IPC.
   h.w.zebra.preparePrintJob=async job=>{const prepared=await require('../lib/print-job').preparePrintJobAsync(job);return{ok:true,...prepared,bytes:prepared.zpl.length};};
-  await q('Preview').onclick();assert.equal(h.w.el('ppCount').textContent,'of 20');assert.match(h.w.el('ppSheet').textContent,/1/);assert.equal(h.sent.length,0);
+  await q('Preview').onclick();assert.equal(h.w.el('ppCount').textContent.trim(),'of 20');assert.match(h.w.el('ppSheet').textContent,/1/);assert.equal(h.sent.length,0);
  }finally{h.close();}
 });
 
@@ -74,5 +75,18 @@ test('Save and bind Serial Number updates barcode artwork source and persists st
   const reopened=JSON.parse(JSON.stringify(edited));assert.equal(reopened.elements[0].dataSourceRefs[0],id);
   const job=await require('../lib/print-job').preparePrintJobAsync({template:reopened,serialization:{enabled:true,count:10},connection:{type:'ip',ip:'127.0.0.1'}});
   assert.equal(require('../gui/object-data').resolve(job.template.elements[0],job.dataList[9]),'0010');assert.equal(h.sent.length,0);
+ }finally{h.close();}
+});
+
+
+test('a slow previous page cannot replace a newer preview navigation',async()=>{
+ const doc={...base(),elements:[{type:'barcode128',text:'{{serial}}',x_mm:2,y_mm:2,module_width:2,bar_height_mm:10}],data_sources:{serial:{type:'serial',category:'Serial Number',start:1,step:1,digits:0}},database_connection:null};
+ const h=harness(doc);try{
+  h.w.LabelPreview.renderPreviewSVG=(_t,data)=>'<svg><text>'+data.serial+'</text></svg>';
+  const raster=h.w.LabelPreview.rasterizeDesignSheetCanvas;let release,started;const waiting=new Promise(r=>started=r);
+  h.w.LabelPreview.rasterizeDesignSheetCanvas=async(t,data,...args)=>{if(data.serial==='2'){started();await new Promise(r=>release=r);}return raster(t,data,...args);};
+  await h.w.openPrintDialog();const q=id=>h.w.el('pd'+id),p=id=>h.w.el('pp'+id);q('SerialCount').value='3';
+  await q('Preview').onclick();p('Next').click();await waiting;p('Last').click();await new Promise(r=>setTimeout(r,0));assert.match(p('Sheet').textContent,/3/);
+  release();await new Promise(r=>setTimeout(r,0));assert.match(p('Sheet').textContent,/3/);assert.equal(p('Page').value,'3');
  }finally{h.close();}
 });

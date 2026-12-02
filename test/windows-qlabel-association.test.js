@@ -37,11 +37,16 @@ test('resolveApplicationExecutablePath never returns node.exe', () => {
   if (exe) assert.equal(association.isNodeRuntimeExecutable(exe), false);
   assert.equal(association.isNodeRuntimeExecutable('C:\\Program Files\\nodejs\\node.exe'), true);
   assert.equal(association.isNodeRuntimeExecutable('C:\\electron\\electron.exe'), true);
-  assert.equal(association.CLIENT_NAME, 'Q Label');
+  assert.equal(association.CLIENT_NAME, 'Q-Label');
   assert.equal(association.PROG_ID, 'QLabel.LabelDocument');
 });
 
 test('registerWindowsQlabelDocumentType skips non-Windows', () => {
   if (process.platform === 'win32') return;
   assert.deepEqual(association.registerWindowsQlabelDocumentType(), { ok: true, skipped: true, reason: 'not-windows' });
+});
+
+test('openCommand gives an unpackaged run the app folder, so Electron does not load the document as its script', () => {
+  assert.equal(association.openCommand('C:\app\Q-Label.exe', ''), '"C:\app\Q-Label.exe" "%1"');
+  assert.equal(association.openCommand('C:\e\Q-Label.exe', 'D:\src'), '"C:\e\Q-Label.exe" "' + path.resolve('D:\src') + '" "%1"');
 });

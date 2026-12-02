@@ -1,0 +1,10 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const code=fs.readFileSync(require.resolve('../gui/renderer'),'utf8');
+const defaults=code.slice(code.indexOf('const insertElementDefaults='),code.indexOf('let textClickTimer='));
+const draft=code.slice(code.indexOf('function createInsertElementDraft('),code.indexOf('function insertEditorElement('));
+const ctx={window:{LabelPreview:{computeBoxes:()=>[{w:25}]}},editing:{dpi:203},sampleData:()=>({})};
+vm.createContext(ctx);vm.runInContext(defaults+String.fromCharCode(10)+draft,ctx);
+for(const type of ['barcode128','code39','code93','qrcode','datamatrix']) test(type+' starts with embedded numeric data',()=>{const item=ctx.createInsertElementDraft(type);assert.equal(item.text,'12345678');const model=require('../gui/source-model');let i=0;const doc=model.migrate({elements:[item]},{newId:()=>String(++i)});const source=doc.sourceDefinitions[doc.elements[0].dataSourceRefs[0]];assert.equal(source.kind,'embedded');assert.equal(source.config.value,'12345678');});

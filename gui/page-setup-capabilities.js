@@ -14,7 +14,7 @@
     const profile=profiles?.[connectionKey(connection)];
     const confirmed=profile?.capabilities?.mediaModes;
     return Object.fromEntries(modes.map(mode=>{
-      if(mode==='T')return[mode,{state:'supported',reason:'Tear-off is supported by the Q LABEL ZPL output path.'}];
+      if(mode==='T')return[mode,{state:'supported',reason:'Tear-off is supported by the Q-Label ZPL output path.'}];
       if(!Array.isArray(confirmed))return[mode,{state:'unknown',reason:`${labels[mode]} is disabled because the selected printer profile does not confirm support.`}];
       if(confirmed.includes(mode))return[mode,{state:'supported',reason:`${labels[mode]} is confirmed by the selected printer profile.`}];
       return[mode,{state:'unsupported',reason:`${labels[mode]} is not supported by the selected printer profile.`}];

@@ -14,9 +14,9 @@
     if(!enabled)return delta;
     const start=Number(position);return snapCoordinate(start+Number(delta),pitch,origin)-start;
   }
-  function render({show,width,height,x=0,y=0,pitch=.5,id='editor-dot-grid',shape='rectangle',radius=0}){
+  function render({show,width,height,x=0,y=0,pitch=.5,id='editor-dot-grid',shape='rectangle',radius=0,minRadiusMm=0}){
     if(!show||!Number.isFinite(width)||!Number.isFinite(height)||width<=0||height<=0)return '';
-    const s=step(pitch),r=Math.min(.045,s*.09);
+    const s=step(pitch),r=Math.min(Math.max(Math.min(.045,s*.09),Number(minRadiusMm)||0),s*.3); // minRadiusMm keeps the dots at least a pixel or so wide at any zoom
     let clip='',clipAttribute='';
     if(shape==='rounded'){
       const corner=Math.min(width/2,height/2,Math.max(0,Number(radius)||0));

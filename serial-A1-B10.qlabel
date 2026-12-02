@@ -1,0 +1,127 @@
+{
+  "name": "serial-A1-B10",
+  "description": "Serialization A1 to A10, then B1 to B10",
+  "language": "zpl",
+  "dpi": 609.6,
+  "unit": "cm",
+  "width_mm": 70,
+  "height_mm": 49,
+  "tear_off": 0,
+  "margin_mm": {
+    "top": 0,
+    "bottom": 0,
+    "left": 0,
+    "right": 0
+  },
+  "label_shape": "rounded",
+  "corner_radius_mm": 3.175,
+  "page_orientation": "normal",
+  "print_orientation": "normal",
+  "mirror": false,
+  "negative": false,
+  "print_order": "rows",
+  "stock": {
+    "type": "die-cut",
+    "liner_left_mm": 1.3,
+    "liner_right_mm": 1.3
+  },
+  "media_tracking": "Y",
+  "page": {
+    "enabled": true,
+    "manual_template": false,
+    "unit": "cm",
+    "width_mm": 74,
+    "height_mm": 53,
+    "rows": 1,
+    "columns": 1,
+    "left_mm": 2,
+    "right_mm": 2,
+    "top_mm": 2,
+    "bottom_mm": 2,
+    "gap_x_mm": 0,
+    "gap_y_mm": 0,
+    "manual_gap": true
+  },
+  "print_offset_y_mm": 0,
+  "corner_radius_design_mm": 3.2,
+  "print_background": false,
+  "dataSourceSchemaVersion": 1,
+  "field_meta": {},
+  "values": {},
+  "elements": [
+    {
+      "label": "Serial text",
+      "type": "text",
+      "x_mm": 5,
+      "y_mm": 12,
+      "font": "0",
+      "height_mm": 20,
+      "width_mm": 60,
+      "text": "A1",
+      "font_family": "Arial",
+      "font_size_pt": 60,
+      "bold": true,
+      "text_align": "center",
+      "text_box_width_mm": 60,
+      "text_box_height_mm": 25,
+      "id": "0838c275-15ce-469a-ae16-94ba077eec19",
+      "dataSourceRefs": [
+        "9572e880-455b-428a-a97e-bfb39afeb59e",
+        "2d7ab379-9f79-4d00-b74b-e1c2e348f09d"
+      ]
+    }
+  ],
+  "sourceDefinitions": {
+    "9572e880-455b-428a-a97e-bfb39afeb59e": {
+      "id": "9572e880-455b-428a-a97e-bfb39afeb59e",
+      "name": "Letter",
+      "description": "Letter: A for 10 labels, then B, C ...",
+      "kind": "embedded",
+      "config": {
+        "value": "A"
+      },
+      "dataType": {
+        "kind": "text"
+      },
+      "transforms": [
+        {
+          "kind": "serialization",
+          "step": 1,
+          "digits": 0,
+          "scope": "copy",
+          "trackInterval": true,
+          "enabled": true,
+          "method": "alphabetic",
+          "interval": 10
+        }
+      ]
+    },
+    "2d7ab379-9f79-4d00-b74b-e1c2e348f09d": {
+      "id": "2d7ab379-9f79-4d00-b74b-e1c2e348f09d",
+      "name": "Number",
+      "description": "Number: 1 to 10, then back to 1",
+      "kind": "embedded",
+      "config": {
+        "value": "1"
+      },
+      "dataType": {
+        "kind": "text"
+      },
+      "transforms": [
+        {
+          "kind": "serialization",
+          "step": 1,
+          "digits": 0,
+          "scope": "copy",
+          "trackInterval": true,
+          "enabled": true,
+          "method": "numeric",
+          "interval": 1,
+          "rollover": "10",
+          "resetValue": "1"
+        }
+      ]
+    }
+  },
+  "sourceDocumentId": "816f8831-f0c0-4ebb-ac4b-e0ace4412a3e"
+}

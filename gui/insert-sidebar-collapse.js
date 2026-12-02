@@ -73,6 +73,18 @@
     else if (reveal) reveal.dataset.chevronHover = 'false';
   }
 
+  // Publish how far the design status bar must stay clear of the left edge:
+  // the sidebar width while it is open, or ruler clearance plus the reveal tab
+  // while the collapsed tab is showing. Cleared otherwise.
+  function syncInset(sidebar, reveal) {
+    const style = document.documentElement.style;
+    let inset = '';
+    if (!sidebar.classList.contains('is-collapsed')) inset = `${sidebar.offsetWidth}px`;
+    else if (reveal && !reveal.hidden && reveal.dataset.hoverVisible === 'true') inset = `${sidebarEdgeInset() + (reveal.offsetWidth || BUTTON_SIZE)}px`;
+    if (inset) style.setProperty('--insert-sidebar-inset', inset);
+    else style.removeProperty('--insert-sidebar-inset');
+  }
+
   function setCollapsed(sidebar, main, hide, reveal, collapsed, persist) {
     sidebar.classList.toggle('is-collapsed', collapsed);
     sidebar.dataset.collapsed = String(collapsed);
@@ -101,6 +113,7 @@
       reveal.dataset.chevronHover = 'false';
       if (document.activeElement === reveal) reveal.blur();
     }
+    syncInset(sidebar, reveal);
   }
 
   function bind() {
@@ -149,6 +162,7 @@
       hide.dataset.hoverVisible = String(hoverShowsHide(sidebar, pointer, hide));
       reveal.dataset.hoverVisible = String(hoverShowsReveal(main, sidebar, pointer, reveal));
       syncChevronHover(hide, reveal, pointer);
+      syncInset(sidebar, reveal);
     };
     const trackPointer = event => {
       if (event.pointerType === 'touch') return;

@@ -57,11 +57,13 @@ test('barcode picker avoids nested vertical scrollbars',()=>{
   assert.match(source,/@media\(max-height:620px\)/);
 });
 
-test('barcode picker shows six columns on desktop and keeps a compact responsive grid',()=>{
+test('barcode picker adapts its grid to the modal width, not only the screen width',()=>{
   const source=fs.readFileSync(require.resolve('../gui/barcode-catalog.js'),'utf8');
   assert.match(source,/width:min\(1540px,calc\(100vw - 32px\)\)/,'desktop picker can expand so six cards stay readable');
   assert.match(source,/\.bc-list\{display:grid;grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/,'desktop catalog uses six columns');
-  assert.match(source,/@media\(max-width:760px\)[\s\S]*?\.bc-list\{grid-template-columns:repeat\(auto-fill,minmax\(145px,1fr\)\)/,'narrow screens switch to a responsive card grid');
+  assert.match(source,/#advancedBarcodePicker\{[^}]*container-type:inline-size/,'the dialog owns responsive breakpoints so resizing it works on a large screen');
+  assert.match(source,/@container\s*\(max-width:820px\)[\s\S]*?\.bc-list\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/,'a narrow dialog reduces the catalog to three readable columns');
+  assert.match(source,/@container\s*\(max-width:600px\)[\s\S]*?\.bc-workspace\{grid-template-columns:1fr/,'a compact dialog stacks Preview under the catalog instead of crushing both panes');
 });
 
 test('barcode category pills reserve space for their focus ring so the top border is not clipped',()=>{
@@ -97,7 +99,7 @@ test('symbol picker Insert button keeps its SVG icon visible on the green action
   w.document.querySelector('.symbols-menu-more')?.click();await new Promise(resolve=>w.setTimeout(resolve,0));
   const button=w.document.querySelector('.tis-picker .tis-insert'),icon=button?.querySelector('svg');
   assert.ok(icon,'the Insert action has a real SVG icon');
-  assert.equal(w.getComputedStyle(button).backgroundColor,'rgb(79, 70, 229)','the Insert action keeps its green primary surface');
+  assert.equal(w.getComputedStyle(button).backgroundColor,'rgb(22, 163, 74)','the Insert action keeps its green primary surface');
   assert.equal(w.getComputedStyle(icon).stroke,'rgb(255, 255, 255)','the icon contrasts against the green button instead of blending into it');
   assert.equal(w.getComputedStyle(icon).width,'16px','the SVG keeps the standard action icon size');
   dom.window.close();
@@ -157,4 +159,29 @@ test('barcode picker hides the image until it loads and reports preview failures
     }
     dom.window.close();
   }
+});
+
+test('catalog drag payload carries the exact current bitmap for an in-canvas preview',async()=>{
+  const dom=new JSDOM('<body></body>',{runScripts:'dangerously'}),w=dom.window;
+  Object.assign(w,{BarcodeCategories:require('../gui/barcode-categories'),IntersectionObserver:class{observe(){}unobserve(){}}});
+  w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
+  w.zebra={barcodeCatalog:async()=>[{bcid:'code128',desc:'Code 128',text:'90200'}],barcodeEncode:async spec=>({ok:true,src:'data:image/png;base64,AA==',bitmap_width:100,bitmap_height:50,bitmap_hex:spec.show_text?'AABB':'CCDD'})};
+  w.eval(fs.readFileSync(require.resolve('../gui/barcode-catalog'),'utf8'));
+  await w.openAdvancedBarcodePicker();await new Promise(resolve=>setImmediate(resolve));
+  const payload=w.document.querySelector('.bc-preview-image')._placementPayload();
+  assert.equal(JSON.stringify(payload.preview),JSON.stringify({bitmap_width:100,bitmap_height:50,bitmap_hex:'AABB'}),'the canvas can render the same encoded bitmap that will be inserted');
+  dom.window.close();
+});
+
+test('catalog barcode drop inserts the payload bitmap without encoding a different symbol again',async()=>{
+  const vm=require('vm'),src=fs.readFileSync(require.resolve('../gui/barcode-catalog'),'utf8');
+  const start=src.indexOf('window.insertCatalogBarcodeAt=async'),end=src.indexOf('\n  bindBarcodeDrag',start);
+  assert.ok(start>=0&&end>start,'catalog drop insertion is available');
+  const added={};let inserted=false;
+  const ctx={window:{zebra:{barcodeEncode:async()=>{throw Error('drop must use its supplied preview');}},noteRecentObjectUsage(){}},editing:{dpi:203,elements:[]},insertEditorElement:()=>{inserted=true;return added;},renderEditorElements(){},updateEditorPreview(){},touchEditor(){},persistEditor:async()=>{},setEditorStatus:message=>{throw Error(message)}};
+  vm.runInNewContext(src.slice(start,end),ctx);
+  const preview={bitmap_width:100,bitmap_height:50,bitmap_hex:'AABB'};
+  await ctx.window.insertCatalogBarcodeAt({value:{bcid:'code128',text:'90200',show_text:true},preview},{x:4,y:5});
+  assert.equal(inserted,true);
+  assert.deepEqual(JSON.parse(JSON.stringify(added)),{type:'image',transparent_background:false,width_mm:100*25.4/203,height_mm:50*25.4/203,bitmap_width:100,bitmap_height:50,bitmap_hex:'AABB',barcode_spec:{bcid:'code128',text:'90200',show_text:true}});
 });

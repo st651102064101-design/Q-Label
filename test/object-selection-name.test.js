@@ -39,6 +39,8 @@ test('long names stay compact and rotation follows the selection frame pivot',()
   const {dom,node}=label({label:'A'.repeat(200),rotation_deg:315},{x:2,y:3,w:20,h:10,rotationCenter:{x:12,y:8}});
   assert.equal(node.getAttribute('transform'),'rotate(315 12 8)');
   assert.ok(node.querySelector('text').textContent.length<=65);
+  const elements=[{type:'text',label:'First',group_id:'g1'},{type:'text',label:'Second',group_id:'g1'}];
+  assert.equal(resolveGroupLabel(elements,[0,1]),'First & Second','a fully selected group is named after its members');
   assert.equal(resolveGroupLabel([...elements,{type:'text',label:'Other'}],[0,2]),null,'mixed group and ungrouped selection keeps per-object names');
   dom.window.close();
 });

@@ -43,7 +43,7 @@ test('formatted text selection keeps layout box width instead of ink-only bounds
   assert.match(source, /TEXT_FRAME_MIN_HEIGHT_EM=1\.28/);
   assert.match(source, /const frame=textSelectionFrameVerticalMm\(fontMm,ink\.contentY\?\?ink\.y,ink\.contentH\?\?ink\.h,symPad\)/);
   assert.match(source, /if\(textSelectionHugsInk\(element\)\)inner=\{\.\.\.inner,x:ink\.x,w:Math\.max\(\.1,ink\.w\)/);
-  assert.match(source, /return \{\.\.\.box,h:Math\.max\(box\.h,ink\.h\)/);
+  assert.match(source, /return \{\.\.\.box,w:box\.w\+overflowRight,h:Math\.max\(box\.h,ink\.h\)/);
 });
 
 test('formatting toolbar applies paragraph layout when text_align changes', () => {

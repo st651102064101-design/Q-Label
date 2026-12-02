@@ -5,9 +5,9 @@ const {preparePrintJob}=require('../lib/print-job');
 test('reads printer dots and resolution without feeding or printing',async()=>{
  const commands=[];
  const profile=await readProfile({host:'printer',port:9100},{width_mm:72,gap_y_mm:1.5},async(_h,_p,command)=>{commands.push(command);return command==='~HI'?'\x02ZT411-600dpi,V92.21.39Z,24,8176KB\x03':command.includes('always')?'no':command.includes('media_type')?'gap/notch':'1180';});
- assert.equal(profile.length_dots,1180);assert.equal(profile.dots_per_mm,24);assert.equal(profile.label_height_mm,1180/24);
+ assert.equal(profile.length_dots,1180);assert.equal(profile.dots_per_mm,24);assert.equal(profile.label_height_mm,1180*25.4/600,"600 dpi is 23.62 dots/mm, not the rounded 24");
  assert.ok(!commands.some(c=>c.includes('~JC')||c.includes('^XA')));
- const media=profileMedia(profile);assert.equal(media.height_mm,1180/24);assert.equal(media.width_mm,72);
+ const media=profileMedia(profile);assert.equal(media.height_mm,1180/(600 / 25.4));assert.equal(media.width_mm,72);
 });
 test('rejects overridden or invalid readings instead of remembering guesses',async()=>{
  await assert.rejects(readProfile({host:'p'}, {},async()=> 'yes'),/Calibrate/);
@@ -32,7 +32,7 @@ test('remembered profile wins over stale document height, manual mode persists',
  const template={width_mm:72,height_mm:53.34,dpi:600,elements:[],print_media:{width_mm:72,height_mm:51.5,gap_y_mm:1.5}};
  const settings={printerProfiles:{[key]:{pitch_height_mm:1180/24,length_dots:1180,dots_per_mm:24,tracking:'gap/notch'}}};
  const job=preparePrintJob({template,connection},settings);
- assert.equal(job.template.print_media.height_mm,1180/24);assert.equal(job.template.dpi,609.6);
+ assert.equal(job.template.print_media.height_mm,1180/(600 / 25.4));assert.equal(job.template.dpi,600);
  assert.ok(!job.zpl.toString().includes('^LL'));
  settings.printerMediaModes={[key]:'manual'};
  assert.equal(preparePrintJob({template,connection},settings).template.print_media.height_mm,51.5);

@@ -8,10 +8,12 @@ const vm=require('node:vm');
 const {isNewDocumentShortcut}=require('../lib/new-document-shortcut');
 
 function harness(t){
-  const dom=new JSDOM('<button id="newTemplateBtn">New</button><input id="field"><textarea id="cell"></textarea><select id="select"><option>A</option></select><div id="text" contenteditable="true"></div><button id="menu">File menu</button><dialog id="modal"></dialog>',{runScripts:'dangerously'});
+  const dom=new JSDOM('<button id="newTemplateBtn">New</button><input id="field"><textarea id="cell"></textarea><select id="select"><option>A</option></select><div id="text" contenteditable="true"></div><button id="menu">File menu</button><dialog id="modal"></dialog><div id="settingsModal"><div></div></div><div id="helpModal"><div></div></div><button id="helpBtn"></button><button id="helpClose"></button><button id="importTplBtn"></button><input id="tplSearch">',{runScripts:'dangerously'});
   t.after(()=>dom.window.close());
   const w=dom.window;let opens=0,nativeNew;
   w.el=id=>w.document.getElementById(id);
+  // The sliced block also holds startup code that reads the saved print history.
+  w.settings={history:[]};w.renderHistory=()=>{};
   w.editing={elements:[]};w.editorSelection=new Set();w.editorSel=-1;
   w.ModalWindowStack={top:()=>w.document.querySelector('dialog[open]'),blocksEditorInput:event=>!!event?.target?.closest?.('dialog[open]')};
   w.zebra={onPrintShortcut:()=>{},onNewShortcut:callback=>{nativeNew=callback;}};

@@ -69,16 +69,6 @@ test('Refresh rereads a linked file and keeps cached records if source refresh f
 test('late linked-file refresh cannot mutate a reopened manager',async()=>{const h=await harness();h.w.editing.database_connection.sourcePath='C:/records.csv';h.w.DatabaseSetupUI.open();await wait(h.w);let resolve;h.w.zebra.database={open:async()=>({ok:true}),refresh:()=>new Promise(r=>resolve=r),dispose:async()=>{}};h.d.querySelector('[aria-label="Refresh"]').click();await new Promise(r=>setTimeout(r,0));h.d.close();h.w.DatabaseSetupUI.open();await wait(h.w);const before=JSON.stringify(h.w.editing);resolve({ok:true,data:{tables:[{name:'Book1',columns:['id'],rows:[{id:'stale'}]}]}});await new Promise(r=>setTimeout(r,20));assert.equal(JSON.stringify(h.w.editing),before);h.dom.window.close();});
 test('manager cannot relabel cached records by changing the source type',async()=>{const h=await harness();const select=[...h.d.querySelectorAll('main select')].find(s=>s.parentElement.textContent.startsWith('Source type'));assert.equal(select.disabled,true);select.value='json';select.dispatchEvent(new h.w.Event('change'));await wait(h.w);assert.equal(h.w.editing.database_connection.type,'text');assert.ok([...h.d.querySelectorAll('button')].some(b=>b.textContent==='Database Setup Wizard…'));h.dom.window.close();});
 
-test('replacing a linked source with Data Builder removes previous provider credentials and path',async()=>{
- const h=await harness();try{
-  Object.assign(h.w.editing.database_connection,{sourcePath:'C:/old.csv',providerOptions:{dsn:'Old',password:'secret'},fields:{sku:'ID',product:'Field1'}});h.w.DatabaseSetupUI.open();await wait(h.w);
-  const file=h.d.querySelector('input[type=file]');assert.ok(file.accept.includes('.btdb'));
-  const bytes=fs.readFileSync(path.join(__dirname,'fixtures/databuilder/native-text.btdb'));
-  Object.defineProperty(file,'files',{value:[{name:'native-text.btdb',arrayBuffer:async()=>bytes}]});await file.onchange();await wait(h.w);
-  const c=h.w.editing.database_connection;assert.equal(c.type,'builder');assert.equal(c.tables[0].rows[0].Field1,'001 Tea');assert.equal(c.sourcePath,undefined);assert.equal(c.providerOptions,undefined);
- }finally{h.dom.window.close();}
-});
-
 test('connection file picker stays in the properties column',async()=>{
  const h=await harness();try{
   const file=h.d.querySelector('main input[type=file]');

@@ -4,6 +4,7 @@
 // Disegna in millimetri (SVG) e in punti reali (canvas/PNG) con le stesse metriche.
 (function () {
   const legacyDash=el=>el.line_style==='dash'?[2,1]:el.line_style==='dot'?[.4,.8]:[];
+  let LineArtwork=(typeof window!=='undefined'&&window.LineArtwork)||(typeof require==='function'?require('./line-artwork'):null);
   const LineCompound=(typeof window!=='undefined'&&window.LineCompound)||(typeof require==='function'?require('./line-compound'):null)||{isCompound:()=>false,stripes:()=>[]};
   const LineDash=(typeof window!=='undefined'&&window.LineDash)||(typeof require==='function'?require('./line-dash'):null)||{dashArray:legacyDash,svgAttr:el=>{const a=legacyDash(el);return a.length?` stroke-dasharray="${a.join(' ')}"`:'';}};
   const fallbackSegmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
@@ -36,7 +37,7 @@
   }
   function svgFontStyle(el, itemItalic) {
     const italic = itemItalic ?? !!el?.italic;
-    return italic ? 'oblique' : 'normal';
+    return 'normal'; // slant comes from skewX(TEXT_SLANT_SKEW_DEG), matching the printed raster
   }
 
   function mmToDots(mm, dpi) {
@@ -324,11 +325,11 @@
   function effectPose(name,t){
     const s=Math.sin(t*Math.PI),s2=Math.sin(t*Math.PI*2),circle=-Math.PI/2+t*Math.PI*2;
     const poses={
-      'Arch up':{x:t,y:.78-s*.55,rot:(t-.5)*-62,scale:1},
-      'Arch down':{x:t,y:.22+s*.55,rot:(t-.5)*62,scale:1},
+      'Arch up':{x:t,y:.78-s*.55,rot:(t-.5)*62,scale:1},
+      'Arch down':{x:t,y:.22+s*.55,rot:(t-.5)*-62,scale:1},
       'Circle':{x:.5+Math.cos(circle)*.34,y:.5+Math.sin(circle)*.36,rot:circle*180/Math.PI+90,scale:.72},
-      'Button':{x:t,y:.62-s*.38,rot:(t-.5)*-36,scale:.75+s*.55},
-      'Wave 1':{x:t,y:.5+s2*.32,rot:Math.cos(t*Math.PI*2)*-32,scale:1},
+      'Button':{x:t,y:.62-s*.38,rot:(t-.5)*36,scale:.75+s*.55},
+      'Wave 1':{x:t,y:.5+s2*.32,rot:Math.cos(t*Math.PI*2)*32,scale:1},
       'Wave 2':{x:t,y:.5+Math.sin(t*Math.PI*3)*.28,rot:Math.cos(t*Math.PI*3)*28,scale:1},
       'Slant up':{x:t,y:.78-t*.5,rot:-32,scale:1},
       'Slant down':{x:t,y:.28+t*.5,rot:32,scale:1},
@@ -338,8 +339,8 @@
       'Fade down':{x:t,y:.3+t*.42,rot:0,scale:.55+t*.75},
       'Inflate':{x:t,y:.55,rot:0,scale:.55+s*.9},
       'Deflate':{x:t,y:.55,rot:0,scale:1.25-s*.75},
-      'Curve up':{x:t,y:.72-s*.42,rot:(t-.5)*-42,scale:1},
-      'Curve down':{x:t,y:.28+s*.42,rot:(t-.5)*42,scale:1}
+      'Curve up':{x:t,y:.72-s*.42,rot:(t-.5)*42,scale:1},
+      'Curve down':{x:t,y:.28+s*.42,rot:(t-.5)*-42,scale:1}
     };
     return poses[name]||{x:t,y:.5,rot:0,scale:1};
   }
@@ -352,7 +353,7 @@
   function renderEffectText(el,text,x,y){
     const chars=Array.from(String(text||'AaBbCc')),w=Math.max(4,Number(el.text_box_width_mm)||28),h=Math.max(4,Number(el.text_box_height_mm)||14),size=effectGlyphSize(w,h,chars.length,el.text_effect),color=el.text_color||'#111';
     let out=textBoxFrame(el,x,y,w,h);
-    chars.forEach((char,index)=>{const t=effectSampleT(el.text_effect,index,chars.length),p=effectPoint(el.text_effect,t,w,h),glyph=size*(p.scale||1);out+=`<text x="0" y="0" font-size="${glyph}" font-family="${esc(el.font_family||'Times New Roman')}" fill="${esc(color)}" opacity="${p.opacity}" dominant-baseline="middle" text-anchor="middle" transform="translate(${x+p.x} ${y+p.y}) rotate(${p.rot})">${esc(char)}</text>`;});
+    let charStart=0;chars.forEach((char,index)=>{const start=charStart;charStart+=char.length;const t=effectSampleT(el.text_effect,index,chars.length),p=effectPoint(el.text_effect,t,w,h),glyph=size*(p.scale||1);out+=`<text data-char-start="${start}" x="0" y="0" font-size="${glyph}" font-family="${esc(el.font_family||'Times New Roman')}" fill="${esc(color)}" opacity="${p.opacity}" dominant-baseline="middle" text-anchor="middle" transform="translate(${x+p.x} ${y+p.y}) rotate(${p.rot})">${esc(char)}</text>`;});
     return out;
   }
   function renderFormattedText(el,text,x,y){ if(el.letter_spacing_mm)return renderFormattedTextRanges(el,text,x,y,[]);
@@ -373,6 +374,27 @@
       out+=`<text x="${tx}" y="${y+l.offset+l.supOffset+l.baseline+i*l.fontSize*l.spacing+(i===0?bgInkDy:0)}" font-size="${l.fontSize}" font-family="${esc(l.family)}" font-weight="${el.bold?'700':'400'}" font-style="${svgFontStyle(el)}" font-variant="${el.small_caps?'small-caps':'normal'}" text-decoration="${decorations}" text-anchor="${anchor}" dominant-baseline="${el.native_text_layout?'alphabetic':'hanging'}" opacity="${el.text_opacity??1}" fill="${esc(color)}"${stroke}${transform}${justify}>${esc(line)||' '}</text>`;
     });return out;
   }
+  // Script text reserves the normal line's metrics while positioning each run on a shared baseline.
+  const textHasScript=el=>['sub','super'].includes(el?.script)||(el?.text_runs||[]).some(r=>Object.hasOwn(r,'script'));
+  function scriptTextLayout(el,text,ranges=el.text_runs||[]){
+    const ctx=window.TextMeasure?.context()||document.createElement('canvas').getContext('2d'),px=96/25.4,source=String(text??''),base=Math.max(.1,(Number(el.font_size_pt)||9)*25.4/72),widthScale=Math.max(.1,Math.min(5,(Number(el.text_width_percent)||100)/100)),limit=Math.max(1,Number(el.text_box_width_mm)||30),spacing=Math.max(.8,Number(el.line_spacing)||1.2);
+    const setFont=(family,size,bold,italic)=>{ctx.font=`${italic?'italic ':''}${bold?'700':'400'} ${size*px}px "${family.replace(/"/g,'')}"`;};
+    const metrics=(family,size,bold,italic)=>{setFont(family,size,bold,italic);const baseline=ctx.textBaseline;ctx.textBaseline='alphabetic';const m=ctx.measureText('Ag');ctx.textBaseline=baseline;return {a:(m.fontBoundingBoxAscent||size*px*.8)/px,d:(m.fontBoundingBoxDescent||size*px*.2)/px};};
+    const family=el.font_family||'Arial',initial=metrics(family,base,!!el.bold,!!el.italic),newLine=(start=0)=>({items:[],width:0,a:initial.a,d:initial.d,start,end:start}),lines=[newLine()];let index=0;
+    const chars=window.TextMeasure?.graphemes(source)||(typeof Intl.Segmenter==='function'?[...new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(source)].map(x=>x.segment):Array.from(source));
+    for(const char of chars){const start=index;index+=char.length;if(char==='\n'){lines.at(-1).end=start;lines.push(newLine(index));continue;}const style=ranges.find(r=>r.start<=start&&r.end>=index)||{},baseSize=Math.max(.1,Number(style.font_size_pt||el.font_size_pt||9)*25.4/72),script=style.script??el.script??'none',size=baseSize*(['sub','super'].includes(script)?.7:1),shift=script==='sub'?baseSize*.2:script==='super'?-baseSize*.3:0,f=style.font_family||family,bold=style.bold??!!el.bold,italic=style.italic??!!el.italic,full=metrics(f,baseSize,bold,italic),m=metrics(f,size,bold,italic);setFont(f,size,bold,italic);const width=(ctx.measureText(char).width/px+(Number(el.letter_spacing_mm)||0))*widthScale;let line=lines.at(-1);if(el.text_wrap&&line.items.length&&line.width+width>limit){line=newLine(start);lines.push(line);}line.end=index;line.items.push({char,start,end:index,style,size,family:f,bold,italic,shift,a:m.a,d:m.d,x:line.width,width});line.width+=width;line.a=Math.max(line.a,full.a,m.a-shift);line.d=Math.max(line.d,full.d,m.d+shift);}
+    let naturalH=0;for(const line of lines){line.top=naturalH;line.baseline=naturalH+line.a;line.height=line.a+line.d;naturalH+=line.height*spacing;}if(lines.length)naturalH-=lines.at(-1).height*(spacing-1);
+    const naturalW=Math.max(.1,...lines.map(l=>l.width)),usesBox=el.text_wrap||el.text_auto_fit||['center','middle','right','end','justify'].includes(el.text_align),w=usesBox?Math.max(limit,el.text_auto_fit?0:naturalW):naturalW,boxH=Math.max(0,Number(el.text_box_height_mm)||0),fit=el.text_auto_fit?Math.min(1,limit/naturalW,boxH>0?boxH/Math.max(.1,naturalH):1):1,h=Math.max(naturalH*fit,(el.text_wrap||el.text_auto_fit)?boxH:0),offset=el.vertical_align==='bottom'?h-naturalH*fit:el.vertical_align==='middle'?(h-naturalH*fit)/2:0;
+    const items=[],carets=[];for(const line of lines){const x=el.text_align==='right'||el.text_align==='end'?w-line.width*fit:el.text_align==='center'||el.text_align==='middle'?(w-line.width*fit)/2:0;for(const item of line.items)items.push({...item,x:x+item.x*fit,y:offset+(line.baseline+item.shift)*fit,size:item.size*fit,width:item.width*fit,a:item.a*fit,d:item.d*fit});carets.push({index:line.end,x:x+line.width*fit,y:offset+line.top*fit,h:line.height*fit});}return {items,carets,lines,w,h,base,widthScale,fit};
+  }
+  function renderScriptText(el,text,x,y,ranges){
+    const outline=el.text_outline?` stroke="${esc(el.text_outline_color||'#111111')}" stroke-width="${Math.max(.01,Number(el.text_outline_width_pt)||.5)*25.4/72}" paint-order="stroke fill" stroke-linejoin="round"`:'';
+    const l=scriptTextLayout(el,text,ranges);let out=textBoxFrame(el,x,y,l.w,l.h);for(const item of l.items){const s=item.style,bg=(s.text_inverse??el.text_inverse)?'#000':s.text_background||el.text_background||'none',color=(s.text_inverse??el.text_inverse)?'#fff':s.text_color||el.text_color||'#111',tx=x+item.x,ty=y+item.y,dec=[(s.underline??el.underline)?'underline':'',(s.strike??el.strike)?'line-through':''].filter(Boolean).join(' ')||'none';if(bg!=='none')out+=`<rect x="${tx}" y="${ty-item.a}" width="${item.width}" height="${item.a+item.d}" fill="${esc(bg)}"/>`;const transform=l.widthScale!==1?` transform="translate(${tx} 0) scale(${l.widthScale} 1) translate(${-tx} 0)"`:'';out+=`<text data-script-start="${item.start}" data-script-end="${item.end}" x="${tx}" y="${ty}" font-family="${esc(item.family)}" font-size="${item.size}" font-weight="${item.bold?'700':'400'}" font-style="${item.italic?'italic':'normal'}" font-variant="${el.small_caps?'small-caps':'normal'}" opacity="${el.text_opacity??1}" text-decoration="${dec}" dominant-baseline="alphabetic" fill="${esc(color)}"${outline}${transform}>${esc(item.char)}</text>`;}for(const caret of l.carets)out+=`<rect data-script-caret="${caret.index}" x="${x+caret.x}" y="${y+caret.y}" width="0" height="${caret.h}" fill="none" pointer-events="none"/>`;return out;
+  }
+  function drawScriptText(ctx,el,text,x,y,ranges){
+    const l=scriptTextLayout(el,text,ranges);ctx.save();ctx.globalAlpha*=el.text_opacity??1;if('fontVariantCaps' in ctx)ctx.fontVariantCaps=el.small_caps?'small-caps':'normal';ctx.textBaseline='alphabetic';ctx.textAlign='left';for(const item of l.items){const s=item.style,tx=x+item.x,ty=y+item.y,bg=(s.text_inverse??el.text_inverse)?'#000':s.text_background||el.text_background||'none';ctx.font=`${item.italic?'italic ':''}${item.bold?'700':'400'} ${item.size}px "${item.family}"`;if(bg!=='none'){ctx.fillStyle=bg;ctx.fillRect(tx,ty-item.a,item.width,item.a+item.d);}ctx.fillStyle=(s.text_inverse??el.text_inverse)?'#fff':s.text_color||el.text_color||'#111';ctx.save();ctx.translate(tx,ty);ctx.scale(l.widthScale,1);if(el.text_outline){const fillStyle=ctx.fillStyle;ctx.strokeStyle=el.text_outline_color||'#111111';ctx.lineWidth=Math.max(.01,Number(el.text_outline_width_pt)||.5)*25.4/72;ctx.lineJoin='round';ctx.strokeText(item.char,0,0);ctx.fillStyle=fillStyle;}ctx.fillText(item.char,0,0);ctx.restore();ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=Math.max(.05,item.size*.05);for(const dy of [(s.underline??el.underline)?item.d*.5:null,(s.strike??el.strike)?-item.a*.4:null])if(dy!==null){ctx.beginPath();ctx.moveTo(tx,ty+dy);ctx.lineTo(tx+item.width,ty+dy);ctx.stroke();}}ctx.restore();
+  }
+
   function formattedRangeLines(el,text,ranges){
     const base=Math.max(.1,(Number(el.font_size_pt)||9)*25.4/72),scale=Math.max(.1,Math.min(5,(Number(el.text_width_percent)||100)/100)),width=Math.max(.1,Number(el.text_box_width_mm)||30),ctx=window.TextMeasure?.context()||document.createElement('canvas').getContext('2d'),segmenter=typeof Intl!=='undefined'&&Intl.Segmenter?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null,chars=window.TextMeasure?.graphemes(String(text??''))||(segmenter?[...segmenter.segment(String(text??''))].map(item=>item.segment):Array.from(String(text??''))),result=[{items:[],width:0,height:base}],source=String(text??'');let offset=0;
     for(const char of chars){const start=offset;offset+=char.length;if(char==='\n'){result.push({items:[],width:0,height:base});continue;}const range=(ranges||[]).find(item=>item.start<=start&&item.end>=offset)||{},family=range.font_family||el.font_family||'Arial',size=Math.max(.1,Number(range.font_size_pt||el.font_size_pt||9)*25.4/72),bold=Object.hasOwn(range,'bold')?!!range.bold:!!el.bold,italic=Object.hasOwn(range,'italic')?!!range.italic:!!el.italic;ctx.font=`${italic?'italic ':''}${bold?'700':'400'} ${size*96/25.4}px "${family.replace(/"/g,'')}"`;const glyphWidth=((window.TextMeasure?window.TextMeasure.width(ctx.font,char):ctx.measureText(char).width)*25.4/96+(Number(el.letter_spacing_mm)||0))*scale;let line=result.at(-1);if(el.text_wrap&&line.items.length&&line.width+glyphWidth>width){line={items:[],width:0,height:base};result.push(line);}line.items.push({char,start,end:offset,width:glyphWidth,style:range,size,family,bold,italic});line.width+=glyphWidth;line.height=Math.max(line.height,size);}
@@ -388,10 +410,12 @@
     for(const item of targets)gaps.set(item,extra);return gaps;
   }
   function renderFormattedTextRanges(el,text,x,y,ranges){
+    if(textHasScript(el))return renderScriptText(el,text,x,y,ranges);
     const l=formattedRangeLines(el,text,ranges),align=el.text_align||'left',offset=el.vertical_align==='bottom'?l.height-l.lines.reduce((n,line)=>n+line.height*l.spacing,0):el.vertical_align==='middle'?(l.height-l.lines.reduce((n,line)=>n+line.height*l.spacing,0))/2:0;let out=textBoxFrame(el,x,y,l.width,Math.max(l.height,l.lines.reduce((n,line)=>n+line.height*l.spacing,0)));
-    l.lines.forEach((line,index)=>{const gaps=justifyGaps(l,line,index,text,align);let cursor=x+(align==='right'?l.width:align==='center'?l.width/2:0),baseline=y+offset+l.lines.slice(0,index).reduce((n,item)=>n+item.height*l.spacing,0),tx=cursor-(align==='right'?line.width:align==='center'?line.width/2:0);for(const item of line.items){const color=item.style.text_inverse?'#fff':item.style.text_color||el.text_color||'#111',background=item.style.text_inverse?'#000':item.style.text_background||'none',decorations=[(item.style.underline??el.underline)?'underline':'',(item.style.strike??el.strike)?'line-through':''].filter(Boolean).join(' ')||'none',transformParts=[];if(l.scale!==1)transformParts.push(`translate(${tx} 0) scale(${l.scale} 1) translate(${-tx} 0)`);if(item.italic)transformParts.push(`skewX(${TEXT_SLANT_SKEW_DEG})`);const transform=transformParts.length?` transform="${transformParts.join(' ')}"`:'';if(background!=='none')out+=`<rect x="${tx}" y="${baseline}" width="${item.width/l.scale}" height="${item.size}" fill="${esc(background)}"${transform}/>`;out+=`<text x="${tx}" y="${baseline}" font-size="${item.size}" font-family="${esc(item.family)}" font-weight="${item.bold?'700':'400'}" font-style="${svgFontStyle(el,item.italic)}" text-decoration="${decorations}" text-anchor="start" dominant-baseline="hanging" opacity="${el.text_opacity??1}" fill="${esc(color)}"${transform}>${esc(item.char)}</text>`;tx+=item.width+(gaps.get(item)||0);}});return out;
+    l.lines.forEach((line,index)=>{const gaps=justifyGaps(l,line,index,text,align);let cursor=x+(align==='right'?l.width:align==='center'?l.width/2:0),baseline=y+offset+l.lines.slice(0,index).reduce((n,item)=>n+item.height*l.spacing,0),tx=cursor-(align==='right'?line.width:align==='center'?line.width/2:0);for(const item of line.items){const color=item.style.text_inverse?'#fff':item.style.text_color||el.text_color||'#111',background=item.style.text_inverse?'#000':item.style.text_background||'none',decorations=[(item.style.underline??el.underline)?'underline':'',(item.style.strike??el.strike)?'line-through':''].filter(Boolean).join(' ')||'none',transformParts=[];if(l.scale!==1)transformParts.push(`translate(${tx} 0) scale(${l.scale} 1) translate(${-tx} 0)`);if(item.italic)transformParts.push(`skewX(${TEXT_SLANT_SKEW_DEG})`);const transform=transformParts.length?` transform="${transformParts.join(' ')}"`:'';if(background!=='none')out+=`<rect x="${tx}" y="${baseline}" width="${item.width/l.scale}" height="${item.size}" fill="${esc(background)}"${transform}/>`;out+=`<text data-char-start="${item.start}" x="${tx}" y="${baseline}" font-size="${item.size}" font-family="${esc(item.family)}" font-weight="${item.bold?'700':'400'}" font-style="${svgFontStyle(el,item.italic)}" text-decoration="${decorations}" text-anchor="start" dominant-baseline="hanging" opacity="${el.text_opacity??1}" fill="${esc(color)}"${transform}>${esc(item.char)}</text>`;tx+=item.width+(gaps.get(item)||0);}});return out;
   }
   function drawFormattedTextRangesCanvas(ctx,el,text,x,y,ranges){
+    if(textHasScript(el))return drawScriptText(ctx,el,text,x,y,ranges);
     const l=formattedRangeLines(el,text,ranges),align=el.text_align||'left',totalHeight=l.lines.reduce((n,line)=>n+line.height*l.spacing,0),offset=el.vertical_align==='bottom'?l.height-totalHeight:el.vertical_align==='middle'?(l.height-totalHeight)/2:0;ctx.save();ctx.globalAlpha*=el.text_opacity??1;ctx.textBaseline='top';
     l.lines.forEach((line,index)=>{const gaps=justifyGaps(l,line,index,text,align);let tx=x+(align==='right'?l.width:align==='center'?l.width/2:0),ty=y+offset+l.lines.slice(0,index).reduce((n,item)=>n+item.height*l.spacing,0);if(align==='right')tx-=line.width;else if(align==='center')tx-=line.width/2;for(const item of line.items){const style=item.style,color=style.text_inverse?'#fff':style.text_color||el.text_color||'#111',background=style.text_inverse?'#000':style.text_background||'none';ctx.font=`${item.italic?'italic ':''}${item.bold?'700 ':'400 '}${item.size}px "${item.family}"`;ctx.fillStyle=color;ctx.save();if(l.scale!==1){ctx.translate(tx,0);ctx.scale(l.scale,1);ctx.translate(-tx,0);}if(background!=='none'){ctx.fillStyle=background;ctx.fillRect(tx,ty,item.width/l.scale,item.size);ctx.fillStyle=color;}ctx.fillText(item.char,tx,ty);const measured=ctx.measureText(item.char).width;if((style.underline??el.underline)||(style.strike??el.strike)){ctx.strokeStyle=color;ctx.lineWidth=Math.max(.05,item.size*.05);if(style.underline??el.underline){ctx.beginPath();ctx.moveTo(tx,ty+item.size);ctx.lineTo(tx+measured,ty+item.size);ctx.stroke();}if(style.strike??el.strike){ctx.beginPath();ctx.moveTo(tx,ty+item.size*.5);ctx.lineTo(tx+measured,ty+item.size*.5);ctx.stroke();}}ctx.restore();tx+=item.width+(gaps.get(item)||0);}});ctx.restore();
   }
@@ -639,8 +663,28 @@
     return true;
   }
 
+  // Zebra printers are black and white only: any stored colour is drawn as black or white.
+  const MONO_FIELDS=['text_color','text_background','stroke_color','fill_color','text_outline_color'];
+  function monoColor(value){
+    if(typeof value!=='string')return value;
+    const v=value.trim().toLowerCase();
+    if(v===''||v==='none'||v==='transparent')return value;
+    let r,g,b,m;
+    if((m=/^#([0-9a-f]{3})$/.exec(v)))[r,g,b]=m[1].split('').map(c=>parseInt(c+c,16));
+    else if((m=/^#([0-9a-f]{6})$/.exec(v)))[r,g,b]=[0,2,4].map(i=>parseInt(m[1].slice(i,i+2),16));
+    else if((m=/^rgba?\(\s*(\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(v)))[r,g,b]=[+m[1],+m[2],+m[3]];
+    else return v==='white'?'#ffffff':'#000000';
+    return (0.299*r+0.587*g+0.114*b)>=128?'#ffffff':'#000000';
+  }
+  function monoElement(el){
+    if(!el||typeof el!=='object')return el;
+    if(window.FontPolicy)el=window.FontPolicy.sanitize(el);
+    let copy=null;
+    for(const key of MONO_FIELDS){const v=el[key];if(typeof v==='string'){const mono=monoColor(v);if(mono!==v){copy||={...el};copy[key]=mono;}}}
+    return copy||el;
+  }
   function renderElement(el, dpi, data, qrCache, options) {
-    el=ObjectData.artwork?ObjectData.artwork(el,data):el;
+    el=monoElement(ObjectData.artwork?ObjectData.artwork(el,data):el);
     const x = Number(el.x_mm) || 0;
     const y = Number(el.y_mm) || 0;
     switch (el.type) {
@@ -682,14 +726,14 @@
         if(styledBarcode){
           const hriSpec=window.catalogHriTextSpec?.(el,el.width_mm)||{...el,text_box_width_mm:Number(el.width_mm),text_box_height_mm:0,vertical_align:'top',text_align:el.hri_align||el.text_align||'center'};
           const labelHeight=formattedTextLayout(hriSpec,barcodeText).h;
-          rects+=`<g data-barcode-hri="true">${renderFormattedText(hriSpec,barcodeText,x,hriOriginMm(el,y,barHeight,labelHeight))}</g>`;
+          rects+=`<g data-barcode-hri="true">${renderFormattedText(hriSpec,barcodeText,x+(Number(el.hri_h_offset_mm)||0),hriOriginMm(el,y,barHeight,labelHeight))}</g>`;
         }
         if(el.barcode_border)rects+=`<rect data-barcode-border="true" x="${x}" y="${backgroundY}" width="${b.width/d}" height="${backgroundHeight}" fill="none" stroke="${esc(el.stroke_color||'#111111')}" stroke-width="${Math.max(.01,Number(el.thickness_mm)||.2)}"/>`;
         return rects;
       }
       case 'text': {
         const text = editorSourceText(el,ObjectData.resolve(el, data));
-        const scale=textScale(el),markup=el.text_markup?parseMarkup(el.text_markup,text):null,useFormatted=textUsesFormattedLayout(el),body=el.text_effect?renderEffectText(el,text,0,0):markup||el.text_runs?renderFormattedTextRanges({...el,font_family:el.font_family||'Arial',text_wrap:el.text_wrap!==false},markup?.text||text,0,0,markup?.ranges||el.text_runs):useFormatted?renderFormattedText({...el,font_family:el.font_family||'Arial',font_size_pt:el.font_size_pt||Math.max(1,(Number(el.height_mm)||3)*.9*72/25.4)},text,0,0):(()=>{const {fontSize,naturalWidth}=zebraTextStyle(el,dpi,text),color=el.text_inverse?'#fff':el.text_color||'#111',bg=el.text_inverse?'#000':el.text_background||'none',align=el.text_align||'left',boxW=Math.max(naturalWidth,Number(el.text_box_width_mm)||naturalWidth),tx=align==='right'?boxW:align==='center'?boxW/2:0,anchor=align==='right'?'end':align==='center'?'middle':'start',slant=el.italic?` transform="skewX(${TEXT_SLANT_SKEW_DEG})"`:'';const zebraPad=textShowsBackground(text)?measureLineInkPaddingMm(el,fontSize,'Arial, Helvetica, sans-serif',text):{left:0,right:0};
+        const scale=textScale(el),markup=el.text_markup?parseMarkup(el.text_markup,text):null,useFormatted=textUsesFormattedLayout(el),body=el.text_effect?renderEffectText(el,text,0,0):markup||el.text_runs||textHasScript(el)?renderFormattedTextRanges({...el,font_family:el.font_family||'Arial',text_wrap:textHasScript(el)?!!el.text_wrap:el.text_wrap!==false},markup?.text||text,0,0,markup?.ranges||el.text_runs):useFormatted?renderFormattedText({...el,font_family:el.font_family||'Arial',font_size_pt:el.font_size_pt||Math.max(1,(Number(el.height_mm)||3)*.9*72/25.4)},text,0,0):(()=>{const {fontSize,naturalWidth}=zebraTextStyle(el,dpi,text),color=el.text_inverse?'#fff':el.text_color||'#111',bg=el.text_inverse?'#000':el.text_background||'none',align=el.text_align||'left',boxW=Math.max(naturalWidth,Number(el.text_box_width_mm)||naturalWidth),tx=align==='right'?boxW:align==='center'?boxW/2:0,anchor=align==='right'?'end':align==='center'?'middle':'start',slant=el.italic?` transform="skewX(${TEXT_SLANT_SKEW_DEG})"`:'';const zebraPad=textShowsBackground(text)?measureLineInkPaddingMm(el,fontSize,'Arial, Helvetica, sans-serif',text):{left:0,right:0};
 const zebraContent=textShowsBackground(text)?textVerticalContentBoxMm(el,fontSize,'Arial, Helvetica, sans-serif',text):{yAdj:0,h:fontSize};
 const zebraFrame=textSelectionFrameVerticalBox(fontSize,zebraContent.yAdj,zebraContent.h,0);
 const zebraSpanW=Math.max(.1,zebraPad.left+zebraPad.right);
@@ -705,6 +749,17 @@ return `${bg!=='none'&&textShowsBackground(text)?`<rect data-text-background="tr
       case 'code93':
       case 'ean13':
         return linearBarcode(el, dpi, data, options);
+      case 'rfid': {
+        // RFID encoder objects print nothing; the design area shows a marker so the object can be selected and moved.
+        if (!(options?.editorPlaceholders && options?.mode !== 'print')) return '';
+        const w = Math.max(2, Number(el.width_mm) || 10), h = Math.max(2, Number(el.height_mm) || 10), c = Math.min(w, h), cx = x + w / 2, cy = y + h / 2 - c * .06, r = c * .12;
+        const arc = (k, side = 1) => { const rr = r * k, a = Math.PI / 4, sx = v => (cx + side * rr * Math.cos(v)).toFixed(3); return `M${sx(-a)} ${(cy + rr * Math.sin(-a)).toFixed(3)}A${rr.toFixed(3)} ${rr.toFixed(3)} 0 0 ${side > 0 ? 1 : 0} ${sx(a)} ${(cy + rr * Math.sin(a)).toFixed(3)}`; };
+        const sw = Math.max(.12, c * .035).toFixed(3);
+        return `<g data-rfid-marker="true"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${(c * .12).toFixed(3)}" fill="#faf5ff" stroke="#7e22ce" stroke-width="${sw}" stroke-dasharray="${(c * .08).toFixed(3)} ${(c * .06).toFixed(3)}"/>`
+          + `<circle cx="${cx.toFixed(3)}" cy="${cy.toFixed(3)}" r="${(c * .035).toFixed(3)}" fill="#7e22ce"/>`
+          + `<path d="${arc(1.6)}${arc(2.6)}${arc(3.6)}${arc(1.6, -1)}${arc(2.6, -1)}${arc(3.6, -1)}" fill="none" stroke="#7e22ce" stroke-width="${sw}" stroke-linecap="round"/>`
+          + `<text x="${cx.toFixed(3)}" y="${(y + h - c * .08).toFixed(3)}" font-size="${(c * .14).toFixed(3)}" text-anchor="middle" fill="#7e22ce" font-family="Segoe UI, Arial, sans-serif">RFID</text></g>`;
+      }
       case 'datamatrix': {
         const text = ObjectData.resolve(el, data);
         const size = (el.magnification || 5) * 4;
@@ -728,13 +783,15 @@ return `${bg!=='none'&&textShowsBackground(text)?`<rect data-text-background="tr
         return qrBox(text, x, y, size, prepared?.bytes?{}:qrCache);
       }
       case 'line': {
+        if(!LineArtwork&&typeof window!=='undefined')LineArtwork=window.LineArtwork;
         const t = Math.max(0.1, Number(el.thickness_mm) || 0.3);
         const endpoints=window.LineGeometry?.endpoints(el)||[{x,y},{x:x+(Number(el.width_mm)||0),y:y+(Number(el.height_mm)||0)}];
+        const decorate=markup=>{if(!LineArtwork)return markup;return '<g opacity="'+LineArtwork.opacity(el)+'" fill="'+esc(el.stroke_color||'#111')+'" stroke="'+esc(el.stroke_color||'#111')+'">'+markup+(el.line_style==='erase'?'':LineArtwork.svg(el,endpoints,t))+'</g>';};
         if(LineCompound.isCompound(el)&&el.line_style!=='erase'){
           const dx=endpoints[1].x-endpoints[0].x,dy=endpoints[1].y-endpoints[0].y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;
-          return LineCompound.stripes(el).map(b=>{const o=b.from+b.width/2-t/2;return `<line x1="${endpoints[0].x+nx*o}" y1="${endpoints[0].y+ny*o}" x2="${endpoints[1].x+nx*o}" y2="${endpoints[1].y+ny*o}" stroke="${esc(el.stroke_color||'#111')}" stroke-width="${b.width}" stroke-linecap="butt"${lineDash(el)}/>`;}).join('');
+          return decorate(LineCompound.stripes(el).map(b=>{const o=b.from+b.width/2-t/2;return `<line x1="${endpoints[0].x+nx*o}" y1="${endpoints[0].y+ny*o}" x2="${endpoints[1].x+nx*o}" y2="${endpoints[1].y+ny*o}" stroke="${esc(el.stroke_color||'#111')}" stroke-width="${b.width}" stroke-linecap="butt"${lineDash(el)}/>`;}).join(''));
         }
-        return `<line x1="${endpoints[0].x}" y1="${endpoints[0].y}" x2="${endpoints[1].x}" y2="${endpoints[1].y}" stroke="${el.line_style==='erase'?'none':esc(el.stroke_color||'#111')}" stroke-width="${t}" stroke-linecap="butt"${lineDash(el)}/>`;
+        return decorate(`<line x1="${endpoints[0].x}" y1="${endpoints[0].y}" x2="${endpoints[1].x}" y2="${endpoints[1].y}" stroke="${el.line_style==='erase'?'none':esc(el.stroke_color||'#111')}" stroke-width="${t}" stroke-linecap="butt"${lineDash(el)}/>`);
       }
       case 'box': {
         const w = Number(el.width_mm) || 0;
@@ -834,6 +891,8 @@ return `${bg!=='none'&&textShowsBackground(text)?`<rect data-text-background="tr
     let body = '';
     const imageClipDefs=[];
     const inverseDefs=[],inverseRegions=[];
+    // Ids must be unique per render: the editor keeps older copies of this SVG in the document, and url(#id) resolves to the first match.
+    const inverseKey=Math.random().toString(36).slice(2,10);
     if (template.background) {
       const bg = { ...template.background, type: 'image', x_mm: 0, y_mm: 0, width_mm: templateW, height_mm: templateH };
       body += `<g opacity="${Math.max(0.1, Math.min(1, Number(template.background.opacity) || 0.5))}">${renderElement(bg, dpi, data, qrCache,{editorPlaceholders:!!extras?.editorPlaceholders,mode:extras?.mode||'design'})}</g>`;
@@ -844,6 +903,7 @@ return `${bg!=='none'&&textShowsBackground(text)?`<rect data-text-background="tr
     const elementBoxes = computeBoxes(template, data);
     (template.elements || []).forEach((element, i) => {
       let el=element;
+      if(el&&el.text_box_border)el={...el,text_box_border:false};
       const on = (enabledSet ? enabledSet.has(i) : el.enabled !== false)&&(!window.ObjectPropertyValues||window.ObjectPropertyValues.shouldPrintObject(el,{mode:extras?.mode||'design',values:data}));
       const invalidData=on&&el.error_handling&&el.error_handling.action!=='show'&&data?.['$qlabel.sources']?.diagnostics?.some(item=>item.objectId===el.id&&item.severity==='error');
       if(on&&invalidData&&el.error_handling.action==='hide'){el=null;}
@@ -878,13 +938,13 @@ return `${bg!=='none'&&textShowsBackground(text)?`<rect data-text-background="tr
           const width=Math.max(...lines.map(text=>text.length*charW))+padX*2,height=lines.length*lineHeight+padY*2;
           sourceLabel=`<rect data-source-label="true" x="${anchor.x.toFixed(2)}" y="${anchor.y.toFixed(2)}" width="${width.toFixed(2)}" height="${height.toFixed(2)}" fill="#16a34a" fill-opacity="0.28"/>`+lines.map((text,index)=>`<text data-source-label="true" x="${(anchor.x+padX).toFixed(2)}" y="${(anchor.y+padY+size*0.82+index*lineHeight).toFixed(2)}" font-size="${size}" font-family="Segoe UI, Arial, sans-serif" fill="#14532d">${esc(text)}</text>`).join('');
         }
-        body+=`<g data-label-element="${i}">${positionedMarkup}</g>${sourceLabel}`;
+        body+=`<g data-label-element="${i}" id="label-element-${inverseKey}-${i}">${positionedMarkup}</g>${sourceLabel}`;
         if(el.type==='inverse'&&box){
           inverseRegions.push({x,y,w:box.w,h:box.h,transform});
         }else if(inverseRegions.length){
-          const clipId=`inverse-clip-${i}`,filterId=`inverse-filter-${i}`;
-          inverseDefs.push(`<clipPath id="${clipId}" clipPathUnits="userSpaceOnUse">${inverseRegions.map(region=>`<rect x="${region.x}" y="${region.y}" width="${region.w}" height="${region.h}"${region.transform?` transform="${region.transform}"`:''}/>`).join('')}</clipPath><filter id="${filterId}" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="-1 0 0 0 1 0 -1 0 0 1 0 0 -1 0 1 0 0 0 1 0"/></filter>`);
-          body+=`<g data-inverse-element="${i}" clip-path="url(#${clipId})"><g filter="url(#${filterId})">${positionedMarkup}</g></g>`;
+          const clipId=`inverse-clip-${inverseKey}-${i}`,filterId=`inverse-filter-${inverseKey}-${i}`;
+          inverseDefs.push(`<clipPath id="${clipId}" clipPathUnits="userSpaceOnUse">${inverseRegions.map(region=>`<rect x="${region.x}" y="${region.y}" width="${region.w}" height="${region.h}"${region.transform?` transform="${region.transform}"`:''}/>`).join('')}</clipPath><filter id="${filterId}" filterUnits="userSpaceOnUse" x="${originX}" y="${originY}" width="${W}" height="${H}" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="-1 0 0 0 1 0 -1 0 0 1 0 0 -1 0 1 0 0 0 1 0"/></filter>`);
+          body+=`<g data-inverse-element="${i}" clip-path="url(#${clipId})"><use href="#label-element-${inverseKey}-${i}" filter="url(#${filterId})"/></g>`;
         }
       }
     });
@@ -892,9 +952,10 @@ return `${bg!=='none'&&textShowsBackground(text)?`<rect data-text-background="tr
     const guide = extras && !designSheet && Object.values(m).some(v => Number(v) > 0) ? `<rect x="${m.left || 0}" y="${m.top || 0}" width="${Math.max(0, templateW - (m.left || 0) - (m.right || 0))}" height="${Math.max(0, templateH - (m.top || 0) - (m.bottom || 0))}" fill="none" stroke="#16a34a" stroke-width="0.2" stroke-dasharray="1 1"/>` : '';
     const labelClipId = 'label-content-clip';
     const labelClipDef = labelBoundsClipPathMarkup(labelClipId, template, 0, 0, templateW, templateH);
-    const clippedBody = body ? `<g clip-path="url(#${labelClipId})">${body}</g>` : body;
+    const showOverflow = !!extras?.noLabelClip || !!extras?.editorPlaceholders && extras?.mode !== 'print' && !extras?.exportViewport && !extras?.printContentBounds;
+    const clippedBody = body && !showOverflow ? `<g clip-path="url(#${labelClipId})">${body}</g>` : body;
     const clipDefs = `${labelClipDef}${imageClipDefs.join('')}${inverseDefs.join('')}`;
-    const before = ((extras && extras.before) || '') + (clipDefs ? `<defs>${clipDefs}</defs>` : '') + guide + renderShapeOutline(template,0,0,templateW,templateH,!!(extras?.shapePreview||(extras?.paperPage&&!designSheet)));
+    const before = ((extras && extras.before) || '') + (clipDefs ? `<defs>${clipDefs}</defs>` : '') + guide + renderShapeOutline(template,0,0,templateW,templateH,!!(extras?.shapePreview||(extras?.paperPage&&!designSheet)),1,extras?.mode==='print'?borderInsetMm(template):0);
     const after = (extras && extras.after) || '';
     const viewport=extras?.exportViewport||extras?.printContentBounds;
     const designPaper = extras?.transparentBackground ? '' : (renderDesignPaperBackground(template, templateW, templateH, designSheet, paper)
@@ -908,7 +969,8 @@ return `${bg!=='none'&&textShowsBackground(text)?`<rect data-text-background="tr
     </svg>`;
   }
 
-  function renderShapeOutline(template,x,y,w,h,showGuide=false,unitScale=1){
+  function borderInsetMm(template){return window.PrintGeometry&&window.PrintGeometry.printBorderInsetMm?window.PrintGeometry.printBorderInsetMm(template):1.5;}
+  function renderShapeOutline(template,x,y,w,h,showGuide=false,unitScale=1,insetMm=0){if(template&&template.print_border&&insetMm>0){const d=Math.min(insetMm*unitScale,Math.max(0,Math.min(w,h)/4));x+=d;y+=d;w-=2*d;h-=2*d;}
     const shape=['rectangle','rounded','ellipse','circle'].includes(template?.label_shape)?template.label_shape:'rectangle';
     if(!template?.print_border&&!showGuide)return '';
     const printed=!!template.print_border,stroke=printed?'#111':'#91a4bb',width=(printed?Math.max(.1,Number(template.border_width_mm)||.3):.25)*unitScale,dash=printed?'':' stroke-dasharray="1 0.7"';
@@ -994,7 +1056,7 @@ return `${bg!=='none'&&textShowsBackground(text)?`<rect data-text-background="tr
         if(styledBarcode){
           const hriSpec=window.catalogHriTextSpec?.(el,el.width_mm)||{...el,text_box_width_mm:Number(el.width_mm),text_box_height_mm:0,vertical_align:'top',text_align:el.hri_align||el.text_align||'center'};
           ctx.save();ctx.scale(dpi/25.4,dpi/25.4);
-          drawFormattedTextCanvas(ctx,hriSpec,barcodeText,x*25.4/dpi,textYmm);
+          drawFormattedTextCanvas(ctx,hriSpec,barcodeText,x*25.4/dpi+(Number(el.hri_h_offset_mm)||0),textYmm);
           ctx.restore();
         }
         if(el.barcode_border){ctx.strokeStyle=el.stroke_color||'#111111';ctx.lineWidth=Math.max(1,mmToDots(Number(el.thickness_mm)||.2,dpi));ctx.strokeRect(x+ctx.lineWidth/2,top+ctx.lineWidth/2,Math.max(0,b.width-ctx.lineWidth),Math.max(0,totalHeight-ctx.lineWidth));}
@@ -1005,7 +1067,7 @@ return `${bg!=='none'&&textShowsBackground(text)?`<rect data-text-background="tr
         const h = el.height_dots || mmToDots(el.height_mm || 3, dpi);
         const w = el.width_dots || mmToDots(el.width_mm || 3, dpi);
         const scale=textScale(el);ctx.save();ctx.translate(x,y);ctx.scale(scale.x,scale.y);
-        if(el.text_effect||el.text_markup||el.text_runs||el.font_family||el.text_wrap){ctx.scale(dpi/25.4,dpi/25.4);if(el.text_effect){const chars=Array.from(String(text||'')),bw=Math.max(4,Number(el.text_box_width_mm)||28),bh=Math.max(4,Number(el.text_box_height_mm)||14);ctx.fillStyle=el.text_color||'#111';chars.forEach((char,index)=>{const t=effectSampleT(el.text_effect,index,chars.length),p=effectPoint(el.text_effect,t,bw,bh);ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot*Math.PI/180);ctx.globalAlpha*=p.opacity;ctx.font=`${effectGlyphSize(bw,bh,chars.length,el.text_effect)*(p.scale||1)}px ${el.font_family||'Times New Roman'}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(char,0,0);ctx.restore();});}else {const markup=el.text_markup?parseMarkup(el.text_markup,text):null;if(markup||el.text_runs)drawFormattedTextRangesCanvas(ctx,{...el,font_family:el.font_family||'Arial',text_wrap:el.text_wrap!==false},markup?.text||text,0,0,markup?.ranges||el.text_runs);else drawFormattedTextCanvas(ctx,el,text,0,0);}}else drawFont0(ctx,text,0,0,h,w);
+        if(el.text_effect||el.text_markup||el.text_runs||el.font_family||el.text_wrap||textHasScript(el)){ctx.scale(dpi/25.4,dpi/25.4);if(el.text_effect){const chars=Array.from(String(text||'')),bw=Math.max(4,Number(el.text_box_width_mm)||28),bh=Math.max(4,Number(el.text_box_height_mm)||14);ctx.fillStyle=el.text_color||'#111';chars.forEach((char,index)=>{const t=effectSampleT(el.text_effect,index,chars.length),p=effectPoint(el.text_effect,t,bw,bh);ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot*Math.PI/180);ctx.globalAlpha*=p.opacity;ctx.font=`${effectGlyphSize(bw,bh,chars.length,el.text_effect)*(p.scale||1)}px ${el.font_family||'Times New Roman'}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(char,0,0);ctx.restore();});}else {const markup=el.text_markup?parseMarkup(el.text_markup,text):null;if(markup||el.text_runs||textHasScript(el))drawFormattedTextRangesCanvas(ctx,{...el,font_family:el.font_family||'Arial',text_wrap:textHasScript(el)?!!el.text_wrap:el.text_wrap!==false},markup?.text||text,0,0,markup?.ranges||el.text_runs);else drawFormattedTextCanvas(ctx,el,text,0,0);}}else drawFont0(ctx,text,0,0,h,w);
         ctx.restore();
         break;
       }
@@ -1083,22 +1145,24 @@ return `${bg!=='none'&&textShowsBackground(text)?`<rect data-text-background="tr
         break;
       }
       case 'line': {
+        if(!LineArtwork&&typeof window!=='undefined')LineArtwork=window.LineArtwork;
         if(el.line_style==='erase')break;
         const w = mmToDots(el.width_mm, dpi);
         const h = mmToDots(el.height_mm, dpi);
         const t = Math.max(1, el.thickness_dots || mmToDots(el.thickness_mm || 0.3, dpi));
-        ctx.strokeStyle = '#111';
-        ctx.lineWidth = t;
-        const dashUnit=dpi/25.4;ctx.setLineDash(LineDash.dashArray(el).map(v=>v*dashUnit));
+        const alpha=LineArtwork?LineArtwork.opacity(el):1;if(alpha===0)break;let layer=null,lineCtx=ctx;if(alpha<1){layer=document.createElement('canvas');layer.width=ctx.canvas.width;layer.height=ctx.canvas.height;lineCtx=layer.getContext('2d');lineCtx.setTransform(ctx.getTransform());}lineCtx.strokeStyle=el.stroke_color||'#111';lineCtx.fillStyle=lineCtx.strokeStyle;
+        const paintCaps=()=>{LineArtwork?.paint(lineCtx,el,[{x,y},{x:x+w,y:y+h}],t);if(layer){ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha*=alpha;ctx.drawImage(layer,0,0);ctx.restore();}};
+        lineCtx.lineWidth = t;
+        const dashUnit=dpi/25.4;lineCtx.setLineDash(LineDash.dashArray(el).map(v=>v*dashUnit));
         if(LineCompound.isCompound(el)){
           const len=Math.hypot(w,h)||1,nx=-h/len,ny=w/len,thicknessMm=t/dashUnit;
-          for(const b of LineCompound.stripes(el)){const o=(b.from+b.width/2-thicknessMm/2)*dashUnit;ctx.lineWidth=Math.max(1,b.width*dashUnit);ctx.beginPath();ctx.moveTo(x+nx*o,y+ny*o);ctx.lineTo(x+w+nx*o,y+h+ny*o);ctx.stroke();}
-          break;
+          for(const b of LineCompound.stripes(el)){const o=(b.from+b.width/2-thicknessMm/2)*dashUnit;lineCtx.lineWidth=Math.max(1,b.width*dashUnit);lineCtx.beginPath();lineCtx.moveTo(x+nx*o,y+ny*o);lineCtx.lineTo(x+w+nx*o,y+h+ny*o);lineCtx.stroke();}
+          paintCaps();break;
         }
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + w, y + h);
-        ctx.stroke();
+        lineCtx.beginPath();
+        lineCtx.moveTo(x, y);
+        lineCtx.lineTo(x + w, y + h);
+        lineCtx.stroke();paintCaps();
         break;
       }
       case 'box': {
@@ -1164,17 +1228,18 @@ return `${bg!=='none'&&textShowsBackground(text)?`<rect data-text-background="tr
           const d = dpi / 25.4, cx = (box.rotationCenter?.x??(box.x + (Number.isFinite(el.rotation_pivot_x_mm)?el.rotation_pivot_x_mm:box.w/2))) * d, cy = (box.rotationCenter?.y??(box.y + (Number.isFinite(el.rotation_pivot_y_mm)?el.rotation_pivot_y_mm:box.h/2))) * d;
           ctx.save(); ctx.translate(cx, cy); ctx.rotate(angle * Math.PI / 180); ctx.scale(flipX,flipY); ctx.translate(-cx, -cy);
           if(cornerRadius>0){const x=(Number(el.x_mm||0)+Number(template.margin_mm?.left||0))*d,y=(Number(el.y_mm||0)+Number(template.margin_mm?.top||0))*d,w=rawBox.w*d,h=clipHeight*d,r=cornerRadius*d;ctx.beginPath();ctx.roundRect(x,y,w,h,r);if(rawBox.h>clipHeight)ctx.rect(x,y+h,w,(rawBox.h-clipHeight)*d);ctx.clip();}
-          else if(pictureBoundsClip){const px=(Number(el.x_mm||0)+Number(template.margin_mm?.left||0))*d,py=(Number(el.y_mm||0)+Number(template.margin_mm?.top||0))*d;ctx.beginPath();ctx.rect(px,py,rawBox.w*d,rawBox.h*d);ctx.clip();}
         }
         const border=el.border&&window.ObjectLayout?window.ObjectLayout.borderGeometry(el,box?.contentBounds||box):null;
         if(border)window.ObjectLayout.drawBorderCanvas(ctx,border,dpi,Path2D,'fill');
+        if(pictureBoundsClip&&box&&!cornerRadius){const d=dpi/25.4,px=(Number(el.x_mm||0)+Number(template.margin_mm?.left||0))*d,py=(Number(el.y_mm||0)+Number(template.margin_mm?.top||0))*d;ctx.save();ctx.beginPath();ctx.rect(px,py,rawBox.w*d,rawBox.h*d);ctx.clip();}
         drawElementCanvas(ctx, { ...el, x_mm: (Number(el.x_mm) || 0) + (Number(template.margin_mm?.left) || 0), y_mm: (Number(el.y_mm) || 0) + (Number(template.margin_mm?.top) || 0) }, dpi, data, qrCache);
+        if(pictureBoundsClip&&box&&!cornerRadius)ctx.restore();
         if(border)window.ObjectLayout.drawBorderCanvas(ctx,border,dpi,Path2D,'stroke');
         if ((angle||flipX<0||flipY<0||cornerRadius>0||pictureBoundsClip) && box) ctx.restore();
       }
     });
     ctx.restore();
-    if(template.print_border){const t=Math.max(1,mmToDots(Number(template.border_width_mm)||.3,dpi)),shape=template.label_shape||'rectangle';ctx.save();ctx.strokeStyle='#111';ctx.lineWidth=t;ctx.beginPath();if(shape==='ellipse')ctx.ellipse(W/2,H/2,Math.max(0,(W-t)/2),Math.max(0,(H-t)/2),0,0,Math.PI*2);else if(shape==='circle')ctx.arc(W/2,H/2,Math.max(0,(Math.min(W,H)-t)/2),0,Math.PI*2);else if(shape==='rounded'){const r=Math.min(W/2,H/2,mmToDots(Number(template.corner_radius_mm??2),dpi));ctx.roundRect(t/2,t/2,Math.max(0,W-t),Math.max(0,H-t),r);}else ctx.rect(t/2,t/2,Math.max(0,W-t),Math.max(0,H-t));ctx.stroke();ctx.restore();}
+    if(template.print_border){const t=Math.max(1,mmToDots(Number(template.border_width_mm)||.3,dpi)),shape=template.label_shape||'rectangle',ins=Math.min(mmToDots(borderInsetMm(template),dpi),Math.floor(Math.min(W,H)/4));ctx.save();ctx.translate(ins,ins);W-=2*ins;H-=2*ins;ctx.strokeStyle='#111';ctx.lineWidth=t;ctx.beginPath();if(shape==='ellipse')ctx.ellipse(W/2,H/2,Math.max(0,(W-t)/2),Math.max(0,(H-t)/2),0,0,Math.PI*2);else if(shape==='circle')ctx.arc(W/2,H/2,Math.max(0,(Math.min(W,H)-t)/2),0,Math.PI*2);else if(shape==='rounded'){const r=Math.min(W/2,H/2,mmToDots(Number(template.corner_radius_mm??2),dpi));ctx.roundRect(t/2,t/2,Math.max(0,W-t),Math.max(0,H-t),r);}else ctx.rect(t/2,t/2,Math.max(0,W-t),Math.max(0,H-t));ctx.stroke();ctx.restore();}
     canvas.className = 'visual';
     return canvas;
   }
@@ -1185,6 +1250,7 @@ return `${bg!=='none'&&textShowsBackground(text)?`<rect data-text-background="tr
     const B = typeof window !== 'undefined' ? window.Barcode : null;
     const boxes = [];
     (template.elements || []).forEach((el, index) => {
+      if(window.FontPolicy)el=window.FontPolicy.sanitize(el);
       if(el.barcode_spec?.native_upca&&ObjectData.artwork)el=ObjectData.artwork(el,data);
       let x = (Number(el.x_mm) || 0) + (Number(template.margin_mm?.left) || 0);
       let y = (Number(el.y_mm) || 0) + (Number(template.margin_mm?.top) || 0);
@@ -1194,8 +1260,11 @@ return `${bg!=='none'&&textShowsBackground(text)?`<rect data-text-background="tr
         const { hmm, wmm, naturalWidth } = zebraTextStyle(el, dpi, text);
         h = Math.max(hmm, hmm * 0.9);
         w = Math.max(.1, naturalWidth);
-        if(el.text_effect){w=Math.max(1,Number(el.text_box_width_mm)||28);h=Math.max(1,Number(el.text_box_height_mm)||14);}
-        else if(el.font_family||el.text_wrap||el.text_markup||el.text_runs){const layout=formattedTextLayout(el,el.text_markup?parseMarkup(el.text_markup,text).text:text);w=layout.w;h=layout.h;({x,y}=nativeTextOrigin(el,layout,x,y));}
+        if(textHasScript(el)){const l=scriptTextLayout(el,text);w=l.w;h=l.h;}
+        else if(el.text_effect){w=Math.max(1,Number(el.text_box_width_mm)||28);h=Math.max(1,Number(el.text_box_height_mm)||14);}
+        else if(el.font_family||el.text_wrap||el.text_markup||el.text_runs){const scaled=!el.text_markup&&!el.text_runs&&((Number(el.text_scale_x)||1)!==1||(Number(el.text_scale_y)||1)!==1),spec=scaled&&!el.font_size_pt?{...el,font_size_pt:Math.max(1,(Number(el.height_mm)||3)*.9*72/25.4)}:el;const layout=formattedTextLayout(spec,el.text_markup?parseMarkup(el.text_markup,text).text:text);w=layout.w;h=layout.h;if(el.text_runs?.length&&!el.text_markup){const lines=formattedRangeLines({...el,font_family:el.font_family||'Arial',text_wrap:el.text_wrap!==false},text,el.text_runs);w=Math.max(.1,...lines.lines.map(line=>line.width))*(lines.scale||1);h=Math.max(h,lines.lines.reduce((n,line)=>n+line.height*lines.spacing,0));}({x,y}=nativeTextOrigin(el,layout,x,y));
+          // Centred or right text wider than its box is drawn around the box, past its left edge: the frame follows the text. The text itself never moves.
+          if(el.text_runs?.length&&!el.text_markup&&!el.text_wrap&&!el.text_auto_fit&&!Number(el.rotation_deg)&&!el.flip_x&&!el.flip_y){const share={center:.5,right:1}[el.text_align]||0;x-=share*Math.max(0,w-Math.max(.1,Number(el.text_box_width_mm)||30));}}
         const scale=textScale(el);w*=scale.x;h*=scale.y;
       } else if (el.type === 'barcode128' || el.type === 'code39' || el.type === 'code93' || el.type === 'ean13') {
         const size = symbolSize(el, dpi, data);
@@ -1203,6 +1272,8 @@ return `${bg!=='none'&&textShowsBackground(text)?`<rect data-text-background="tr
         h = size.h;
       } else if (el.type === 'qrcode') {
         w = h = Number(el.width_mm) || (el.magnification || 4) * 5;
+      } else if (el.type === 'rfid') {
+        w = Math.max(2, Number(el.width_mm) || 10); h = Math.max(2, Number(el.height_mm) || 10);
       } else if (el.type === 'datamatrix') {
         w = h = (el.magnification || 5) * 4;
       } else if (el.type === 'image') {
@@ -1222,6 +1293,14 @@ return `${bg!=='none'&&textShowsBackground(text)?`<rect data-text-background="tr
     return boxes;
   }
 
+  function positionBounds(element,box,dpi=203,data={}){
+    const native=['barcode128','code39','code93','ean13'].includes(element.type);
+    if(!native&&!element.barcode_spec)return box;
+    const content=box.contentBounds||box;
+    const barHeight=native?symbolSize(element,dpi,data).barH:(window.catalogBarHeightMm?.(element,content.w)??(Number(element.barcode_spec.bar_height_mm)||content.h));
+    return {...box,x:content.x,y:content.y,w:content.w,h:Math.max(.001,Number(barHeight)||content.h),contentBounds:{...content}};
+  }
+
   function designSheetSize(template, extras) {
     if(extras?.exportViewport){const v=extras.exportViewport,dpi=extras.exportDpi||template.dpi||203;return {widthMm:v.w,heightMm:v.h,dpi,width:Math.max(1,mmToDots(v.w,dpi)),height:Math.max(1,mmToDots(v.h,dpi))};}
     const page = extras?.paperPage && template.page?.enabled ? template.page : null;
@@ -1231,14 +1310,14 @@ return `${bg!=='none'&&textShowsBackground(text)?`<rect data-text-background="tr
     return { widthMm, heightMm, dpi, width: Math.max(1, mmToDots(widthMm, dpi)), height: Math.max(1, mmToDots(heightMm, dpi)) };
   }
 
-  function canvasToGraphicBytes(canvas) {
+  function canvasToGraphicBytes(canvas,options={}) {
     const width = canvas.width, height = canvas.height;
     const pixels = canvas.getContext('2d').getImageData(0, 0, width, height).data;
     const stride = Math.ceil(width / 8);
     const bytes = new Uint8Array(stride * height);
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
       const index = (y * width + x) * 4;
-      if (pixels[index] * 0.299 + pixels[index + 1] * 0.587 + pixels[index + 2] * 0.114 < 128 && pixels[index + 3] > 127) {
+      if (pixels[index] * 0.299 + pixels[index + 1] * 0.587 + pixels[index + 2] * 0.114 < (options.dither?([[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]][y%4][x%4]+.5)*16:128) && pixels[index + 3] > 127) {
         bytes[y * stride + (x >> 3)] |= 128 >> (x & 7);
       }
     }
@@ -1342,5 +1421,5 @@ return `${bg!=='none'&&textShowsBackground(text)?`<rect data-text-background="tr
     const offset=align==='center'||align==='middle'?advance/2:align==='right'||align==='end'?advance:0;
     return {x:origin.x-offset,y:origin.y,w:inkW,h:inkH};
   }
-  window.LabelPreview = { renderPreviewSVG, renderElement, renderShapeOutline, rasterizeCanvas, rasterizeDesignSheetCanvas, canvasToGraphicBytes, computeBoxes, drawFormattedTextCanvas, drawFormattedTextRangesCanvas, renderFormattedTextRanges, formattedRangeLines, updateTableSVG, effectPose, textBackgroundFrameLabelMm, textBackgroundInlineInkDyMm, textBackgroundViewInkNudgeMm, textBackgroundEditPaddingTopLiftMm, textInkOriginLabelMm, textInkFrameLabelMm, textBackgroundEditPaperLiftMm };
+  window.LabelPreview = {hasScript:textHasScript,scriptTextLayout, renderPreviewSVG, positionBounds, renderElement, renderShapeOutline, rasterizeCanvas, rasterizeDesignSheetCanvas, canvasToGraphicBytes, computeBoxes, drawFormattedTextCanvas, drawFormattedTextRangesCanvas, renderFormattedTextRanges, formattedRangeLines, updateTableSVG, effectPose, textBackgroundFrameLabelMm, textBackgroundInlineInkDyMm, textBackgroundViewInkNudgeMm, textBackgroundEditPaddingTopLiftMm, textInkOriginLabelMm, textInkFrameLabelMm, textBackgroundEditPaperLiftMm };
 })();

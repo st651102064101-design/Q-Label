@@ -21,6 +21,50 @@
     function expressionNode(){let node=negation();while(peek('or')){pos++;node={operator:'or',left:node,right:negation()};}return node;}
     const result=expressionNode();if(pos!==tokens.length)throw Error('Unsupported native condition operator');return result;
   }
+  // Suppression dialog (BarTender style): do not suppress / previous empty / next empty / a data source meets a condition / an expression is true.
+  function suppressionValue(source,text,context){
+    if(source==='@previousDataSource')return context.previousText;
+    if(source==='@nextDataSource')return context.nextText;
+    if(!source)return text;
+    if(context.getNamedValue)return context.getNamedValue(source);
+    if(Object.prototype.hasOwnProperty.call(context.namedValues||{},source))return context.namedValues[source];
+    throw Error('Suppression source is unavailable: '+source);
+  }
+  const suppressionNumber=value=>/^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?\s*$/i.test(String(value))?Number(value):NaN;
+  function suppressionCompare(operator,value,expected){
+    const raw=value==null?'':String(value),want=String(expected??''),a=suppressionNumber(raw),b=suppressionNumber(want),numeric=!Number.isNaN(a)&&!Number.isNaN(b);
+    const order=numeric?a-b:raw.localeCompare(want,undefined,{sensitivity:'base'}),equal=numeric?a===b:raw.toUpperCase()===want.toUpperCase();
+    switch(operator){
+      case 'is-empty':return raw==='';case 'is-not-empty':return raw!=='';
+      case 'equals':return equal;case 'not-equals':return !equal;
+      case 'less':return order<0;case 'less-equal':return order<=0;case 'greater':return order>0;case 'greater-equal':return order>=0;
+      case 'contains':return raw.toUpperCase().includes(want.toUpperCase());case 'not-contains':return !raw.toUpperCase().includes(want.toUpperCase());
+      case 'starts-with':return raw.toUpperCase().startsWith(want.toUpperCase());case 'ends-with':return raw.toUpperCase().endsWith(want.toUpperCase());
+      default:throw Error('Unknown suppression condition: '+operator);
+    }
+  }
+  function suppressionCondition(config,text,context){
+    const source=config.source||'@previousDataSource';
+    if(source==='@previousDataSource'&&context.previousText===undefined||source==='@nextDataSource'&&context.nextText===undefined)return false;
+    return suppressionCompare(config.operator||'is-empty',suppressionValue(source,text,context),config.value);
+  }
+  // Small expression language: "text", numbers, Value (this data source), [Name] or {{Name}} (a named data source), = <> < <= > >=, And, Or, Not, ( ).
+  function suppressionExpression(expression,text,context){
+    const source=String(expression||'').trim();if(!source)return false;
+    const tokens=[],pattern=/\s*(?:("(?:[^"]|"")*")|(\{\{[^}]+\}\}|\[[^\]]+\])|(<>|<=|>=|=|<|>|\(|\))|([A-Za-z_][A-Za-z0-9_.]*)|([+-]?(?:\d+(?:\.\d*)?|\.\d+)))/y;
+    let position=0;while(position<source.length){pattern.lastIndex=position;const match=pattern.exec(source);if(!match||!match[0].trim())throw Error('Unexpected text in the suppression expression near: '+source.slice(position,position+12));position=pattern.lastIndex;
+      if(match[1]!=null)tokens.push({type:'value',value:match[1].slice(1,-1).replace(/""/g,'"')});else if(match[2]!=null)tokens.push({type:'value',value:suppressionValue(match[2].replace(/^\{\{|\}\}$/g,'').replace(/^\[|\]$/g,'').trim(),text,context)??''});
+      else if(match[3]!=null)tokens.push({type:'op',value:match[3]});else if(match[4]!=null){const word=match[4].toLowerCase();if(['and','or','not'].includes(word))tokens.push({type:'op',value:word});else if(word==='value')tokens.push({type:'value',value:text});else if(word==='true'||word==='false')tokens.push({type:'bool',value:word==='true'});else throw Error('Unknown name in the suppression expression: '+match[4]);}
+      else tokens.push({type:'value',value:match[5]});}
+    let index=0;const peek=()=>tokens[index],take=()=>tokens[index++],isOp=value=>peek()?.type==='op'&&peek().value===value;
+    const truthy=item=>item&&item.type==='bool'?item.value:Boolean(item&&String(item.value).trim()!==''&&!/^false$/i.test(String(item.value)));
+    function primary(){const item=take();if(!item)throw Error('The suppression expression ends too early');if(item.type==='op'&&item.value==='('){const inner=or();if(!isOp(')'))throw Error('Missing ) in the suppression expression');take();return inner;}if(item.type==='op')throw Error('Unexpected '+item.value+' in the suppression expression');return item;}
+    function compare(){const left=primary();const next=peek();if(next?.type==='op'&&['=','<>','<','<=','>','>='].includes(next.value)){take();const right=primary(),map={'=':'equals','<>':'not-equals','<':'less','<=':'less-equal','>':'greater','>=':'greater-equal'};return {type:'bool',value:suppressionCompare(map[next.value],left.value,right.value)};}return left;}
+    function not(){if(isOp('not')){take();return {type:'bool',value:!truthy(not())};}return compare();}
+    function and(){let left=not();while(isOp('and')){take();const right=not();left={type:'bool',value:truthy(left)&&truthy(right)};}return left;}
+    function or(){let left=and();while(isOp('or')){take();const right=and();left={type:'bool',value:truthy(left)||truthy(right)};}return left;}
+    const result=or();if(index<tokens.length)throw Error('Unexpected text at the end of the suppression expression');return truthy(result);
+  }
   function nativeCondition(node,context){
     if(node.operator==='not')return !nativeCondition(node.child,context);
     if(node.operator==='or')return nativeCondition(node.left,context)||nativeCondition(node.right,context);
@@ -108,6 +152,7 @@
         case 'suppression':{
           if(config.nativeObjectScope&&!context.objectId)break;
           let suppress=config.when==='always'||config.when==='empty'&&!text||config.when==='previous-empty'&&context.previousText!==undefined&&!context.previousText||config.when==='next-empty'&&context.nextText!==undefined&&!context.nextText;
+          if(config.mode!==undefined){suppress=config.mode==='previous-empty'?context.previousText!==undefined&&!context.previousText:config.mode==='next-empty'?context.nextText!==undefined&&!context.nextText:config.mode==='condition'?suppressionCondition(config,text,context):config.mode==='expression'?suppressionExpression(config.expression,text,context):false;}
           if(config.when==='native-condition')suppress=nativeCondition(config.condition,context);
           if(config.when==='equals'){
             let compared=text;
@@ -162,7 +207,10 @@
           if(number<minimum||number>maximum)throw Error('Data is outside the allowed range');break;
         }
         case 'serialization':case 'compression':case 'vbscript':{
-          const resolved=context.transformInputs?.[config.id||config.kind];if(resolved===undefined)throw Error('Transform requires prepared input: '+config.kind);result={...resolved};continue;
+          const resolved=context.transformInputs?.[config.id||config.kind];
+          // Editing and preview show the value without the printer counter (no print job is running); printing still needs the prepared input.
+          if(resolved===undefined){if(context.mode==='print')throw Error('Transform requires prepared input: '+config.kind);continue;}
+          result={...resolved};continue;
         }
         default:throw Error('Unknown transform: '+config.kind);
       }
@@ -173,5 +221,58 @@
     }
     return result;
   }
-  return {kinds,applyTransforms,characterTemplate,compileNativeCondition};
+  // The structure of an expression for the Tree View of the Suppression dialog: {type:'and'|'or'|'not'|'compare'|'value'|'ref'|'text'|'number'|'bool',...}.
+  function suppressionExpressionTree(expression){
+    const source=String(expression||'').trim();if(!source)return null;
+    const tokens=[],pattern=/\s*(?:("(?:[^"]|"")*")|(\{\{[^}]+\}\}|\[[^\]]+\])|(<>|<=|>=|=|<|>|\(|\))|([A-Za-z_][A-Za-z0-9_.]*)|([+-]?(?:\d+(?:\.\d*)?|\.\d+)))/y;
+    let position=0;while(position<source.length){pattern.lastIndex=position;const match=pattern.exec(source);if(!match||!match[0].trim())throw Error('Unexpected text in the expression near: '+source.slice(position,position+12));position=pattern.lastIndex;
+      if(match[1]!=null)tokens.push({kind:'text',value:match[1].slice(1,-1).replace(/""/g,'"')});else if(match[2]!=null)tokens.push({kind:'ref',value:match[2].replace(/^\{\{|\}\}$/g,'').replace(/^\[|\]$/g,'').trim()});
+      else if(match[3]!=null)tokens.push({kind:'op',value:match[3]});else if(match[4]!=null){const word=match[4].toLowerCase();if(['and','or','not'].includes(word))tokens.push({kind:'op',value:word});else if(word==='value')tokens.push({kind:'value'});else if(word==='true'||word==='false')tokens.push({kind:'bool',value:word==='true'});else throw Error('Unknown name in the expression: '+match[4]);}
+      else tokens.push({kind:'number',value:match[5]});}
+    let index=0;const peek=()=>tokens[index],take=()=>tokens[index++],isOp=value=>peek()?.kind==='op'&&peek().value===value;
+    function primary(){const item=take();if(!item)throw Error('The expression ends too early');if(item.kind==='op'&&item.value==='('){const inner=or();if(!isOp(')'))throw Error('Missing )');take();return inner;}if(item.kind==='op')throw Error('Unexpected '+item.value);return {type:item.kind,value:item.value};}
+    function compare(){const left=primary();const next=peek();if(next?.kind==='op'&&['=','<>','<','<=','>','>='].includes(next.value)){take();return {type:'compare',operator:next.value,left,right:primary()};}return left;}
+    function not(){if(isOp('not')){take();return {type:'not',child:not()};}return compare();}
+    function and(){let left=not();while(isOp('and')){take();left={type:'and',left,right:not()};}return left;}
+    function or(){let left=and();while(isOp('or')){take();left={type:'or',left,right:and()};}return left;}
+    const tree=or();if(index<tokens.length)throw Error('Unexpected text at the end of the expression');return tree;
+  }
+  // One sentence per transform for the summary box next to its configure button, in the wording of the BarTender dialogs.
+  const conditionText={'is-empty':'is empty','is-not-empty':'is not empty','equals':'equals','not-equals':'does not equal','less':'is less than','less-equal':'is less than or equals','greater':'is greater than','greater-equal':'is greater than or equals','contains':'contains','not-contains':'does not contain','starts-with':'starts with','ends-with':'ends with'};
+  const methodText={auto:'Automatic (from the data)',numeric:'Numeric',alphabetic:'Alphabetic',alphanumeric:'Alphanumeric',hex:'Hexadecimal',custom:'Custom sequence'};
+  function describeTransform(config){
+    if(!config||config.enabled===false)return '<None>';
+    const quote=value=>'"'+String(value)+'"';
+    switch(config.kind){
+      case 'suppression':{
+        const mode=config.mode??(config.when==='previous-empty'||config.when==='next-empty'?config.when:config.when==='equals'?'condition':config.when==='empty'||config.when==='always'?'expression':'none');
+        if(mode==='none')return '<None>';
+        if(mode==='previous-empty')return 'Suppress when previous data source is empty';
+        if(mode==='next-empty')return 'Suppress when next data source is empty';
+        if(mode==='condition'){const source=config.source==='@nextDataSource'?'next data source':!config.source||config.source==='@previousDataSource'?'previous data source':config.source,operator=config.operator||(config.when==='equals'?'equals':'is-empty');return 'Suppress when '+source+' '+(conditionText[operator]||operator)+(['is-empty','is-not-empty'].includes(operator)?'':' '+quote(config.value??''));}
+        return 'Suppress when '+(config.expression?config.expression:'the expression is true');
+      }
+      case 'serialization':{
+        const step=config.step??1,interval=config.interval??1,parts=['Increment by '+step+' every '+interval+' serial number(s)'];
+        parts.push(methodText[config.method||'auto']||String(config.method));
+        if(config.rollover!=null&&config.rollover!=='')parts.push('rolls over after '+config.rollover+' to '+(config.resetValue??config.start??1));
+        if(config.digits)parts.push(config.digits+' digits');
+        if(config.scope&&config.scope!=='copy')parts.push('per '+config.scope);
+        return parts.join(', ');
+      }
+      case 'prefix-suffix':return config.prefix||config.suffix?[config.prefix?'Prefix '+quote(config.prefix):'',config.suffix?'Suffix '+quote(config.suffix):''].filter(Boolean).join(', '):'<None>';
+      case 'length':{const parts=[];if(Number(config.minimum)>0)parts.push('at least '+config.minimum);if(Number(config.maximum)>0)parts.push('at most '+config.maximum);return parts.length?'Data must have '+parts.join(' and ')+' characters':'<None>';}
+      case 'truncation':{
+        const parts=[];if(config.trimStart)parts.push('trim spaces on left');if(config.trimEnd)parts.push('trim spaces on right');
+        if(config.discardLeft!=null)parts.push('discard '+config.discardLeft+' on left');if(config.discardRight!=null)parts.push('discard '+config.discardRight+' on right');
+        if(config.keepLeft!=null)parts.push('keep '+config.keepLeft+' on left');if(config.keepRight!=null)parts.push('keep '+config.keepRight+' on right');
+        if(config.trim||config.start!=null||config.length!=null)parts.push('existing settings');
+        return parts.length?parts[0][0].toUpperCase()+parts.join('; ').slice(1):'<None>';
+      }
+      case 'search-replace':{const count=(config.actions||[]).length;return count?count+' search and replace action(s)':'<None>';}
+      case 'character-template':return config.pattern?'Template '+quote(config.pattern):'<None>';
+      default:return null;
+    }
+  }
+  return {kinds,applyTransforms,characterTemplate,compileNativeCondition,describeTransform,suppressionExpressionTree};
 });

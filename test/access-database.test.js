@@ -24,3 +24,12 @@ test('Access metadata adapter provides bounded preview and complete selected sna
  const preview=await handle.preview({selection:{tableId:tables[0].id},limit:1});assert.deepEqual(preview.rows,[{sku:'001'}]);assert.equal(preview.hasMore,true);assert.equal(preview.complete,false);
  const result=await handle.materialize({selection:{tableIds:[tables[0].id]}});assert.equal(result.complete,true);assert.deepEqual(result.tables[0].rows,[{sku:'001'},{sku:'002'}]);assert.equal(reads,2);await handle.dispose();
 });
+
+test('built-in Access reader opens .accdb without the Access Database Engine',async()=>{
+ const path=require('node:path');
+ const tables=await readAccess(path.join(__dirname,'fixtures','records.accdb'));
+ assert.equal(tables.length,1);
+ assert.equal(tables[0].name,'Products');
+ assert.deepEqual(tables[0].columns,['id','name']);
+ assert.deepEqual(tables[0].rows,[{id:'002',name:'Coffee'}]);
+});

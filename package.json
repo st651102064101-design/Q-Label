@@ -1,7 +1,7 @@
 {
   "name": "q-label",
-  "version": "1.0.510",
-  "displayVersion": "0.1782",
+  "version": "1.0.758",
+  "displayVersion": "0.2041",
   "description": "Q LABEL label designer and Zebra label printing desktop app.",
   "main": "gui/main.js",
   "type": "commonjs",
@@ -9,20 +9,17 @@
     "zlabel": "./cli.js"
   },
   "scripts": {
-    "import:bartender-stocks": "node scripts/import-bartender-stocks.js \"D:/Programs/mfg.stk\"",
-    "import:bartender-templates": "node scripts/import-bartender-templates.js",
-    "sync:bartender-templates": "node scripts/import-bartender-templates.js",
     "test:basic": "node scripts/run-basic-unit-tests.js",
     "test:table-properties": "node --test test/table-design.test.js && electron test/table-properties-runtime.js",
     "test:table-cell-formatting": "electron test/table-cell-formatting-runtime.js",
     "test:gestures": "node --test test/frame-input.test.js test/gesture-geometry.test.js test/text-measure.test.js test/transform-history.test.js test/table-design.test.js test/line-geometry.test.js && electron test/object-gesture-runtime.js",
     "test:line": "node --test test/line-geometry.test.js test/line-controls.test.js",
-    "start": "electron .",
-    "gui": "electron .",
+    "start": "node scripts/launch-qlabel.js",
+    "gui": "node scripts/launch-qlabel.js",
     "cli": "node cli.js",
     "serve": "node cli.js serve",
     "watch": "node cli.js watch",
-    "build:database": "esbuild lib/database-import.js --bundle --platform=browser --global-name=DatabaseImport --outfile=gui/database-import.bundle.js --minify",
+    "build:database": "esbuild lib/database-import.js --bundle --platform=browser --global-name=DatabaseImport --external:./database/sqlite-reader --outfile=gui/database-import.bundle.js --minify",
     "test": "npm run build:database && node --test test/*.test.js && node test/data-sources.js && node test/print-job.js && node test/smoke.js && electron test/image-export-runtime.js && electron test/runtime-ui.js",
     "dist": "electron-builder --win",
     "dist:portable": "electron-builder --win portable",
@@ -68,18 +65,19 @@
   "build": {
     "asar": false,
     "appId": "com.qlabel.app",
-    "productName": "Q Label",
+    "productName": "Q-Label",
     "files": [
       "gui/**/*",
-      "!gui/seagull-symbols.js",
-      "!gui/assets/Seagull/**/*",
       "lib/**/*",
       "scripts/**/*",
       "templates/**/*",
       "cli.js",
       "node_modules/bwip-js/**/*",
       "node_modules/qrcode/**/*",
-      "node_modules/pngjs/**/*"
+      "node_modules/pngjs/**/*",
+      "!gui/assets/WordSymbols/fonts/**/*",
+      "!gui/assets/rfid/*.png",
+      "!gui/assets/WordSymbols/**/*"
     ],
     "extraResources": [
       {
@@ -151,7 +149,7 @@
     "win": {
       "icon": "build/icon.ico",
       "signAndEditExecutable": false,
-      "artifactName": "Q Label Setup ${version}.${ext}",
+      "artifactName": "Q-Label Setup ${version}.${ext}",
       "target": [
         {
           "target": "nsis",
@@ -168,7 +166,7 @@
       "include": "build/installer.nsh",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Q Label"
+      "shortcutName": "Q-Label"
     }
   },
   "dependencies": {
@@ -176,9 +174,10 @@
     "bwip-js": "^4.11.2",
     "exceljs": "^4.4.0",
     "fast-xml-parser": "^5.11.2",
+    "mdb-reader": "^3.2.0",
     "pngjs": "^7.0.0",
     "qrcode": "^1.5.4",
-    "sql.js": "^1.14.2",
+    "sql.js": "^1.15.2",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   }
 }

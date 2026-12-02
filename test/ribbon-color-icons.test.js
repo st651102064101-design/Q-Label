@@ -5,18 +5,23 @@ const {LABEL_ICONS,RIBBON_TAB_INNER,PALETTE,ribbonTabSvg,ribbonTabName}=require(
 test('every ribbon icon is a self-contained colour SVG using the shared palette',()=>{
   const allowed=new Set(Object.values(PALETTE).map(c=>c.toLowerCase()));
   for(const [label,svg] of Object.entries(LABEL_ICONS)){
-    const viewBox=label==='Settings'?/^<svg viewBox="-2\.5 -2\.5 29 29"[^>]*overflow="visible"[^>]*data-icon-rev="1710"[^>]*aria-hidden="true"/:/^<svg viewBox="0 0 24 24"[^>]*aria-hidden="true"/;
+    // Most icons use the 24 x 24 box. Settings, Data Edit and Select are drawn on a padded visible-overflow canvas
+    // (identified by data-icon-rev) so their outlines are not clipped.
+    const padded=/^<svg viewBox="-[\d.]+ -[\d.]+ [\d.]+ [\d.]+"[^>]*overflow="visible"[^>]*data-icon-rev="[^"]+"[^>]*aria-hidden="true"/;
+    const viewBox=label==='Settings'?/^<svg viewBox="-2\.5 -2\.5 29 29"[^>]*overflow="visible"[^>]*data-icon-rev="1710"[^>]*aria-hidden="true"/:['Data Edit','Select (mouse)','Select'].includes(label)?padded:/^<svg viewBox="0 0 24 24"[^>]*aria-hidden="true"/;
     assert.match(svg,viewBox,label);
     assert.ok(!/currentColor/.test(svg),label+' must not depend on text colour');
     assert.ok(!/<script|onload|href=/i.test(svg),label+' has no active content');
     const colours=new Set((svg.match(/#[0-9a-fA-F]{6}/g)||[]).map(c=>c.toLowerCase()));
-    assert.ok(colours.size>=2,label+' uses at least two colours');
+    // Undo and Redo are drawn in one colour (the arrow and its line match); the other icons keep their two-tone palette.
+    const singleColour=['Undo','Redo'].includes(label);
+    assert.ok(singleColour?colours.size===1:colours.size>=2,label+(singleColour?' uses one colour':' uses at least two colours'));
     for(const c of colours)assert.ok(allowed.has(c),label+' uses off-palette colour '+c);
   }
 });
 
 test('icons exist for every command on Home, Insert, Layout, Picture, Data, View and Tools',()=>{
-  const required=['Print','Cut','Copy','Paste','Duplicate','Delete object','Undo','Redo','SVG','Text','Rectangle','Ellipse','Line','Inverse','Picture','Insert Barcode','Insert Symbols','Insert Table','Insert Shapes','Page Setup','Label Properties','Align left','Align horizontal center','Align right','Align top','Align vertical center','Align bottom','Distribute horizontally','Distribute vertically','Bring to front','Send to back','Delete picture','Lock picture','Replace picture','Remove background','Transparent background','Rotate left','Rotate right','Flip horizontal','Flip vertical','Align center','Align middle','Connect database','Values to Print','List Fields','Zoom in','Zoom out','Fit page','Preview Settings','Show grid','Show gap','Snap to grid','Print calibration','Settings','Printer connection','Clear All Formatting'];
+  const required=['Print','Cut','Copy','Paste','Duplicate','Delete object','Undo','Redo','SVG','Text','Rectangle','Ellipse','Line','Inverse','Picture','Insert Barcode','Insert Symbols','Insert Table','Insert Shapes','Page Setup','Label Properties','Align left','Align horizontal center','Align right','Align top','Align vertical center','Align bottom','Distribute horizontally','Distribute vertically','Bring to front','Send to back','Delete picture','Lock picture','Replace picture','Remove background','Transparent background','Rotate left','Rotate right','Flip horizontal','Flip vertical','Align center','Align middle','Connect database','Values to Print','Zoom in','Zoom out','Fit page','Preview Settings','Show grid','Show gap','Snap to grid','Print calibration','Settings','Printer connection','Clear All Formatting'];
   assert.deepEqual(required.filter(label=>!LABEL_ICONS[label]),[]);
 });
 

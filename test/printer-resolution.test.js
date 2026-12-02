@@ -16,7 +16,7 @@ test('printer DPI bridge uses the Windows printer queue nominal DPI while a stal
   assert.equal(result.code,'APP_RESTART_REQUIRED');
   assert.equal(result.dpi,600,'a numeric DPI published in the selected Windows printer name keeps setup moving');
   assert.equal(result.source,'printer-name-fallback');
-  assert.match(result.notice,/600 dpi.*restart Q LABEL/i);
+  assert.match(result.notice,/600 dpi.*restart Q-Label/i);
   assert.equal(result.error,undefined,'a stale main process is reported as guidance, not as a red error');
   const unknown=await api.getPrinterResolution('Zebra Printer');
   assert.equal(unknown.dpi,undefined,'the bridge never fabricates a DPI when the printer name has no resolution');
@@ -49,22 +49,18 @@ function wizardHarness(readResolution){
   w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
   w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};
   w.settings={};w.editing={dpi:300};w.current={file:'old.json'};w.rawTemplate={name:'Old'};
+  w.measureUnit=()=>w.settings.unit||'in';
+  w.mmPerUnit=(unit,dpi)=>({mm:1,cm:10,in:25.4,mil:0.0254,pt:25.4/72,dots:25.4/(dpi||203)})[unit]||1;
+  w.setMeasurementUnit=unit=>{w.settings.unit=unit;w.document.dispatchEvent(new w.CustomEvent('measurement-unit-changed',{detail:{unit}}));};
   w.readEditorIntoDraft=()=>{};w.prepareEditorNavigation=async()=>true;w.rememberPrintPage=()=>{};w.blankTemplate=()=>({});w.openEditor=template=>{w.createdTemplate=template;};w.updateConnSummary=()=>{};w.hideProjectHome=()=>{};
   w.el=id=>id==='printerSelect'?w.document.getElementById('printerSelect'):w.document.getElementById(id);
-  w.QLabelStockCatalog={
-    getManufacturers:()=>['ADES AG'],
-    getStocks:manufacturer=>manufacturer==='ADES AG'?[{manufacturer:'ADES AG',name:'49908',width_mm:89.9922,height_mm:49.9872,paper_width_mm:93.98,paper_height_mm:49.9872,columns:1,rows:1,margin_top_mm:0,margin_left_mm:1.9812,margin_right_mm:1.9812,margin_bottom_mm:0,gap_x_mm:0,gap_y_mm:0,orientation:0,printer_type:'Roll'}]:[],
-    getStock:(manufacturer,name)=>manufacturer==='ADES AG'&&name==='49908'?{manufacturer:'ADES AG',name:'49908',width_mm:89.9922,height_mm:49.9872,paper_width_mm:93.98,paper_height_mm:49.9872,columns:1,rows:1,margin_top_mm:0,margin_left_mm:1.9812,margin_right_mm:1.9812,margin_bottom_mm:0,gap_x_mm:0,gap_y_mm:0,orientation:0,printer_type:'Roll'}:null
-  };
+  w.eval(require('node:fs').readFileSync(require.resolve('../gui/stock-catalog'),'utf8'));w.QLabelStockCatalog={...w.QLabelStockCatalog};
   w.reloadTemplates=async()=>{};w.rememberRecentTemplate=file=>{w.recentFile=file;};w.rememberProjectPrinter=async(printer,file)=>{w.projectPrinter={printer,file};};
-  w.zebra={getPrinterResolution:readResolution,listPrinters:async()=>[...w.document.getElementById('printerSelect').options].map(option=>option.value),saveSettings:async value=>value,createTemplate:async template=>({ok:true,file:template.name+'.json',name:template.name}),ensureBarTenderLibraryBtw:async item=>({ok:true,path:item.relative_path||'C:\\\\Library\\\\Sample.btw',metadata:{width_in:3,height_in:1,page_width_in:8.5,page_height_in:11,width_mm:76.2,height_mm:25.4}})};
-  const ensureLibraryFile=w.zebra.ensureBarTenderLibraryBtw;
-  w.zebra.ensureBarTenderLibraryBtw=async item=>({...await ensureLibraryFile(item),artwork:{png_data_url:'data:image/png;base64,AA==',bitmap_width:8,bitmap_height:1,bitmap_hex:'FF',source:'btw-embedded-preview'}});
+  w.zebra={getPrinterResolution:readResolution,listPrinters:async()=>[...w.document.getElementById('printerSelect').options].map(option=>option.value),saveSettings:async value=>value,createTemplate:async template=>({ok:true,file:template.name+'.json',name:template.name})};
   w.eval(require('node:fs').readFileSync(require.resolve('../gui/windows-printer-list'),'utf8'));
   w.openTemplateBrowser=async()=>({mode:'cancel',item:null});
   w.eval(require('node:fs').readFileSync(require.resolve('../gui/stock-catalog-ui'),'utf8'));
   w.eval(require('node:fs').readFileSync(require.resolve('../gui/new-label-stock-mode'),'utf8'));
-  w.zebra.ensureBarTenderLibraryBtw=async item=>({ok:true,path:item.relative_path||'C:\\Library\\Sample.btw',artwork:{png_data_url:'data:image/png;base64,AA==',bitmap_width:1,bitmap_height:1,bitmap_hex:'FF',source:'test-fixture'},metadata:{width_in:3,height_in:1,page_width_in:8.5,page_height_in:11,width_mm:76.2,height_mm:25.4}});
   w.eval(require('node:fs').readFileSync(require.resolve('../gui/new-label-wizard'),'utf8'));
   return {dom,w,dialog:w.document.getElementById('newLabelWizard'),field:id=>w.document.getElementById('nw'+id)};
 }
@@ -74,7 +70,7 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
 test('predefined stock keeps rounded geometry through dimension editing and Finish',async()=>{
   const {dom,w,dialog,field}=wizardHarness(async()=>({dpi:600}));
   for(const file of ['stock-apply','stock-preview'])w.eval(require('node:fs').readFileSync(require.resolve('../gui/'+file),'utf8'));
-  const stock={...w.QLabelStockCatalog.getStocks('ADES AG')[0],shape:0,placeholder_or_border_mm:3.175};
+  const stock={...w.QLabelStockCatalog.getStock('Roll labels (inch)','4 x 6 in'),shape:0,placeholder_or_border_mm:3.175};
   w.QLabelStockCatalog.getStocks=()=>[stock];
   let layout;
   w.PaperPreview={render:(aside,template)=>{layout=template;aside.innerHTML='<svg></svg><small></small>';}};
@@ -154,21 +150,22 @@ test('selecting multi-column stock after switching to inches keeps integer count
   w.openNewLabelWizard();await tick();field('Next').click();field('Next').click();
   field('Unit').value='in';field('Unit').dispatchEvent(new w.Event('change'));
   field('StockPredefined').checked=true;field('StockPredefined').dispatchEvent(new w.Event('change'));
-  field('StockCategory').value='Advanced Labeling';field('StockCategory').dispatchEvent(new w.Event('change'));
-  field('StockList').value='.75" Circle 4 up';field('StockList').dispatchEvent(new w.Event('change'));
-  assert.equal(Number(field('Columns').value),4);assert.equal(Number(field('Rows').value),1);
-  assert.equal(Number(field('PaperW').value),92.075);
+  field('StockCategory').value='Sheet labels (Letter)';field('StockCategory').dispatchEvent(new w.Event('change'));
+  field('StockList').value='3 x 10 (2.625 x 1 in)';field('StockList').dispatchEvent(new w.Event('change'));
+  assert.equal(Number(field('Columns').value),3);assert.equal(Number(field('Rows').value),10);
+  assert.equal(Number(field('PaperW').value),215.9);
   await dialog.querySelector('form').onsubmit({preventDefault(){}});
-  assert.ok(w.createdTemplate,field('Error').textContent);assert.equal(w.createdTemplate.page.columns,4);
-  assert.equal(w.createdTemplate.page.width_mm,92.075);dom.window.close();
+  assert.ok(w.createdTemplate,field('Error').textContent);assert.equal(w.createdTemplate.page.columns,3);
+  assert.equal(w.createdTemplate.page.width_mm,215.9);
+  assert.equal(w.createdTemplate.width_mm,66.675);assert.equal(w.createdTemplate.page.gap_x_mm,3.175);assert.equal(w.createdTemplate.page.left_mm,4.7625);dom.window.close();
 });
 
 test('predefined stock preview is visible and selected dimensions are preserved on Finish in inches',async()=>{
   const {dom,w,dialog,field}=wizardHarness(async()=>({dpi:600}));
   for(const file of ['stock-catalog','stock-apply','stock-preview'])w.eval(require('node:fs').readFileSync(require.resolve('../gui/'+file),'utf8'));
   w.openNewLabelWizard();await tick();field('Next').click();field('Next').click();field('StockPredefined').checked=true;field('StockPredefined').dispatchEvent(new w.Event('change'));
-  field('StockCategory').value='Advanced Labeling';field('StockCategory').dispatchEvent(new w.Event('change'));
-  field('StockList').value='.75" Circle';field('StockList').dispatchEvent(new w.Event('change'));
+  field('StockCategory').value='Roll labels (inch)';field('StockCategory').dispatchEvent(new w.Event('change'));
+  field('StockList').value='Round 2 in';field('StockList').dispatchEvent(new w.Event('change'));
   assert.equal(field('Preview').parentElement.hidden,false,'predefined stock selection restores its preview pane');
   assert.ok(field('Preview').querySelector('ellipse[data-stock-label]'),'the selected stock shape is drawn in the restored preview');
   field('Unit').value='in';field('Unit').dispatchEvent(new w.Event('change'));
@@ -178,8 +175,8 @@ test('predefined stock preview is visible and selected dimensions are preserved 
   assert.ok(field('Preview').querySelector('ellipse[data-stock-label]'),'Items Per Page retains the selected circular stock preview');
   await dialog.querySelector('form').onsubmit({preventDefault(){}});
   assert.equal(w.createdTemplate.label_shape,'ellipse');
-  assert.ok(Math.abs(w.createdTemplate.width_mm-19.05)<1e-9);
-  assert.equal(w.createdTemplate.page.width_mm,22.225);
+  assert.ok(Math.abs(w.createdTemplate.width_mm-50.8)<1e-9);
+  assert.equal(w.createdTemplate.page.width_mm,50.8);
   assert.equal(w.createdTemplate.page.columns,1);
   dom.window.close();
 });
@@ -194,105 +191,40 @@ test('Starting Point hides its preview pane',async()=>{
   dom.window.close();
 });
 
-test('library Finish rejects unverified artwork and forged decomposed elements',async()=>{
- const {dom,w,dialog,field}=wizardHarness(async()=>({dpi:600}));
- w.zebra.ensureBarTenderLibraryBtw=async()=>({ok:true,path:'C:/Library/Unverified.btw',artwork:{bitmap_hex:'FF'},elements:[{type:'text',text:'guessed'}],objects_decomposed:true});
- w.openTemplateBrowser=async()=>({item:{name:'Unverified'}});w.openNewLabelWizard();await tick();await tick();field('TemplateLibrary').click();await tick();await tick();
- await dialog.querySelector('form').onsubmit({preventDefault(){}});await tick();
- assert.equal(w.createdTemplate,undefined);assert.match(field('Error').textContent,/editable.*conversion.*not.*verified/i);dom.window.close();
-});
-test('library Finish retains verified original editable elements, named sources, pages and fonts',async()=>{
- const {dom,w,dialog,field}=wizardHarness(async()=>({dpi:600}));w.structuredClone=structuredClone;
- const p=require('./fixtures/native-package-contract').fixture();
- p.fonts=[{family:'Original fixture font',sha256:'f'.repeat(64)}];p.design_active='front';p.designs={front:{elements:structuredClone(p.elements)}};
- w.zebra.ensureBarTenderLibraryBtw=async()=>({ok:true,path:'C:/Library/Contract.btw',import_mode:'verified-native-objects',native_package:p,artwork:null,metadata:{width_in:p.width_mm/25.4,height_in:p.height_mm/25.4,width_mm:p.width_mm,height_mm:p.height_mm}});
- w.openTemplateBrowser=async()=>({item:{name:'Contract fixture'}});w.openNewLabelWizard();await tick();await tick();field('TemplateLibrary').click();await tick();await tick();
- await dialog.querySelector('form').onsubmit({preventDefault(){}});await tick();
- assert.ok(w.createdTemplate,field('Error').textContent);
- for(const key of ['elements','sourceDefinitions','page','fonts','designs'])assert.deepEqual(JSON.parse(JSON.stringify(w.createdTemplate[key])),p[key],key);
- assert.equal(w.createdTemplate.width_mm,50);assert.equal(w.createdTemplate.label_shape,'rectangle');assert.equal(w.createdTemplate.dataSourceSchemaVersion,1);
- assert.equal(w.createdTemplate.bartender_library_template.objects_decomposed,true);assert.equal(w.createdTemplate.bartender_library_template.native_source_sha256,p.source.sha256);dom.window.close();
-});
-test('native library package that excludes its original form disables the option and cannot Finish with it forged on',async()=>{
- const {dom,w,dialog,field}=wizardHarness(async()=>({dpi:600}));w.structuredClone=structuredClone;
- const p=require('./fixtures/native-package-contract').fixture();p.native_forms={enabled:false,original_enabled:true,excluded:true,controls:[{name:'Text Input Box 1',value:'A'}],behaviorComplete:false};
- w.zebra.ensureBarTenderLibraryBtw=async()=>({ok:true,path:'C:/Library/FormExcluded.btw',import_mode:'verified-native-objects',native_package:p,artwork:null,metadata:{width_in:2,height_in:1,page_width_in:8.5,page_height_in:11}});
- w.openTemplateBrowser=async()=>({item:{name:'Form excluded fixture'}});w.openNewLabelWizard();await tick();await tick();field('TemplateLibrary').click();await tick();await tick();
- assert.equal(field('Next').disabled,false,'a verified native package can continue');
- assert.match(field('LibraryDocument').textContent,/Editable native objects/);
- assert.equal(field('DataEntryForm').disabled,true);assert.equal(field('DataEntryForm').checked,false);
- assert.equal(field('DataEntryUnsupported').hidden,false);assert.match(field('DataEntryUnsupported').textContent,/unavailable/i);
- field('DataEntryForm').checked=true;await dialog.querySelector('form').onsubmit({preventDefault(){}});await tick();
- assert.equal(w.createdTemplate,undefined);assert.match(field('Error').textContent,/data.entry form.*unavailable/i);dom.window.close();
-});
-test('unsupported library artwork reports an error and blocks an empty project',async()=>{
- const {dom,w,field}=wizardHarness(async()=>({dpi:600}));
- w.zebra.ensureBarTenderLibraryBtw=async()=>({ok:false,error:'No supported artwork preview.'});
- w.openTemplateBrowser=async()=>({item:{name:'Unsupported'}});w.openNewLabelWizard();await tick();field('TemplateLibrary').click();await tick();await tick();
- assert.equal(field('Next').disabled,true);assert.equal(field('Finish').disabled,true);assert.match(field('Error').textContent,/artwork preview/);assert.equal(w.createdTemplate,undefined);dom.window.close();
-});
-
 test('Starting Point matches the selected library template preview layout',async()=>{
   const {dom,w,field}=wizardHarness(async()=>({dpi:600}));
+  for(const file of ['own-template-library','template-browser'])w.eval(require('node:fs').readFileSync(require.resolve('../gui/'+file),'utf8'));
+  const item=w.QLabelOwnTemplateLibrary.templates.find(entry=>entry.id==='qlabel:address-3x1');
   w.openNewLabelWizard();await tick();
-  w.openTemplateBrowser=async()=>({mode:'local',item:{name:'A4A Label',industry:'Defense',relative_path:'Military/MIL-STD-130/A4A Label.btw',btw_file_name:'A4A Label.btw',width_in:3,height_in:1,thumbnail_url:'https://example.test/a4a.png'}});
+  w.openTemplateBrowser=async()=>({mode:'local',item});
   field('TemplateLibrary').click();await tick();await tick();
   const aside=field('Preview').parentElement;
   assert.equal(aside.hidden,false,'a selected library template shows the right preview pane');
   assert.ok(aside.querySelector('#nwStartingPreview'),'the Starting Point uses an HTML template preview instead of inserting HTML into SVG');
-  assert.equal(aside.querySelector('#nwStartingPreview img').getAttribute('src'),'data:image/png;base64,AA==');
-  assert.match(field('Size').textContent,/Page Size:\s*8\.5\s*x\s*11\s*in/i);
+  const picture=aside.querySelector('#nwStartingPreview img');
+  assert.equal(picture.hidden,false);
+  assert.match(picture.getAttribute('src'),/^data:image\/svg\+xml/,'the preview is drawn from the template objects, not loaded from a file');
+  assert.match(field('Size').textContent,/Page Size:\s*3\s*x\s*1\s*in/i);
   assert.match(field('Size').textContent,/Template Size:\s*3\s*x\s*1\s*in/i);
-  assert.match(field('LibraryDocument').textContent,/Document:\s*A4A Label\.btw/i);
-  assert.match(field('LibraryDocument').textContent,/Preview only/i);
-  assert.equal(field('Next').disabled,true,'preview-only library templates stay on Starting Point');
-  assert.equal(field('Finish').disabled,true,'preview-only library templates cannot Finish');
+  assert.match(field('LibraryDocument').textContent,/Document:\s*Address label 3 x 1/i);
+  assert.match(field('LibraryDocument').textContent,/every object is editable/i);
+  assert.equal(field('Next').disabled,false,'a Q-Label template can continue');
+  assert.equal(field('Finish').disabled,false,'a Q-Label template can Finish');
   dom.window.close();
 });
-test('Starting Point names the measured blockers for a preview-only library file',async()=>{
-  const {dom,w,field}=wizardHarness(async()=>({dpi:600}));
-  w.eval(require('node:fs').readFileSync(require.resolve('../gui/library-industry-batches-data'),'utf8'));
-  w.eval(require('node:fs').readFileSync(require.resolve('../gui/library-industry-batches'),'utf8'));
-  w.openNewLabelWizard();await tick();
-  w.openTemplateBrowser=async()=>({mode:'local',item:{name:'Accessory Box',industry:'Retail',btw_file_name:'Accessory Box.btw',width_in:4,height_in:3,thumbnail_url:'https://example.test/box.png'}});
-  field('TemplateLibrary').click();await tick();await tick();
-  assert.match(field('LibraryDocument').textContent,/Preview only/);
-  assert.match(field('LibraryDocument').textContent,/Measured blockers: barcode, text/);
-  assert.equal(field('Next').disabled,true);
-  assert.equal(field('Finish').disabled,true);
-  dom.window.close();
-});
-test('a measured library draft can continue and Finish as separate objects',async()=>{
-  const {dom,w,dialog,field}=wizardHarness(async()=>({dpi:600}));
-  w.structuredClone=structuredClone;
-  const draft={draft:true,verification:{complete:false,scope:'draft-xml-geometry'},dataSourceSchemaVersion:1,sourceDefinitions:{},elements:[{id:'text-1',type:'text',name:'Text 1',x_mm:2,y_mm:1,width_mm:30,height_mm:3,text:'PART'},{id:'barcode-1',type:'image',name:'Barcode 1',x_mm:4,y_mm:20,width_mm:40,height_mm:10,barcode_spec:{bcid:'code39ext',text:'ABC123'}}]};
-  w.zebra.ensureBarTenderLibraryBtw=async()=>({ok:true,path:'C:/Library/BMW.btw',import_mode:'draft-native-objects',draft_package:draft,artwork:{png_data_url:'data:image/png;base64,AA=='},metadata:{width_in:6.25,height_in:4,page_width_in:8.5,page_height_in:11}});
-  w.openTemplateBrowser=async()=>({item:{name:'BMW',btw_file_name:'BMW.btw'}});
-  w.openNewLabelWizard();await tick();await tick();
-  field('TemplateLibrary').click();await tick();await tick();
-  assert.match(field('LibraryDocument').textContent,/Editable draft objects/);
-  assert.equal(field('Next').disabled,false);
-  assert.equal(field('Finish').disabled,false);
-  await dialog.querySelector('form').onsubmit({preventDefault(){}});await tick();
-  assert.equal(w.createdTemplate.elements.length,2);
-  assert.equal(w.createdTemplate.elements[0].text,'PART');
-  assert.equal(w.createdTemplate.bartender_library_template.draft_geometry,true);
-  assert.equal(w.createdTemplate.bartender_library_template.native_verification,undefined);
-  dom.window.close();
-});
-
 test('Starting Point size captions omit zero decimals and retain meaningful fractions',async()=>{
   const {dom,w,field}=wizardHarness(async()=>({dpi:600}));
+  const picks=[{source:'qlabel',name:'Whole inch label',industry:'Test',width_in:4.000,height_in:4.000,elements:[]},{source:'qlabel',name:'Fraction label',industry:'Test',width_in:3.5,height_in:1.25,elements:[]}];
+  w.openTemplateBrowser=async()=>({mode:'local',item:picks.shift()});
   w.openNewLabelWizard();await tick();
-  w.openTemplateBrowser=async()=>({mode:'local',item:{name:'Whole inch label',industry:'Test',relative_path:'whole.btw',btw_file_name:'whole.btw',width_in:4.000,height_in:4.000,thumbnail_url:'https://example.test/a4a.png'}});
-  w.zebra.ensureBarTenderLibraryBtw=async item=>({ok:true,path:item.relative_path,artwork:{png_data_url:'data:image/png;base64,AA==',bitmap_width:1,bitmap_height:1,bitmap_hex:'FF',source:'test-fixture'},metadata:{width_in:4.000,height_in:4.000,page_width_in:4.000,page_height_in:4.000,width_mm:101.6,height_mm:101.6}});
   field('TemplateLibrary').click();await tick();await tick();
   assert.match(field('Size').textContent,/Page Size:\s*4\s*x\s*4 in/i);
   assert.match(field('Size').textContent,/Template Size:\s*4\s*x\s*4 in/i);
   assert.doesNotMatch(field('Size').textContent,/4\.0+/);
+  field('SelectTemplate').click();await tick();await tick();
+  assert.match(field('Size').textContent,/Template Size:\s*3\.5\s*x\s*1\.25 in/i);
   dom.window.close();
 });
-
 test('Printer Selection hides its preview pane',async()=>{
   const {dom,w,field}=wizardHarness(async()=>({dpi:600}));
   w.openNewLabelWizard();await tick();field('Next').click();await tick();assert.equal(field('Next').disabled,false,'the selected printer has a valid DPI');
@@ -309,12 +241,11 @@ test('New Label wizard starts at Starting Point and advances to printer selectio
   assert.equal(field('TemplateLibrary').disabled,false);
   assert.equal(field('SelectTemplate').disabled,true,'Select stays disabled until library mode is chosen');
   assert.doesNotMatch(field('TemplateLibrary').closest('label').textContent,/coming soon/i);
-  w.openTemplateBrowser=async()=>({mode:'local',item:{name:'A4A Label',industry:'Defense',relative_path:'Military/MIL-STD-130/A4A Label.btw',btw_file_name:'A4A Label.btw',width_in:3,height_in:1,thumbnail_url:'https://example.test/a4a.png'}});
+  w.openTemplateBrowser=async()=>({mode:'local',item:{source:'qlabel',name:'Address label',industry:'Retail',width_in:3,height_in:1,elements:[]}});
   field('TemplateLibrary').click();await tick();await tick();
   assert.equal(field('SelectTemplate').disabled,false);
-  assert.equal(field('Next').disabled,true,'an unverified library template does not unlock Next');
-  assert.match(field('LibraryDocument').textContent,/Preview only/i);
-  assert.match(field('LibraryDocument').textContent,/Document:\s*A4A Label\.btw/i);
+  assert.equal(field('Next').disabled,false,'a Q-Label template unlocks Next');
+  assert.match(field('LibraryDocument').textContent,/Document:\s*Address label/i);
   field('BlankTemplate').click();await tick();field('Next').click();await tick();
   assert.equal(dialog.querySelector('.nw-heading strong').textContent,'Select the Printer');
   field('Back').click();
@@ -354,7 +285,7 @@ test('New Label wizard keeps stock controls visible but disabled for custom sett
   assert.equal(field('StockList').disabled,true);
   assert.equal(field('StockCategory').value,'','custom mode does not show a selected category');
   assert.ok([...field('StockCategory').options].every(option=>option.value.trim()!==''),'category dropdown contains no empty row');
-  assert.ok([...field('StockCategory').options].some(option=>option.value==='ADES AG'),'custom mode keeps named categories available for predefined selection');
+  assert.ok([...field('StockCategory').options].some(option=>option.value==='Roll labels (inch)'),'custom mode keeps named categories available for predefined selection');
   assert.equal(field('StockList').options.length,0,'custom mode shows an empty stock list');
   assert.equal(field('Preview').parentElement.hidden,true,'Stock Selection hides its preview pane in custom mode');
   assert.equal(field('PaperMode'),null,'roll/sheet mode controls are removed from the wizard');
@@ -634,7 +565,7 @@ test('New Label wizard advances on predefined stock double-click',async()=>{
   const {dom,w,dialog,field}=wizardHarness(async()=>({dpi:600}));
   w.openNewLabelWizard();await tick();field('Next').click();await tick();field('Next').click();await tick();
   field('StockPredefined').checked=true;field('StockPredefined').dispatchEvent(new w.Event('change'));
-  field('StockCategory').value='ADES AG';field('StockCategory').dispatchEvent(new w.Event('change'));
+  field('StockCategory').value='Roll labels (inch)';field('StockCategory').dispatchEvent(new w.Event('change'));
   field('StockList').dispatchEvent(new w.MouseEvent('dblclick',{bubbles:true}));await tick();
   assert.equal(dialog.querySelector('.nw-heading strong').textContent,'Items Per Page','double-clicking a stock row advances immediately');
   dom.window.close();
@@ -712,21 +643,17 @@ test('New Label wizard hides the Resolution UI and automatically stores DPI from
   dom.window.close();
 });
 
-test('predefined stock category follows the selected printer (OneNote to AOne, Zebra to Standard Card Sizes)',async()=>{
+test('predefined stock category follows the selected printer (page printers to A4 sheets, Zebra to inch rolls)',async()=>{
   const {dom,w,dialog,field}=wizardHarness(async()=>({dpi:600}));
-  const aoneStock={manufacturer:'AOne',name:'28171 - Address Label',width_mm:90.0424,height_mm:42.2912,paper_width_mm:210.0072,paper_height_mm:297.0022,columns:2,rows:6,margin_top_mm:12.7,margin_left_mm:4.7625,margin_right_mm:4.7625,margin_bottom_mm:12.7,gap_x_mm:0,gap_y_mm:0,orientation:0,printer_type:'Page'};
-  const cardStock={manufacturer:'Standard Card Sizes',name:'CR50',width_mm:85.6,height_mm:54,paper_width_mm:85.6,paper_height_mm:54,columns:1,rows:1,margin_top_mm:0,margin_left_mm:0,margin_right_mm:0,margin_bottom_mm:0,gap_x_mm:0,gap_y_mm:0,orientation:0,printer_type:'Card'};
-  w.QLabelStockCatalog.getManufacturers=()=>['AOne','Standard Card Sizes'];
-  w.QLabelStockCatalog.getStocks=manufacturer=>manufacturer==='AOne'?[aoneStock]:manufacturer==='Standard Card Sizes'?[cardStock]:[];
-  w.QLabelStockCatalog.getStock=(manufacturer,name)=>manufacturer==='AOne'&&name===aoneStock.name?aoneStock:manufacturer==='Standard Card Sizes'&&name===cardStock.name?cardStock:null;
   const printerSelect=w.document.getElementById('printerSelect');
   printerSelect.append(Object.assign(w.document.createElement('option'),{value:'OneNote (Desktop)',textContent:'OneNote (Desktop)'}));
   field('Printer').append(Object.assign(w.document.createElement('option'),{value:'OneNote (Desktop)',textContent:'OneNote (Desktop)'}));
   w.openNewLabelWizard();await tick();field('Next').click();field('Printer').value='OneNote (Desktop)';await field('Printer').onchange();field('Next').click();
   field('StockPredefined').checked=true;field('StockPredefined').dispatchEvent(new w.Event('change'));
-  assert.equal(field('StockCategory').value,'AOne','page printers such as OneNote start in AOne like BarTender');
+  assert.equal(field('StockCategory').value,'Sheet labels (A4)','page printers such as OneNote start on the A4 sheet sizes');
   field('Back').click();field('Printer').value='Zebra ZT610 (600 dpi)';await field('Printer').onchange();field('Next').click();
-  assert.equal(field('StockCategory').value,'Standard Card Sizes','changing to Zebra updates the default category for predefined stock');
+  assert.equal(field('StockCategory').value,'Roll labels (inch)','changing to Zebra updates the default category for predefined stock');
+  assert.ok([...field('StockList').options].some(option=>option.value==='4 x 6 in'),'the roll group lists the 4 x 6 inch label');
   dom.window.close();
 });
 
@@ -741,22 +668,23 @@ test('New Label wizard uses Stock Selection and Items Per Page to apply a predef
   assert.ok([...field('StockCategory').options].every(option=>option.value.trim()!==''),'predefined category dropdown contains only named categories');
   assert.match(dialog.querySelector('.nw-stock-help').textContent,/size of the page/i);
   assert.equal(dialog.querySelectorAll('.nw-stock-mode input[type="radio"]').length,2,'stock mode presents only custom and predefined choices');
-  assert.equal(field('StockCategory').value,'ADES AG');
-  assert.ok([...field('StockList').options].some(option=>option.value==='49908'));
+  assert.equal(field('StockCategory').value,'Roll labels (inch)');
+  assert.ok([...field('StockList').options].some(option=>option.value==='4 x 6 in'));
   assert.equal(field('StockList').size,8,'stock names use a visible list like the reference wizard');
   assert.equal(field('Preview').parentElement.hidden,false,'predefined stock selection keeps its preview visible');
   assert.equal(field('Preview').parentElement.hidden,false,'the selected stock geometry is drawn in the visible preview pane');
-  field('StockList').value='49908';field('StockList').dispatchEvent(new w.Event('change'));
+  field('StockList').value='4 x 6 in';field('StockList').dispatchEvent(new w.Event('change'));
   field('Next').click();
   assert.equal(dialog.querySelector('.nw-heading strong').textContent,'Items Per Page');
   assert.equal(field('SingleItem').checked,true,'the 1×1 stock selects Single item per page');
   field('Next').click();field('Next').click();
-  assert.ok(Math.abs(Number(field('Width').value)-89.9922/25.4)<0.0001,'stock label width is applied to the dimension step in inches');
-  assert.ok(Math.abs(Number(field('Height').value)-49.9872/25.4)<0.0001,'stock label height is applied to the dimension step in inches');
+  assert.equal(field('Width').value,'4','stock label width is applied to the dimension step in inches, without floating point noise');
+  assert.equal(field('Height').value,'6','stock label height is applied to the dimension step in inches, without floating point noise');
   field('Next').click();field('Next').click();dialog.querySelector('form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await tick();
-  assert.equal(w.createdTemplate.stock.name,'49908');
-  assert.equal(w.createdTemplate.stock.manufacturer,'ADES AG');
-  assert.ok(Math.abs(w.createdTemplate.width_mm-89.9922)<0.0001,'selected stock dimensions are saved without rounding');
+  assert.equal(w.createdTemplate.stock.name,'4 x 6 in');
+  assert.equal(w.createdTemplate.stock.manufacturer,'Roll labels (inch)');
+  assert.equal(w.createdTemplate.width_mm,101.6,'selected stock dimensions are saved without rounding');
+  assert.equal(w.createdTemplate.height_mm,152.4,'6 in shown for 152.4 mm is saved as 152.4, not 152.39999999999998');
   dom.window.close();
 });
 
@@ -799,12 +727,12 @@ test('New Label wizard blocks progress and reports an error when driver DPI cann
 });
 
 test('New Label wizard can advance with the selected printer DPI while showing stale-main guidance',async()=>{
-  const {dom,w,dialog,field}=wizardHarness(async()=>({code:'APP_RESTART_REQUIRED',dpi:600,source:'printer-name-fallback',notice:'Using the selected queue nominal DPI of 600 while driver support loads. Please save your label and restart Q LABEL once.'}));
+  const {dom,w,dialog,field}=wizardHarness(async()=>({code:'APP_RESTART_REQUIRED',dpi:600,source:'printer-name-fallback',notice:'Using the selected queue nominal DPI of 600 while driver support loads. Please save your label and restart Q-Label once.'}));
   w.openNewLabelWizard();await tick();
   assert.equal(field('Next').disabled,false,'the available printer DPI keeps Next enabled while the driver IPC restarts');
   assert.equal(field('Error').textContent,'','stale IPC does not show a red error');
   const notice=dialog.querySelector('#nwDriverNotice');
-  assert.match(notice.textContent,/restart Q LABEL/i);
+  assert.match(notice.textContent,/restart Q-Label/i);
   assert.equal(notice.hidden,false);
   field('Next').click();await tick();for(let i=0;i<8;i++)field('Next').click();
   dialog.querySelector('form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await tick();
@@ -878,4 +806,55 @@ test('default ellipse uses 4.1 by 4 inches without changing custom sizes',async(
 
 test('wizard banner keeps a fixed height for every step',()=>{
  const {dom,w,dialog}=wizardHarness(async()=>({dpi:600}));const css=[...w.document.querySelectorAll('style')].map(s=>s.textContent).join('\n');assert.match(css,/\.nw-heading\{height:80px!important;min-height:80px!important;max-height:80px!important;flex:0 0 80px!important/);dom.window.close();
+});
+
+test('a library template keeps its exact label size instead of rounding to a tenth of an inch',async()=>{
+ const sizes=[[3.93,2.583],[7.35,9.75],[0.67,0.67],[2.52,1.333]];
+ for(const [widthIn,heightIn] of sizes){
+  const {dom,w,dialog,field}=wizardHarness(async()=>({dpi:600}));w.structuredClone=structuredClone;
+  w.openTemplateBrowser=async()=>({item:{source:'qlabel',name:'Exact size',width_in:widthIn,height_in:heightIn,elements:[]}});w.openNewLabelWizard();await tick();await tick();field('TemplateLibrary').click();await tick();await tick();
+  assert.equal(Number(field('Width').value),widthIn,`the width field shows ${widthIn}`);assert.equal(Number(field('Height').value),heightIn,`the height field shows ${heightIn}`);
+  await dialog.querySelector('form').onsubmit({preventDefault(){}});await tick();
+  const created=w.createdTemplate;assert.ok(created,field('Error').textContent);
+  assert.ok(Math.abs(created.width_mm-widthIn*25.4)<1e-6,`width ${created.width_mm} mm is not ${widthIn} in`);
+  assert.ok(Math.abs(created.height_mm-heightIn*25.4)<1e-6,`height ${created.height_mm} mm is not ${heightIn} in`);
+  dom.window.close();
+ }
+});
+test('with the template library off the wizard keeps Blank selected and cannot open the library',async()=>{
+ const {dom,w,field}=wizardHarness(async()=>({dpi:600}));
+ w.QLabelBrandUi={templateLibraryEnabled:false,templateLibraryOffNotice:'The template library is turned off. Start from a blank template.'};
+ let opened=0;w.openTemplateBrowser=async()=>{opened++;return {mode:'cancel',item:null};};
+ w.openNewLabelWizard();await tick();
+ assert.equal(field('TemplateLibrary').disabled,true);assert.equal(field('SelectTemplate').disabled,true);
+ assert.equal(field('BlankTemplate').checked,true);assert.match(field('TemplateLibrary').title,/turned off/i);
+ field('TemplateLibrary').click();await tick();field('SelectTemplate').click();await tick();
+ assert.equal(opened,0,'the library was never opened');assert.equal(field('BlankTemplate').checked,true);
+ dom.window.close();
+});
+test('an own Q-Label template opens as editable objects, and Finish copies its objects',async()=>{
+ const {dom,w,dialog,field}=wizardHarness(async()=>({dpi:600}));w.structuredClone=structuredClone;
+ const library=require('../gui/own-template-library');const item=library.templates.find(entry=>entry.id==='qlabel:shelf-3x2');
+ w.openTemplateBrowser=async()=>({item});w.openNewLabelWizard();await tick();field('TemplateLibrary').click();await tick();await tick();
+ assert.equal(field('Error').textContent,'');
+ assert.match(field('LibraryDocument').textContent,/Document: Shelf price label 3 x 2 .{1,3} Q-Label template/);
+ assert.equal(field('Next').disabled,false);assert.equal(field('Finish').disabled,false);
+ assert.equal(Number(field('Width').value),3);assert.equal(Number(field('Height').value),2);
+ await dialog.querySelector('form').onsubmit({preventDefault(){}});await tick();
+ const created=w.createdTemplate;assert.ok(created,field('Error').textContent);
+ assert.deepEqual(JSON.parse(JSON.stringify(created.elements)),item.elements,'the objects are the template objects');
+ assert.notStrictEqual(created.elements,item.elements,'the document owns a copy, so editing it never changes the library');
+ assert.ok(Math.abs(created.width_mm-76.2)<1e-6&&Math.abs(created.height_mm-50.8)<1e-6);
+ assert.deepEqual(Object.keys(created).filter(key=>/bartender|btw/i.test(key)),[],'the document carries no third-party marker');
+ assert.deepEqual(JSON.parse(JSON.stringify(created.qlabel_library_template)),{id:'qlabel:shelf-3x2',name:'Shelf price label 3 x 2'});
+ dom.window.close();
+});
+test('a template that is not one of the Q-Label templates is refused',async()=>{
+ const {dom,w,field}=wizardHarness(async()=>({dpi:600}));
+ w.openTemplateBrowser=async()=>({item:{name:'Catalog template',source:'cloud'}});
+ w.openNewLabelWizard();await tick();field('TemplateLibrary').click();await tick();await tick();
+ assert.match(field('Error').textContent,/only q-label templates/i);
+ assert.equal(field('Next').disabled,true,'a refused template cannot continue');
+ assert.equal(field('Finish').disabled,true,'a refused template cannot be finished');
+ dom.window.close();
 });

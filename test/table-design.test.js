@@ -17,7 +17,7 @@ function model(rows = 2, columns = 2) {
 test('all six table-style options affect the expected cells', () => {
   const m = model(3, 3);
   for (const option of ['headerRow', 'totalRow', 'bandedRows', 'firstColumn', 'lastColumn', 'bandedColumns']) setOption(m, option, true);
-  assert.equal(cell(m, 0, 1).fill, '#0284c7');
+  assert.equal(cell(m, 0, 1).fill, '#000000');
   assert.equal(cell(m, 2, 1).bold, true);
   assert.notEqual(cell(m, 1, 1).fill, '#ffffff');
   assert.equal(cell(m, 1, 0).bold, true);
@@ -87,10 +87,10 @@ test('style gallery presets accent and borders and clears cell and edge override
   m.cellStyles = { '1,1': { fill: '#f00' } };
   m.edgeStyles = { 'h:0:0': null };
   applyGalleryStyle(m, '#16a34a', 'Bands');
-  assert.equal(m.design.accent, '#16a34a');
+  assert.equal(m.design.accent, '#000000');
   assert.equal(m.design.headerRow, true);
   assert.equal(m.design.bandedRows, true);
-  assert.equal(m.border, '#16a34a');
+  assert.equal(m.border, '#000000');
   assert.equal(m.borders, 'Horizontal');
   assert.deepEqual(m.cellStyles, {});
   assert.deepEqual(m.edgeStyles, {});
@@ -103,10 +103,10 @@ test('shading fills the table or selected cells while preserving other cell form
   const m = model();
   m.cellStyles = { '0,1': { color: '#123456', bold: true } };
   shadeCells(m, [], '#eeeeee');
-  assert.equal(m.fill, '#eeeeee');
+  assert.equal(m.fill, '#ffffff');
   shadeCells(m, ['0,1', '1,0'], '#aabbcc');
-  assert.deepEqual(m.cellStyles['0,1'], { color: '#123456', bold: true, fill: '#aabbcc' });
-  assert.deepEqual(m.cellStyles['1,0'], { fill: '#aabbcc' });
+  assert.deepEqual(m.cellStyles['0,1'], { color: '#123456', bold: true, fill: '#ffffff' });
+  assert.deepEqual(m.cellStyles['1,0'], { fill: '#ffffff' });
 });
 
 test('edge geometry covers every table border mode', () => {

@@ -53,13 +53,13 @@ test('editor preview renders actual QR modules for two empty QR objects, without
   };
 
   const svg = w.LabelPreview.renderPreviewSVG(template, {}, [0, 1], cache, { editorPlaceholders: true });
-  const objects = [...svg.matchAll(/<g data-label-element="\d+">([\s\S]*?)<\/g>/g)];
+  const objects = [...svg.matchAll(/<g data-label-element="\d+"[^>]*>([\s\S]*?)<\/g>/g)];
   assert.equal(objects.length, 2, 'both QR objects remain separate');
   assert.ok(objects.every(([_, markup]) => (markup.match(/fill="#111"/g) || []).length > 20), 'both objects contain encoded dark modules');
   assert.doesNotMatch(svg, />QR<\/text>/, 'design canvas does not substitute text for the QR symbol');
 
   const printSvg = w.LabelPreview.renderPreviewSVG(template, {}, [0, 1], cache, { mode: 'print' });
-  assert.ok([...printSvg.matchAll(/<g data-label-element="\d+">([\s\S]*?)<\/g>/g)].every(([_, markup]) => markup === ''), 'an empty QR object does not print a fake/sample code');
+  assert.ok([...printSvg.matchAll(/<g data-label-element="\d+"[^>]*>([\s\S]*?)<\/g>/g)].every(([_, markup]) => markup === ''), 'an empty QR object does not print a fake/sample code');
   dom.window.close();
 });
 

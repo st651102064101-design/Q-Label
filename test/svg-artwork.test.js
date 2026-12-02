@@ -24,8 +24,7 @@ test('renderMarkup nests sanitized artwork with viewBox and mm size',()=>{
   assert.match(markup,/viewBox="0 0 40 20"/);
   assert.match(markup,/width="30"/);
   assert.match(markup,/height="12"/);
-  assert.match(markup,/x="5"/);
-  assert.match(markup,/y="6"/);
+  assert.match(markup,/transform="translate\(5 6\)"/,"artwork is positioned by a translate of the nested svg");
   assert.doesNotMatch(markup,/script/i);
 });
 

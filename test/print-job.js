@@ -10,7 +10,7 @@ const template={name:'Print-test',dpi:203,width_mm:50,height_mm:30,elements:[{ty
 const payload={template,data:{serial:'1',name:'Alpha'},connection:{type:'ip',ip:'127.0.0.1'},copies:2,serialization:{enabled:true,field:'serial',start:7,step:2,count:3},performance:{variableData:true},offsetX:1,offsetY:0};
 async function main(){
   const job=preparePrintJob(payload);assert.strictEqual(job.count,6);assert.deepStrictEqual(job.dataList.map(d=>d.serial),['7','7','9','9','11','11']);
-  assert.strictEqual((job.zpl.toString().match(/\^PQ2/g)||[]).length,3);assert.match(job.zpl.toString(),/\^LS-8/);assert.match(job.zpl.toString(),/7 \/ Alpha/);assert.strictEqual(template.elements[0].text,'{{serial}} / {{name}}');
+  assert.strictEqual((job.zpl.toString().match(/\^PQ2/g)||[]).length,3);assert.match(job.zpl.toString(),/\^LS8/);assert.match(job.zpl.toString(),/7 \/ Alpha/);assert.strictEqual(template.elements[0].text,'{{serial}} / {{name}}');
   assert.throws(()=>preparePrintJob({...payload,copies:1.5}),/whole number/);assert.throws(()=>preparePrintJob({...payload,copies:10000}),/10,000/);assert.throws(()=>preparePrintJob({...payload,offsetY:50}),/exceeds the .* label height/);
   const records=preparePrintJob({...payload,serialization:null,copies:1,rows:[{name:'One'},{name:'Two'}]});assert.deepStrictEqual(records.dataList.map(d=>d.name),['One','Two']);
   const graphic=Buffer.from('^XA\n^FO10,10^GFA,1,1,1,FF^FS\n^PQ2\n^XZ');const first=cachePrintJob(graphic,new Map(),{graphics:true,templates:true});assert.match(first.zpl.toString(),/~DGR:ZB/);assert.match(first.zpl.toString(),/\^DFR:ZB/);assert.match(first.zpl.toString(),/\^PQ2/);

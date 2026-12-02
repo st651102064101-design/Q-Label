@@ -16,6 +16,16 @@ module.exports=function createPrintRuntime({ipcMain,dialog,settings,saveSettings
     if(!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)||host.split('.').some(part=>Number(part)>255)||!Number.isInteger(port)||port<1||port>65535)return null;
     return{host,port};
   }
+  // The driver of a Windows queue when it does not look able to read ZPL, otherwise null. A driver that cannot be
+  // read stays null so that printing keeps working when Windows does not answer.
+  async function nonZplDriver(name){
+    try{
+      const queue=resolveWindowsPrinterQueueName(name);
+      const raw=await(queryPrinter||runPS)(`$p=Get-Printer -Name '${escaped(queue)}' -ErrorAction Stop; [pscustomobject]@{driver=$p.DriverName}|ConvertTo-Json -Compress`);
+      const driver=String(JSON.parse(raw).driver||'').trim();
+      return driver&&!/zebra|zdesigner|zpl|generic.*text/i.test(driver)?driver:null;
+    }catch(_){return null;}
+  }
   async function mediaTarget(c){
     if(c.type==='ip'&&c.ip)return{host:c.ip,port:Number(c.port)||9100};
     if(c.type==='printer'){
@@ -40,6 +50,38 @@ module.exports=function createPrintRuntime({ipcMain,dialog,settings,saveSettings
       if(result.error)throw Error(result.error);
       return{ok:true,profile,media};
     }catch(error){return{ok:false,error:error.message,profile:settings().printerProfiles?.[profileKey]};}
+    finally{sending=false;}
+  });
+  // New ZPL document: read resolution and media size from the printer at an IP address. Calibration (feeds labels) only on request.
+  ipcMain.handle('printer-detect',async(_e,{ip,port,calibrate=false}={})=>{
+    // A new document may follow another read of the same printer: wait for it briefly instead of failing.
+    for(let n=0;sending&&n<150;n++)await new Promise(resolve=>setTimeout(resolve,100));
+    if(sending)return{ok:false,error:'Wait for the current printer operation to finish.'};
+    const target={host:String(ip||'').trim(),port:Number(port)||9100};
+    if(!target.host)return{ok:false,error:'Enter a printer IP address.'};
+    sending=true;
+    try{
+      if(calibrate){
+        await sendNetwork(target.host,target.port,Buffer.from('! U1 setvar "zpl.label_length_always" "no"\r\n~JC\r\n','ascii'));
+        await new Promise(resolve=>setTimeout(resolve,12000));
+      }
+      const media=await mediaProfiles.detectMedia(target);
+      if(!calibrate)return{ok:true,media};
+      // New stock: print the width ruler right away. A failed ruler keeps the values already read.
+      let ruler;
+      try{ruler={ok:true,...await mediaProfiles.printWidthRuler(target,sendNetwork)};}catch(error){ruler={ok:false,error:error.message};}
+      return{ok:true,media,ruler};
+    }catch(error){return{ok:false,error:error.message};}
+    finally{sending=false;}
+  });
+  ipcMain.handle('printer-set-width',async(_e,{ip,port,width_mm}={})=>{
+    for(let n=0;sending&&n<150;n++)await new Promise(resolve=>setTimeout(resolve,100));
+    if(sending)return{ok:false,error:'Wait for the current printer operation to finish.'};
+    const target={host:String(ip||'').trim(),port:Number(port)||9100};
+    if(!target.host)return{ok:false,error:'Enter a printer IP address.'};
+    sending=true;
+    try{return{ok:true,saved:await mediaProfiles.setPrintWidth(target,width_mm,sendNetwork)};}
+    catch(error){return{ok:false,error:error.message};}
     finally{sending=false;}
   });
   async function send(connection,buffer){
@@ -76,16 +118,51 @@ module.exports=function createPrintRuntime({ipcMain,dialog,settings,saveSettings
       return{ok:true,count:1,reference};
     }catch(error){return{ok:false,error:error.message};}finally{sending=false;}
   });
+  // Automatic size mode reads the label length remembered for the selected
+  // printer. A measurement taken under another printer name (or before the
+  // stock was re-calibrated) leaves the job at the document height, so labels
+  // longer than the sticker lose their bottom edge. Ask the printer for its
+  // current length (read only, nothing feeds) and remember it under this
+  // printer before the job is built. Keep what is saved if the printer cannot
+  // be queried.
+  const mediaTargets=new Map();
+  async function refreshLiveProfile(payload){
+    const c=payload?.connection||{};
+    // A preview only draws the sheet from what is already known: it must not wait for the printer (network queries took seconds).
+    if(payload?.previewOnly===true||payload?.toFile||!(c.type==='printer'||c.type==='ip'))return null;
+    const saved=settings(),profileKey=mediaProfiles.connectionKey(c),profile=saved.printerProfiles?.[profileKey];
+    if(saved.printerMediaModes?.[profileKey]==='manual')return null;
+    // A printer that was never read keeps today's behaviour (document size);
+    // only refresh once some measurement exists for this installation.
+    if(!profile&&!Object.keys(saved.printerProfiles||{}).length)return null;
+    try{
+      if(!mediaTargets.has(profileKey))mediaTargets.set(profileKey,await mediaTarget(c).catch(()=>null));
+      const target=mediaTargets.get(profileKey);if(!target)return null;
+      const live=Number(await mediaProfiles.query(target.host,target.port,'! U1 getvar "zpl.label_length"'));
+      if(!Number.isInteger(live)||live<1||live===profile?.length_dots)return null;
+      const template=payload.template||{};
+      const base=saved.printerMedia?.[profileKey]||template.print_media||{width_mm:template.width_mm,gap_y_mm:template.stock?.gap_mm||0};
+      const fresh=await mediaProfiles.readProfile(target,{...profile,...base});
+      const result=saveSettings({printerProfiles:{...saved.printerProfiles,[profileKey]:fresh}});
+      if(result&&result.error)return null;
+      return fresh;
+    }catch(_){return null;}
+  }
   function expired(cache,policy){if(!cache)return false;const intervals={daily:86400000,weekly:604800000,monthly:2592000000};return intervals[policy]&&Date.now()-cache.created>=intervals[policy];}
-  async function print(payload){
+  async function print(payload,confirmTableOverflow=async()=>false,confirmNonZpl=async()=>false){
     if(sending)throw Error('A print job is already being sent.');sending=true;
     let serialReservation=null,bytesSent=false;
     try{
       if(!payload.toFile)require('../lib/source-host-job').validateConnection(payload.connection,true);
+      if(!payload.toFile&&payload.connection?.type==='printer'){
+        const printer=payload.connection.printer,driver=await nonZplDriver(printer);
+        if(driver&&!await confirmNonZpl({printer,driver}))return{ok:false,canceled:true,reason:'not-zpl',error:`Print cancelled. "${printer}" (driver: ${driver}) may not support ZPL.`};
+      }
       const active=payload.enabledIndices?new Set(payload.enabledIndices):null;
       const tables=(payload.template?.elements||[]).map((e,i)=>({e,i})).filter(({e,i})=>e.table_model?.overflow&&(!active||active.has(i)));
-      for(const {e} of tables){const error=e.table_model.errors;if(error.log)console.warn('Table Content Does Not Fit:',e.label);if(error.abort||error.invalidate)throw Error('Table content does not fit: '+e.label);if(error.ask){const result=await dialog.showMessageBox({type:'warning',buttons:['Abort print job','Continue'],defaultId:0,cancelId:0,message:'Table content does not fit: '+e.label});if(result.response===0)throw Error('Print job aborted.');}}
+      for(const {e} of tables){const error=e.table_model.errors;if(error.log)console.warn('Table Content Does Not Fit:',e.label);if(error.abort||error.invalidate)throw Error('Table content does not fit: '+e.label);if(error.ask&&!await confirmTableOverflow(e.label))throw Error('Print job aborted.');}
       if(tables.some(({e})=>e.table_model.errors.skip)){const skip=new Set(tables.filter(({e})=>e.table_model.errors.skip).map(({i})=>i));payload={...payload,enabledIndices:(payload.enabledIndices||payload.template.elements.map((_,i)=>i)).filter(i=>!skip.has(i))};}
+      await refreshLiveProfile(payload);
       const job=await preparePrintJobAsync(payload,settings(),{serialStore,reserve:true});serialReservation=job.serialReservation;const c=payload.connection||{};
       if(job.registration&&!Array.isArray(payload.recordTemplates)&&!(job.template.elements.length===1&&job.template.elements[0].type==='image'&&job.template.elements[0].bitmap_hex))throw Error('Photo alignment requires Graphic Output. Prepare this label in the Print dialog before printing.');
       if(payload.toFile){const result=await dialog.showSaveDialog({defaultPath:(job.template.name||'label')+'.zpl',filters:[{name:'Zebra printer commands',extensions:['zpl']}]});if(result.canceled){if(serialReservation)await serialStore.markFailed(serialReservation.jobId,{definitelyNotSent:true});serialReservation=null;return{ok:false,canceled:true};}fs.writeFileSync(result.filePath,job.zpl);if(serialReservation)await serialStore.markAccepted(serialReservation.jobId);serialReservation=null;return{ok:true,count:job.count,labels:job.labels,path:result.filePath,toFile:true};}
@@ -102,7 +179,7 @@ module.exports=function createPrintRuntime({ipcMain,dialog,settings,saveSettings
       return{ok:true,count:job.count,labels:job.labels,bytes:encoded.zpl.length};
     }catch(error){if(serialReservation){if(bytesSent){await serialStore.markUnknown(serialReservation.jobId);throw Error('Print outcome is unknown for serialized job '+serialReservation.jobId+'. Reserved values will not be reused. '+error.message);}await serialStore.markFailed(serialReservation.jobId,{definitelyNotSent:true});}throw error;}finally{sending=false;}
   }
-  ipcMain.handle('prepare-print-job',async(_e,payload)=>{try{const j=await preparePrintJobAsync(payload,settings(),{serialStore});return{ok:true,calibration:j.calibration,registration:j.registration,registrationKey:j.registrationKey,template:j.template,dataList:j.dataList,previewTemplates:j.previewTemplates,previewIndexes:j.previewIndexes,count:j.count,labels:j.labels,bytes:j.zpl.length,zpl:j.zpl.toString('ascii'),offsetX:j.offsetX,offsetY:j.offsetY};}catch(e){return{ok:false,error:e.message};}});
+  ipcMain.handle('prepare-print-job',async(_e,payload)=>{try{const printerProfile=await refreshLiveProfile(payload);const j=await preparePrintJobAsync(payload,settings(),{serialStore,previewOnly:payload.previewOnly===true});return{ok:true,printerProfile,calibration:j.calibration,registration:j.registration,registrationKey:j.registrationKey,template:j.template,dataList:j.dataList,previewTemplates:j.previewTemplates,previewIndexes:j.previewIndexes,count:j.count,labels:j.labels,bytes:j.zpl?.length??0,zpl:j.zpl?.toString('ascii')??null,offsetX:j.offsetX,offsetY:j.offsetY};}catch(e){return{ok:false,error:e.message};}});
   ipcMain.handle('print-printer-info',async(_e,name)=>{try{const queue=resolveWindowsPrinterQueueName(name);const out=await(queryPrinter||runPS)(`$ErrorActionPreference='Stop'; $taskPrinter=Get-Printer -Name '${escaped(queue)}'; $taskJobs=@(Get-PrintJob -PrinterName '${escaped(queue)}'); [pscustomobject]@{status=$taskPrinter.PrinterStatus.ToString();driver=$taskPrinter.DriverName;port=$taskPrinter.PortName;location=$taskPrinter.Location;comment=$taskPrinter.Comment;jobs=$taskJobs.Count}|ConvertTo-Json -Compress`);return{ok:true,...JSON.parse(out)};}catch(e){return{ok:false,error:e.message};}});
   ipcMain.handle('print-printer-properties',async(_e,{name,preferences})=>{const queue=resolveWindowsPrinterQueueName(name);const installed=await printerNames();if(!installed.includes(name)&&!installed.includes(queue))return{ok:false,error:'Printer not installed.'};return new Promise(resolve=>{const child=execFile('rundll32.exe',['printui.dll,PrintUIEntry',preferences?'/e':'/p','/n',queue],{windowsHide:false});child.once('spawn',()=>resolve({ok:true}));child.once('error',e=>resolve({ok:false,error:e.message}));});});
   ipcMain.handle('print-cache',async(_e,{connection,action,names})=>{try{

@@ -72,7 +72,7 @@
     const item = document.createElement('button');
     item.type = 'button';
     item.setAttribute('role', 'menuitem');
-    item.disabled = label === 'Paste' ? !elementClipboard?.length : label==='Paste Unformatted'?!elementClipboard?.some(e=>e.type==='text'):labelMenu?(label==='Select All'||label==='Fit All Objects in Window')&&!editing.elements.length:!hasSelection;
+    item.disabled = label === 'Paste' ? !(elementClipboard?.length||window.zebra?.readCopiedObjects?.()) : label==='Paste Unformatted'?!elementClipboard?.some(e=>e.type==='text'):labelMenu?(label==='Select All'||label==='Fit All Objects in Window')&&!editing.elements.length:!hasSelection;
     if(item.disabled)return false;
     if (variant) item.classList.add('ocm-' + variant);
     const glyph = document.createElement('span');
@@ -94,7 +94,7 @@
     }
     item.onclick = () => {
       close();
-      if (label === 'Paste' && !elementClipboard) return;
+      if (label === 'Paste' && !elementClipboard && !window.zebra?.readCopiedObjects?.()) return;
       action();
     };
     host.append(item);
@@ -136,7 +136,9 @@
       const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
       const shape=document.createElementNS('http://www.w3.org/2000/svg','path');shape.setAttribute('d',path);svg.append(shape);card.append(svg);
       const caption=document.createElement('span');caption.textContent=label;card.append(caption);
-      card.onclick=()=>{close();action();};grid.append(card);
+      // Shapes and text follow the mouse after a click (click to place, or drag to size), like the sidebar tools.
+      const armed=['text','box','ellipse','line','inverse'].includes(key);
+      card.onclick=()=>{close();if(armed&&window.armSidebarPlacement)window.armSidebarPlacement(card,{kind:'tool',value:key});else action();};grid.append(card);
     }
     const known=new Set(insertTools.map(tool=>tool[0]));
     for(const source of sourceTools){
@@ -203,6 +205,10 @@
         scroll.replaceChildren(...rows);copy.classList.add('ocm-three-row-format');
       }
       copy.querySelectorAll('.text-format-line').forEach(line=>{if(!line.children.length)line.remove();});
+      // Drop rows and scroll wrappers that lost every control, so a label with no text selection does not leave a blank band.
+      const usable=el=>!el.hidden&&!el.closest('[hidden]')&&el.style.display!=='none'&&!el.classList.contains('unavailable-tool');
+      copy.querySelectorAll('.text-format-line').forEach(line=>{if(![...line.querySelectorAll('input,select,button')].some(usable))line.remove();});
+      copy.querySelectorAll('.ocm-home-format-scroll').forEach(scroll=>{if(!scroll.children.length)scroll.remove();});
       if(copy.querySelector('.text-format-line>*'))host.append(copy);
     }
     if(formattingOnly)return;
@@ -218,6 +224,7 @@
   }
   style.textContent+='.object-context-menu{overflow-x:hidden}.ocm-home-format{display:flex;flex-direction:column;align-items:stretch;gap:3px;width:100%;height:auto;max-height:none;overflow:visible;padding:6px 3px;border-bottom:1px solid var(--border,#d4dbe5);box-sizing:border-box}.ocm-home-format,.ocm-home-format .text-format-row,.ocm-home-format .text-format-line{max-width:none;min-width:0;box-sizing:border-box}.ocm-home-format.text-format-row{display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important;justify-content:flex-start!important;align-items:stretch!important;flex:0 0 auto;width:100%;min-width:0;height:auto;max-height:none;overflow:visible!important;white-space:normal}.ocm-home-format-scroll{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:#98a2b3 transparent;overscroll-behavior-x:contain}.ocm-home-format-scroll>.text-format-line{display:flex;flex:0 0 32px;flex-wrap:nowrap;align-items:center;gap:5px;width:max-content;min-width:max-content;max-width:none;height:32px;overflow:visible;white-space:nowrap}.ocm-home-format button{flex:0 0 auto;width:auto;min-height:28px;padding:4px}.ocm-home-format label{display:flex;flex:0 0 auto;align-items:center;gap:3px;min-width:max-content}.ocm-home-format input,.ocm-home-format select{flex:0 0 auto;max-width:none;min-width:0}.ocm-home-format .format-font{width:120px!important;max-width:none}.ocm-home-format select[aria-label="Barcode fill area"]{width:112px}.ocm-home-format .unit-number{width:85px}';
   style.textContent+='.ocm-barcode-format .ocm-home-format-scroll{overflow:visible}.ocm-barcode-format .ocm-home-format-scroll>.text-format-line{display:flex;flex-wrap:wrap;align-items:center;gap:5px;width:100%;min-width:0;height:auto;min-height:32px;white-space:normal}.ocm-barcode-format .ocm-home-format-scroll>.text-format-line>label:has(input[type=color]){width:32px;min-width:32px}.ocm-barcode-format select[aria-label="Barcode fill area"]{width:112px;max-width:calc(100% - 8px)}';
+  style.textContent+='.ocm-home-format:not(.ocm-barcode-format):not(.ocm-shape-format) .ocm-home-format-scroll{overflow:visible}.ocm-home-format:not(.ocm-barcode-format):not(.ocm-shape-format) .ocm-home-format-scroll>.text-format-line{flex-wrap:wrap;flex:0 0 auto;width:100%;min-width:0;max-width:100%;height:auto;min-height:32px;white-space:normal}';
   style.textContent+='.ocm-shape-format .ocm-home-format-scroll{overflow:visible}.ocm-shape-format .ocm-home-format-scroll>.text-format-line:has(select[aria-label="Line style"]){display:grid;grid-template-columns:43px 43px 32px minmax(0,1fr);grid-template-rows:30px 30px;align-items:center;gap:4px;width:100%;min-width:0;height:auto;min-height:64px;flex:0 0 auto;white-space:normal;overflow:visible}.ocm-shape-format .ocm-home-format-scroll>.text-format-line:has(select[aria-label="Line style"])>label:has(input[type="color"]){width:32px;min-width:32px;grid-row:1}.ocm-shape-format .ocm-home-format-scroll>.text-format-line:has(select[aria-label="Line style"])>button.format-no-fill{width:28px;min-width:28px;grid-row:1}.ocm-shape-format .ocm-home-format-scroll>.text-format-line:has(select[aria-label="Line style"])>label:has(select[aria-label="Line style"]){grid-row:2;grid-column:1/3;min-width:0}.ocm-shape-format .ocm-home-format-scroll>.text-format-line:has(select[aria-label="Line style"])>label:has(input[aria-label="Line thickness"]){grid-row:2;grid-column:3/5;min-width:0}.ocm-shape-format .ocm-home-format-scroll>.text-format-line:has(select[aria-label="Line style"]) select[aria-label="Line style"]{width:90px;min-width:0}.ocm-shape-format .ocm-home-format-scroll>.text-format-line:has(select[aria-label="Line style"]) input[aria-label="Line thickness"]{width:70px;min-width:0}';
 
   window.buildContextFormattingTools=host=>buildHomeTools(host,true);
@@ -225,17 +232,27 @@
     if (!editing) return;
     const resetTransform=window.pauseEditorTransform?.();
     contextPastePoint=window.captureEditorPastePoint?.(event)||null;
-    const hit = event.target.closest?.('.hit[data-hit]');
+    let hit = event.target.closest?.('.hit[data-hit]');
     if (hit) {
       const index = Number(hit.dataset.hit);
-      if (!editorSelection.has(index)) selectElement(index);
+      // A text object's hit area is its whole box; a right click that misses every letter is a click on empty label space.
+      const overText = editing.elements[index]?.type === 'text' && window.textGlyphUnderPoint;
+      if (overText && !window.textGlyphUnderPoint(index, event.clientX, event.clientY)) hit = null;
+      else if (!editorSelection.has(index)) selectElement(index);
+    }
+    // A right click on empty label space must not show the tools of the object that happens to stay selected: it shows the label menu.
+    // A text box still open for typing keeps its object selected; right clicking elsewhere ends that edit first.
+    if (!hit) document.getElementById('canvasTextEditor')?.blur();
+    if (!hit && selectedIndices().length) {
+      // Like other editors: a right click on empty space clears the object selection first, so every item acts on the label.
+      window.clearEditorObjectSelection?.();
     }
     const selected = selectedIndices();
     event.preventDefault();
     menu.replaceChildren();
     const heading = document.createElement('div');
     heading.className = 'ocm-heading';
-    heading.textContent = selected.length > 1 ? `${selected.length} objects selected` : selected.length ? `${String(editing.elements[selected[0]].type || 'Object')} actions` : 'Label actions';
+    heading.textContent = selected.length > 1 ? `${selected.length} objects selected` : selected.length ? `${editing.elements[selected[0]].type === 'rfid' ? 'RFID Encoder' : String(editing.elements[selected[0]].type || 'Object')} actions` : 'Label actions';
     menu.append(heading);
     if(resetTransform){addItem(['Reset to previous','reset','',resetTransform],true,false,menu);addDivider(menu);}
     const tabs=document.createElement('div');tabs.className='ocm-tabs';tabs.setAttribute('role','tablist');
@@ -269,12 +286,28 @@
       addDivider(actionsPane);
       addItem(['Remove background','remove-background','',()=>window.removeImageBackground(selected[0])],!editing.elements[selected[0]].locked,false,actionsPane);
     }
+    pruneMenuDividers();
     activate(rememberedToolTab(),false);
     menu.scrollTop=0;
     placeMenu(event.clientX,event.clientY);
     window.FloatingMenuTopLayer?.show(menu);
     placeMenu(event.clientX,event.clientY);
     // Leave focus where it was; opening the menu must not activate a command button.
+  }
+
+  // Unavailable commands are hidden (see hide-disabled-tools.css); drop the separators they leave at the edges or doubled up.
+  function pruneMenuDividers() {
+    const unavailable=node=>node.matches?.('button:disabled,[aria-disabled="true"],.unavailable-tool');
+    for (const pane of menu.querySelectorAll('.ocm-pane')) {
+      const children=[...pane.children];
+      let pendingDivider=null,anyItem=false;
+      for (const child of children) {
+        if (child.classList.contains('ocm-divider')) { child.hidden=true; if (anyItem) pendingDivider=child; continue; }
+        if (unavailable(child)||child.hidden&&!child.classList.contains('ocm-divider')) continue;
+        if (pendingDivider) { pendingDivider.hidden=false; pendingDivider=null; }
+        anyItem=true;
+      }
+    }
   }
 
   function close() { menu.querySelectorAll('button').forEach(button=>{if(document.activeElement===button)button.blur();});window.FloatingMenuTopLayer?.hide(menu);window.LayerManager?.closeMenu(); }
@@ -302,12 +335,15 @@
     if (editing.elements[index].type === 'text') focusTextProperty(index, true);
   }
 
+  // Keep the inline text selection alive while using the menu: buttons must not take focus from the text editor.
+  menu.addEventListener('pointerdown',event=>{const editor=document.getElementById('canvasTextEditor');if(editor?.isConnected&&event.target.closest?.('button')&&!event.target.closest('select,input,textarea'))event.preventDefault();});
   frame.addEventListener('contextmenu', open);
   // Listen during capture so canvas handlers cannot stop the outside click before the menu closes.
   document.addEventListener('pointerdown', event => { if (!menu.hidden && !menu.contains(event.target)&&!window.LayerManager?.contains(event.target)) close(); }, true);
+  // Capture phase: the text editor stops keydown at its input, which would otherwise keep Escape from reaching this menu.
   document.addEventListener('keydown', event => {
     if (menu.hidden) return;
-    if (event.key === 'Escape') { event.preventDefault(); close(); }
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
     else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       const items = [...menu.querySelectorAll('button:not(:disabled)')].filter(button=>button.getClientRects().length);
@@ -315,7 +351,7 @@
       const next=current<0?(event.key==='ArrowDown'?0:items.length-1):(current+(event.key==='ArrowDown'?1:items.length-1))%items.length;
       items[next]?.focus();
     }
-  });
+  }, true);
   window.addEventListener('resize', close);
   frame.addEventListener('scroll', close, true);
 })();

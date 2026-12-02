@@ -9,3 +9,5 @@
 :is(#focus-appearance-policy, body) .edbar .ribbon-tab[aria-selected="true"]:is(:focus, :focus-visible, :active) {
   box-shadow: inset 0 -3px var(--accent) !important;
 }
+
+/* The red overflow highlight (parts of an object outside the paper) is drawn by the editor; do not hide it here. */

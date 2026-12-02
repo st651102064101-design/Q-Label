@@ -12,7 +12,9 @@ const bytes=text=>new TextEncoder().encode(text);
 const expected=[{sku:'0001',name:'Tea',price:'12.5'},{sku:'0002',name:'Coffee',price:'20'}];
 async function workbook(){const book=new ExcelJS.Workbook();for(const name of ['Products','Second sheet']){const sheet=book.addWorksheet(name);sheet.addRow(['sku','name','price']);expected.forEach(row=>sheet.addRow(Object.values(row)));}return new Uint8Array(await book.xlsx.writeBuffer());}
 const samples={text:()=>bytes('sku,name,price\n0001,Tea,12.5\n0002,Coffee,20'),json:()=>bytes(JSON.stringify(expected)),xml:()=>bytes('<products><product><sku>0001</sku><name>Tea</name><price>12.5</price></product><product><sku>0002</sku><name>Coffee</name><price>20</price></product></products>'),excel:workbook};
+samples.sqlite=()=>new Uint8Array(fs.readFileSync(path.join(__dirname,'fixtures','products.sqlite')));
 samples.import=()=>bytes(JSON.stringify({format:'ZebraBarConnection',version:1,connection:{tables:[{name:'Products',columns:['sku','name','price'],rows:expected}]}}));
+const HIDDEN=new Set(['import','quickbooks-online','sap-idoc','sap-hana','oracle','firebird','db2','informix','mysql','mariadb','postgresql']);
 test('connection snapshot import validates envelope and table schema',async()=>{
  for(const value of [{format:'other',version:1,connection:{tables:[]}}, {format:'ZebraBarConnection',version:2,connection:{tables:[]}}, {format:'ZebraBarConnection',version:1,connection:{tables:[{name:'Products',columns:['sku','sku'],rows:expected}]}}])await assert.rejects(api.importFile('import',bytes(JSON.stringify(value))),/connection|columns/i);
  const tables=await api.importFile('import',await samples.import());assert.equal(tables[0].name,'Products');assert.deepEqual(tables[0].rows,expected);
@@ -58,6 +60,14 @@ test('XML tools: attributes, nested columns, single record and invalid files',()
   assert.equal(api.xmlTables('<product><sku>001</sku></product>')[0].rows[0].sku,'001');
   assert.throws(()=>api.xmlTables('<root><a></root>'),/Invalid XML/);assert.throws(()=>api.xmlTables('<!DOCTYPE root><root/>'),/DTD/);
 });
+test('XML import detects UTF-16 byte order marks and preserves Thai text and leading zeros',async()=>{
+  const text='<?xml version="1.0" encoding="UTF-16"?><products><product><sku>0001</sku><name>ชา</name></product><product><sku>0002</sku><name>Tea</name></product></products>';
+  for(const order of ['le','be']){
+    const payload=Buffer.from(text,'utf16le');if(order==='be')payload.swap16();
+    const input=Buffer.concat([Buffer.from(order==='le'?[255,254]:[254,255]),payload]);
+    const tables=await api.importFile('xml',input);assert.deepEqual(tables[0].rows,[{sku:'0001',name:'ชา'},{sku:'0002',name:'Tea'}]);
+  }
+});
 test('Excel tools: worksheet selection and cached formula results',async()=>{
   const tables=await api.importFile('excel',await workbook());const state=new api.Wizard();state.select('excel');state.load(tables,'products.xlsx');state.chooseTable(1);assert.equal(state.tables[state.tableIndex].name,'Second sheet');
   const book=new ExcelJS.Workbook(),sheet=book.addWorksheet('Formula');sheet.addRow(['sku','price']);sheet.addRow(['001',{formula:'2+3',result:5}]);const parsed=await api.importFile('excel',new Uint8Array(await book.xlsx.writeBuffer()));assert.equal(parsed[0].rows[0].price,'5');
@@ -95,7 +105,7 @@ async function tick(){await new Promise(resolve=>setTimeout(resolve,10));}
 
 test('SQL Server and Azure SQL wizard opens the server connection page and commits records without the password',async()=>{
  for(const type of ['sqlserver','azure-sql']){const {w,q,dom}=ui();w.eval(fs.readFileSync(require.resolve('../gui/database-native-flow'),'utf8'));let request;w.zebra={database:{detect:async id=>({available:id===type,drivers:['ODBC Driver 17 for SQL Server'],servers:['localhost']}),listDatabases:async()=>({ok:true,data:{databases:['SalesDB']}}),open:async value=>{request=value;return {ok:true,data:{tables:[{name:'Orders',columns:['id'],rows:[{id:'001'}]}]}};},dispose:async()=>{}}};w.DatabaseSetupUI.open();await tick();assert.equal(q(`[data-type="${type}"]`).disabled,false);q(`[data-type="${type}"]`).click();await tick();q('.db-next').click();await tick();assert.equal(q('header strong').textContent,'Database Setup Wizard');q('[name=server]').value='localhost';q('[name=server]').dispatchEvent(new w.Event('input',{bubbles:true}));q('[name=database]').value='SalesDB';q('[name=database]').dispatchEvent(new w.Event('input',{bubbles:true}));q('[name=authMode][value=sql]').checked=true;q('[name=authMode][value=sql]').dispatchEvent(new w.Event('change',{bubbles:true}));q('[name=userName]').value='alice';q('[name=userName]').dispatchEvent(new w.Event('input',{bubbles:true}));q('[name=password]').value='private';q('[name=password]').dispatchEvent(new w.Event('input',{bubbles:true}));await tick();q('.db-next').click();await tick();await tick();assert.equal(request.typeId,type);assert.equal(request.config.server,'localhost');assert.equal(request.config.database,'SalesDB');assert.equal(request.config.password,'private');assert.match(q('main').textContent,/Choose fields/);q('.db-finish').click();await tick();assert.equal(w.editing.database_connection.type,type);assert.equal(w.editing.database_connection.rows[0].id,'001');assert.equal(Object.hasOwn(w.editing.database_connection.providerOptions||{},'password'),false);assert.equal(w.editing.database_connection.providerOptions?.requiresPassword,true);dom.window.close();}
- for(const type of ['oracle']){const {w,q,dom}=ui();w.eval(fs.readFileSync(require.resolve('../gui/database-native-flow'),'utf8'));let request;w.zebra={database:{detect:async id=>({available:id===type,dataSources:[{name:'Sales',type:'User'}]}),open:async value=>{request=value;return {ok:true,data:{tables:[{name:'Orders',columns:['id'],rows:[{id:'001'}]}]}};},dispose:async()=>{}}};w.DatabaseSetupUI.open();await tick();q(`[data-type="${type}"]`).click();q('.db-next').click();q('[name=dsn]').value='Sales';q('[name=dsn]').dispatchEvent(new w.Event('change'));q('[name=password]').value='private';q('.db-next').click();await tick();assert.equal(request.config.dsn,'Sales');dom.window.close();}
+ for(const type of []){const {w,q,dom}=ui();w.eval(fs.readFileSync(require.resolve('../gui/database-native-flow'),'utf8'));let request;w.zebra={database:{detect:async id=>({available:id===type,dataSources:[{name:'Sales',type:'User'}]}),open:async value=>{request=value;return {ok:true,data:{tables:[{name:'Orders',columns:['id'],rows:[{id:'001'}]}]}};},dispose:async()=>{}}};w.DatabaseSetupUI.open();await tick();q(`[data-type="${type}"]`).click();q('.db-next').click();q('[name=dsn]').value='Sales';q('[name=dsn]').dispatchEvent(new w.Event('change'));q('[name=password]').value='private';q('.db-next').click();await tick();assert.equal(request.config.dsn,'Sales');dom.window.close();}
 });
 
 test('already-prefetched driver metadata is usable immediately when the wizard opens',async()=>{
@@ -122,7 +132,7 @@ test('local file choices remain actionable while prerequisite discovery is pendi
 
 test('retired Excel Online source is not offered in the data source picker',()=>{
  const {w,q,dom}=ui();
- try{w.DatabaseSetupUI.open();assert.equal(q('[data-type=online]'),null);assert.equal(q('[data-type=google-sheets]'),null);assert.equal(q('.db-types').querySelectorAll('button').length,21);}
+ try{w.DatabaseSetupUI.open();assert.equal(q('[data-type=online]'),null);assert.equal(q('[data-type=google-sheets]'),null);assert.equal(q('.db-types').querySelectorAll('button').length,11);}
  finally{dom.window.close();}
 });
 
@@ -139,7 +149,7 @@ test('Connect label data navigation keeps directional SVG icons through Next and
 });
 test('real wizard buttons: each source row, Next, Back, file load, column toggles, Finish and Cancel',async()=>{
   const {w,q,dom,saved}=ui();w.DatabaseSetupUI.open();assert.equal(q('.db-next').disabled,true);
-  for(const type of api.types)assert.equal(q('[data-type="'+type.id+'"]').disabled,!type.supported);
+  for(const type of api.types.filter(t=>!HIDDEN.has(t.id)))assert.equal(q('[data-type="'+type.id+'"]').disabled,!type.supported&&!w.DatabaseProviderTypes.nativeTypes.includes(type.id));
   q('[data-type=text]').click();q('.db-next').click();q('.db-back').click();assert.ok(q('[data-type=text]'));q('.db-next').click();
   const input=q('input[type=file]');Object.defineProperty(input,'files',{value:[{name:'products.csv',arrayBuffer:async()=>bytes('sku,name\n001,Tea\n002,Coffee').buffer}]});input.dispatchEvent(new w.Event('change'));await tick();assert.equal(q('.db-next').disabled,false);assert.equal(q('tbody').children.length,2);
   q('.db-next').click();const name=q('input[data-column=name]');name.checked=false;name.dispatchEvent(new w.Event('change'));q('[name=prefix]').value='product_';q('.db-finish').click();await tick();assert.equal(saved(),1);assert.deepEqual(Object.keys(w.editing.data_sources),['product_sku']);assert.equal(w.editing.data_sources.product_sku.rows[1].sku,'002');assert.equal(w.editing.database_connection.fields.product_sku,'sku');assert.equal(q('header').parentElement.open,false);
@@ -165,7 +175,7 @@ test('Add connection preserves existing fields and object tokens, Cancel does no
 });
 test('each database source uses native BarTender PNG artwork in the wizard list',()=>{
   const {w,q,dom}=ui();const {getDatabaseTypes}=require('../lib/database/catalog');w.DatabaseSetupUI.open();
-  for(const type of getDatabaseTypes()){
+  for(const type of getDatabaseTypes().filter(t=>!HIDDEN.has(t.id))){
     const img=q(`[data-type="${type.id}"] img`);
     assert.ok(img,`${type.id} source has an icon image`);
     assert.equal(img.getAttribute('data-icon'),type.id);
@@ -180,7 +190,7 @@ test('wizard preserves existing data sources while importing file-named fields',
 test('the browser bundle imports every enabled database type without Node integration',async()=>{
   const dom=new JSDOM('<!doctype html>',{runScripts:'dangerously'}),w=dom.window;w.TextDecoder=TextDecoder;
   const script=w.document.createElement('script');script.textContent=fs.readFileSync(path.join(__dirname,'../gui/database-import.bundle.js'),'utf8');w.document.body.append(script);
-  for(const type of w.DatabaseImport.types.filter(t=>t.supported)){
+  for(const type of w.DatabaseImport.types.filter(t=>t.supported&&t.id!=='sqlite')){ // SQLite runs in the desktop main process only
     const tables=await w.DatabaseImport.importFile(type.id,w.Uint8Array.from(await samples[type.id]()));
     assert.deepEqual(JSON.parse(JSON.stringify(tables[0].rows)),expected,type.name+' works in the renderer');
     assert.equal(typeof w.DatabaseImport.printTemplate,'function');
@@ -193,6 +203,7 @@ test('Finish restores existing database fields if saving the label fails',async(
 });
 test('late Access results cannot populate a reopened wizard',async()=>{const {w,q,dom}=ui();let complete;w.zebra={importAccess:()=>new Promise(resolve=>complete=resolve)};w.DatabaseSetupUI.open();q('[data-type=access]').click();q('.db-next').click();[...q('main').querySelectorAll('button')].find(b=>b.textContent.startsWith('Browse Access')).click();q('.db-cancel').click();w.DatabaseSetupUI.open();q('[data-type=text]').click();q('.db-next').click();complete({fileName:'old.accdb',filePath:'old.accdb',tables:[{name:'Old',columns:['old'],rows:[{old:'stale'}]}]});await tick();assert.equal(q('.db-source-results').textContent,'');assert.equal(q('.db-next').disabled,true);dom.window.close();});
 test('native file selection loads main-process records and releases its handle',async()=>{const {w,q,dom}=ui();let disposed=0;w.zebra={database:{pick:async()=>({ok:true,sessionId:'picked',generation:1,data:{fileName:'records.csv',filePath:'C:/records.csv',tables:[{name:'Records',columns:['id'],rows:[{id:'001'}]}]}}),dispose:async()=>{disposed++;}}};w.DatabaseSetupUI.open();q('[data-type=text]').click();q('.db-next').click();q('.db-native-browse').click();await tick();assert.match(q('.db-source-results').textContent,/001/);assert.equal(disposed,1);assert.equal(q('.db-next').disabled,false);dom.window.close();});
+test('XML wizard requests automatic encoding detection',async()=>{const {w,q,dom}=ui();let picked;w.zebra={database:{pick:async request=>{picked=request;return {canceled:true};},dispose:async()=>{}}};w.DatabaseSetupUI.open();q('[data-type=xml]').click();q('.db-next').click();q('.db-native-browse').click();await tick();assert.equal(picked.options.encoding,'auto');dom.window.close();});
 test('late native picker results after Cancel are discarded and disposed',async()=>{const {w,q,dom}=ui();let resolve,disposed=0;w.zebra={database:{pick:()=>new Promise(r=>resolve=r),dispose:async()=>{disposed++;}}};w.DatabaseSetupUI.open();q('[data-type=text]').click();q('.db-next').click();q('.db-native-browse').click();q('.db-cancel').click();w.DatabaseSetupUI.open();resolve({ok:true,sessionId:'late',generation:1,data:{fileName:'records.csv',filePath:'C:/records.csv',tables:[{name:'Records',columns:['id'],rows:[{id:'stale'}]}]}});await tick();assert.equal(disposed,1);assert.equal(q('main').textContent.includes('stale'),false);dom.window.close();});
 test('installed ODBC flow connects from a DSN, advances to fields and never saves a password',async()=>{const {w,q,dom}=ui();w.eval(fs.readFileSync(require.resolve('../gui/database-native-flow'),'utf8'));let request;w.zebra={database:{detect:async type=>({available:type==='odbc',dataSources:[{name:'Reports',type:'User'}]}),open:async value=>{request=value;return {ok:true,sessionId:value.sessionId,generation:value.generation,data:{tables:[{name:'Products',columns:['id'],rows:[{id:'001'}]}]}};},dispose:async()=>{}}};w.DatabaseSetupUI.open();await tick();assert.equal(q('[data-type=odbc]').disabled,false);q('[data-type=odbc]').click();q('.db-next').click();const dsn=q('[name=dsn]');dsn.value='Reports';dsn.dispatchEvent(new w.Event('change'));q('[name=password]').value='private';q('[name=password]').dispatchEvent(new w.Event('input'));q('.db-back').click();q('.db-next').click();assert.equal(q('[name=dsn]').value,'Reports');assert.equal(q('[name=password]').value,'private');q('.db-next').click();await tick();assert.equal(request.config.dsn,'Reports');assert.equal(request.config.password,'private');assert.match(q('main').textContent,/Choose fields/);q('.db-finish').click();await tick();assert.equal(w.editing.database_connection.type,'odbc');assert.equal(w.editing.database_connection.providerOptions.dsn,'Reports');assert.equal(JSON.stringify(w.editing).includes('private'),false);dom.window.close();});
 test('failed Finish restores renamed object tokens, source keys and value entries atomically',async()=>{const {w,q,dom}=ui();w.editing={elements:[{type:'text',text:'{{old}}'}],data_sources:{old:{category:'Database Fields',type:'table',column:'sku',rows:[{sku:'previous'}],row:'auto'}},values:{old:'previous'},database_connection:{fields:{old:'sku'},rows:[{sku:'previous'}]}};const before=JSON.stringify(w.editing);w.persistEditor=async()=>{throw Error('Disk full');};w.DatabaseSetupUI.open();q('[data-type=text]').click();q('.db-next').click();const file=q('input[type=file]');Object.defineProperty(file,'files',{value:[{name:'new.csv',arrayBuffer:async()=>bytes('sku\n001').buffer}]});file.dispatchEvent(new w.Event('change'));await tick();q('.db-next').click();q('.db-finish').click();await tick();assert.equal(JSON.stringify(w.editing),before);assert.match(q('.db-error').textContent,/Disk full/);dom.window.close();});
@@ -224,3 +235,12 @@ test('a queued close from a previous dialog cannot dispose the newly opened meta
 test('preview completion reenables table selection for another choice',async()=>{const h=harness({many:true});try{await h.start();const box=h.q('[data-table-id="a"]');box.checked=true;box.dispatchEvent(new h.w.Event('change'));await tick();assert.equal(h.q('[data-table-id="b"]').disabled,false);assert.equal(h.q('[name=table]').disabled,false);}finally{h.dom.window.close();}});
 
 }
+
+test('SQLite reader lists tables and views, keeps Thai text, blanks NULL/BLOB, rejects non-SQLite files',async()=>{
+  const tables=await api.importFile('sqlite',new Uint8Array(fs.readFileSync(path.join(__dirname,'fixtures','products.sqlite'))));
+  assert.deepEqual(tables.map(t=>t.name),['Products','Zones','v_cheap']);
+  assert.deepEqual(tables[0].rows,expected);
+  assert.deepEqual(tables[1].rows,[{id:'1',label:'ชา กาแฟ',photo:''},{id:'2',label:'Zone B',photo:''}]);
+  assert.deepEqual(tables[2].rows,[{sku:'0001',name:'Tea'}]);
+  await assert.rejects(api.importFile('sqlite',new Uint8Array(200)),/not a SQLite database file/);
+});

@@ -66,7 +66,7 @@
     const down=event=>{if(!menu.contains(event.target)&&!anchor.contains(event.target))close();};
     doc.addEventListener('pointerdown',down,true);
     const off=()=>doc.removeEventListener('pointerdown',down,true);
-    doc.body.append(menu);
+    (anchor.closest('dialog[open]')||doc.body).append(menu);
     if(root.FloatingMenuTopLayer)root.FloatingMenuTopLayer.show(menu);
     anchor.setAttribute('aria-expanded','true');
     open={menu,anchor,off,tip:null};
@@ -90,6 +90,9 @@
     open.tip=tip;
   }
 
+  // Fixed, clearly different icons: a dashed line for dash style, two parallel lines for compound style (the menus show the current value).
+  const DASH_ICON='<svg viewBox="0 0 44 12" width="44" height="12" aria-hidden="true"><path d="M2 6H11M18 6H27M34 6H42" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="butt"/></svg>';
+  const COMPOUND_ICON='<svg viewBox="0 0 44 12" width="44" height="12" aria-hidden="true"><path d="M2 3.2H42M2 8.8H42" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="butt"/></svg>';
   function dashSvg(array,erase){
     if(erase)return '<svg viewBox="0 0 120 12" width="120" height="12" aria-hidden="true"><path d="M4 6H116" stroke="#9aa4ad" stroke-width="1" stroke-dasharray="1 2"/></svg><span class="line-menu-caption">No line</span>';
     const scale=3.2,dash=array.length?` stroke-dasharray="${array.map(v=>v*scale).join(' ')}"`:'';
@@ -102,7 +105,7 @@
     button.type='button';button.className='line-dash-picker';
     button.setAttribute('aria-label','Line dash style');button.title='Dash Style\nSpecifies the line dash style of the selected object(s).';
     button.setAttribute('aria-haspopup','listbox');button.setAttribute('aria-expanded','false');
-    const refresh=()=>{const i=getIndex();button.innerHTML=dashSvg(i>0?dashes[i]:[],i===-1)+'<span class="line-menu-arrow" aria-hidden="true">▾</span>';};
+    const refresh=()=>{getIndex();button.innerHTML=DASH_ICON+'<span class="line-menu-arrow" aria-hidden="true">▾</span>';};
     button.onclick=()=>{
       if(open?.anchor===button){close();return;}
       const current=getIndex();
@@ -138,7 +141,7 @@
     button.type='button';button.className='line-dash-picker line-compound-picker';
     button.setAttribute('aria-label','Line style (compound)');button.title='Compound Style\nSpecifies the line compound style of the selected object(s).';
     button.setAttribute('aria-haspopup','listbox');button.setAttribute('aria-expanded','false');
-    const refresh=()=>{button.innerHTML=compoundSvg(compounds[getKey()]||[1])+'<span class="line-menu-arrow" aria-hidden="true">▾</span>';};
+    const refresh=()=>{getKey();button.innerHTML=COMPOUND_ICON+'<span class="line-menu-arrow" aria-hidden="true">▾</span>';};
     button.onclick=()=>{
       if(open?.anchor===button){close();return;}
       const current=getKey();
@@ -152,10 +155,10 @@
 .line-menu[hidden]{display:none}
 .line-menu button{display:flex;align-items:center;gap:8px;width:100%;padding:4px 6px;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;font:12px "Segoe UI",sans-serif}
 .line-menu-heading{padding:5px 8px;background:#e1e5ea;color:#1b2430;font:700 12px "Segoe UI",sans-serif}.line-menu-grid{display:grid;grid-template-columns:repeat(4,1fr);background:#fff}.line-menu-grid button{justify-content:center;min-height:46px;padding:1px;overflow:hidden}.line-menu-grid .transform-tile{width:100%;height:42px;display:block;overflow:hidden}.line-menu.tool-menu{max-height:min(72vh,560px)}.line-menu button:disabled{opacity:.5;cursor:default}.line-menu button:disabled:hover{background:transparent}.line-menu button:hover:not(:disabled),.line-menu button:focus-visible{background:#e8ecef;outline:0}.line-menu-grid button:hover:not(:disabled),.line-menu-grid button:focus-visible{background:#d6e8f8}
-.line-menu button[aria-selected=true]{background:#0a64c8;color:#fff}
+.line-menu button[aria-selected=true],.line-menu button[aria-selected=true]:hover,.line-menu button[aria-selected=true]:focus-visible{background:#0a64c8;color:#fff}
 .line-menu .line-menu-caption{font-size:11px}
 .line-dash-picker,.line-width-arrow{display:inline-flex;align-items:center;gap:4px;height:22px;border:1px solid var(--border,#b8c2cc);background:var(--card,#fff);color:inherit;cursor:pointer;padding:0 4px}
-.line-dash-picker:disabled,.line-width-arrow:disabled{opacity:.45;cursor:default}
+.line-dash-picker .line-menu-arrow,.line-dash-picker svg,.line-compound-picker svg{color:#111}.line-dash-picker:disabled,.line-width-arrow:disabled,.text-format-row .line-dash-picker:disabled,.text-format-row .line-width-arrow:disabled{opacity:.4;cursor:default}.line-dash-picker svg path,.line-compound-picker svg path{stroke:#000}
 .line-dash-picker svg{width:44px;height:12px}.line-compound-picker svg{width:44px}.line-menu-arrow{font-size:10px}
 .tool-tip{position:fixed;z-index:3300;width:250px;padding:12px 14px;border:1px solid #d7dee6;border-radius:8px;background:#fff;color:#1b2430;box-shadow:0 8px 24px #0002;pointer-events:none}
 .tool-tip strong{display:block;font:700 22px "Segoe UI",sans-serif}

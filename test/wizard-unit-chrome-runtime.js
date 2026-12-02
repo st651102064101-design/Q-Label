@@ -1,0 +1,8 @@
+'use strict';
+const assert=require('node:assert/strict'),{launch}=require('./helpers/chrome-runtime');
+(async()=>{const b=await launch();try{
+ await b.loadQLabel();await b.evaluate(`(()=>{hideProjectHome();autoSaveEnabled=false;settings.unit='cm';openNewLabelWizard();})()`);await b.wait(200);
+ let state=await b.evaluate(`(()=>({open:document.getElementById('newLabelWizard').open,unit:document.getElementById('nwUnit').value,left:document.getElementById('nwEdgeLeft').value,selectors:[...document.querySelectorAll('#newLabelWizard .unit-suffix select')].map(x=>x.value)}))()`);assert.ok(state.open,JSON.stringify(state));assert.equal(state.unit,'cm');assert.ok(state.selectors.length>=4,JSON.stringify(state));assert.ok(state.selectors.every(x=>x==='cm'));
+ await b.evaluate(`(()=>{const input=document.getElementById('nwEdgeLeft'),select=input.parentElement.querySelector('select');select.value='in';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);await b.wait(100);
+ const after=await b.evaluate(`(()=>({unit:settings.unit,wizard:document.getElementById('nwUnit').value,left:document.getElementById('nwEdgeLeft').value,selectors:[...document.querySelectorAll('#newLabelWizard .unit-suffix select')].map(x=>x.value)}))()`);assert.equal(after.unit,'in');assert.equal(after.wizard,'in');assert.ok(after.selectors.every(x=>x==='in'));assert.ok(Math.abs(Number(state.left)*10-Number(after.left)*25.4)<.0001,JSON.stringify({state,after}));console.log('PASS wizard unit pickers stay synchronized and preserve physical dimensions');
+}finally{await b.close();}})().catch(e=>{console.error(e.stack);process.exitCode=1;});

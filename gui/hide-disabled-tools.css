@@ -1,0 +1,14 @@
+/* Tools that cannot be used right now are hidden instead of greyed out: ribbon buttons, text format controls and the right click menu. */
+.edbar :is(button,input,select,.ribbon-command):is(:disabled,[aria-disabled="true"],.unavailable-tool):not(.ribbon-tab):not([role="tab"]){display:none!important}
+.edbar .text-format-row :is(label,.format-font-shell):has(:is(input,select,button):is(:disabled,[aria-disabled="true"])){display:none!important}
+/* A group whose controls are all unavailable disappears with its caption. */
+.edbar .ribbon-group:not(:has(:is(button,input,select):not(:disabled):not([aria-disabled="true"]):not(.unavailable-tool))){display:none!important}
+.object-context-menu :is(button,.ocm-item):is(:disabled,[aria-disabled="true"],.unavailable-tool){display:none!important}
+.object-context-menu .ocm-home-format :is(label,.format-font-shell):has(:is(input,select,button):is(:disabled,[aria-disabled="true"])){display:none!important}
+/* Empty wrappers (font size steps, alignment group) vanish with their buttons. */
+.edbar .text-format-row :is(.format-font-size-steps,.format-align-group,.format-font-shell):not(:has(:is(button,input,select):not(:disabled):not([aria-disabled="true"]):not(.unavailable-tool))){display:none!important}
+.object-context-menu .ocm-home-format :is(.format-font-size-steps,.format-align-group):not(:has(:is(button,input,select):not(:disabled):not([aria-disabled="true"]):not(.unavailable-tool))){display:none!important}
+/* Text format rows size to what is visible: a line whose tools are all hidden takes no height, and the group sits on the top edge. */
+.edbar #ribbon-home .text-format-tools,.edbar #ribbon-home .text-format-row{align-content:flex-start!important;align-items:flex-start!important}
+.edbar #ribbon-home .text-format-line{height:auto!important;min-height:0!important;flex:0 0 auto!important}
+.edbar #ribbon-home .text-format-line:not(:has(:is(button,input,select,label,.format-align-group,.format-font-shell):not([hidden]):not(.ose-hidden))){display:none!important}

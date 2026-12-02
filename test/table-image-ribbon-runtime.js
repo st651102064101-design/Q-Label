@@ -20,14 +20,17 @@ app.on('browser-window-created',(_event,win)=>{
         editorSel=0;editorSelection=new Set([0]);drawEditorCanvas();
         const tableTab=tabs.find(tab=>tab.textContent.trim()==='Table'),homeTab=tabs.find(tab=>tab.textContent.trim()==='Home'),pictureTab=tabs.find(tab=>tab.textContent.trim()==='Picture'),fileMenu=document.querySelector('.ribbon-file-menu');
         if(!tableTab||tableTab.getAttribute('aria-selected')!=='true')throw Error('Table tab did not activate');
+        if(!pictureTab.hidden||getComputedStyle(pictureTab).display!=='none')throw Error('Picture tab must be hidden for a table selection');
         editorSel=-1;editorSelection.clear();drawEditorCanvas();
         if(homeTab.getAttribute('aria-selected')!=='true'||!fileMenu.hidden)throw Error('Clearing a table selection should return Home without opening File');
         editorSel=0;editorSelection=new Set([0]);drawEditorCanvas();
         editorSel=1;editorSelection=new Set([1]);drawEditorCanvas();
-        if(pictureTab.getAttribute('aria-selected')!=='true'||document.getElementById('ribbon-picture').hidden)throw Error('Selecting picture after table did not preserve Picture navbar');
+        if(pictureTab.hidden||getComputedStyle(pictureTab).display==='none'||pictureTab.getAttribute('aria-selected')!=='true'||document.getElementById('ribbon-picture').hidden)throw Error('Selecting picture did not reveal Picture navbar');
         if(!tableTab.hidden||!document.getElementById('ribbon-table').hidden)throw Error('Table navbar remained visible after selecting picture');
         if(!fileMenu.hidden||document.querySelector('.ribbon-tab[aria-expanded="true"]'))throw Error('Selecting picture unexpectedly opened File dropdown');
-        return {emptyPreviousTabFallsBackToHome:true,pictureNavbarRestoredAfterTable:true,fileDropdownStaysClosed:true};
+        editorSel=-1;editorSelection.clear();drawEditorCanvas();
+        if(!pictureTab.hidden||getComputedStyle(pictureTab).display!=='none'||homeTab.getAttribute('aria-selected')!=='true'||!document.getElementById('ribbon-picture').hidden)throw Error('Clearing picture selection did not hide Picture and restore Home');
+        return {emptyPreviousTabFallsBackToHome:true,pictureVisibleOnlyForImage:true,fileDropdownStaysClosed:true};
       })()`);
       console.log(JSON.stringify(result));app.exit(0);
     }catch(error){console.error(error.stack||error);app.exit(1);}

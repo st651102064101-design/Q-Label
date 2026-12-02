@@ -67,3 +67,25 @@ test('extended date tokens follow the selected timezone civil date',()=>{
   assert.equal(Types.parseAndFormat('2021-01-04T00:30:00Z',{kind:'date',timeZone:'America/Los_Angeles',pattern:row.pattern}).text,row.output);
   assert.equal(Types.parseAndFormat('2021-01-04T00:30:00Z',{kind:'date',timeZone:'UTC',pattern:row.pattern}).text,'2021-W01-1');
 });
+
+test('date patterns reuse their formatters so large labels redraw quickly',()=>{
+ const real=Intl.DateTimeFormat;let constructed=0;
+ Intl.DateTimeFormat=new Proxy(real,{construct(target,args){constructed++;return Reflect.construct(target,args);}});
+ try{
+  const config={kind:'date',pattern:'dddd dd MMMM yyyy HH:mm',locale:'en-US',timeZone:'UTC'};
+  const first=Types.parseAndFormat('2023-03-04T10:15:00Z',config).text;
+  const afterFirst=constructed;
+  for(let i=0;i<500;i++)assert.equal(Types.parseAndFormat('2023-03-04T10:15:00Z',config).text,first);
+  assert.equal(first,'Saturday 04 March 2023 10:15');
+  assert.ok(constructed-afterFirst<=2,`repeated formatting built ${constructed-afterFirst} more formatters`);
+ }finally{Intl.DateTimeFormat=real;}
+});
+test('cached date formatters keep results correct across locales, zones and calendars',()=>{
+ const date='2023-12-31T23:30:00Z';
+ const utc=Types.parseAndFormat(date,{kind:'date',pattern:'yyyy-MM-dd HH:mm',timeZone:'UTC'}).text;
+ const tokyo=Types.parseAndFormat(date,{kind:'date',pattern:'yyyy-MM-dd HH:mm',timeZone:'Asia/Tokyo'}).text;
+ assert.equal(utc,'2023-12-31 23:30');assert.equal(tokyo,'2024-01-01 08:30');
+ assert.equal(Types.parseAndFormat(date,{kind:'date',pattern:'MMMM',locale:'en-US',timeZone:'UTC'}).text,'December');
+ assert.equal(Types.parseAndFormat(date,{kind:'date',pattern:'MMMM',locale:'fr-FR',timeZone:'UTC'}).text,'décembre');
+ assert.equal(Types.parseAndFormat(date,{kind:'date',pattern:'MMMM',locale:'en-US',timeZone:'UTC'}).text,'December','the first locale still formats after another was cached');
+});

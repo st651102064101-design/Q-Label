@@ -71,5 +71,6 @@ test('changing a database field to embedded data detaches its owner before refre
 test('versioned legacy database sources use live binding rows and cannot reuse removed snapshots',()=>{
  const Model=require('../gui/source-model'),resolver=require('../gui/source-resolver');let d=engine.bind({elements:[{type:'text',text:'{{one}}'}],data_sources:{}},draft('One','one','001'),{columns:['id'],rows:[{id:'001'}]});d=Model.migrate(d);
  const element=d.elements[0];element.text='';d=engine.bind(d,d.database_connection,{columns:['id'],rows:[{id:'999'}]});assert.equal(resolver.evaluateDocument(d,{mode:'print'}).objects[element.id].text,'999');
+ const source=fs.readFileSync(require.resolve('../gui/data-sources.js'),'utf8');
  assert.doesNotMatch(source,/databaseMenu\.innerHTML=[^;]*Remove imported database/);
 });

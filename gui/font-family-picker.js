@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  const bundled = [
+  const systemFallbacks = [
     'Arial',
     'Arial Unicode MS',
     'Cambria',
@@ -25,7 +25,7 @@
     const families = new Map();
     for (const value of values) {
       if (typeof value !== 'string' || !value.trim()) continue;
-      const family = value.trim();
+      const family = value.trim();if(window.FontPolicy&&!window.FontPolicy.allowed(family))continue;
       const key = family.toLocaleLowerCase('en-US');
       if (!families.has(key)) families.set(key, family);
     }
@@ -113,8 +113,7 @@
       return;
     }
     state.menuRenderKey = renderKey;
-    const fragment = document.createDocumentFragment();
-    for (const family of filtered) {
+    const makeButton = family => {
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.fontFamily = family;
@@ -128,8 +127,24 @@
         closeMenu(select);
         state.trigger?.focus({ preventScroll: true });
       };
-      fragment.append(button);
-    }
+      return button;
+    };
+    // Rendering ~300 buttons with per-font previews in one frame blocks the click for seconds,
+    // so paint the first batch now and append the rest in later frames.
+    const FIRST_BATCH = 30, NEXT_BATCH = 40;
+    const token = (state.renderToken = (state.renderToken || 0) + 1);
+    const fragment = document.createDocumentFragment();
+    filtered.slice(0, FIRST_BATCH).forEach(family => fragment.append(makeButton(family)));
+    let offset = FIRST_BATCH;
+    const appendMore = () => {
+      if (state.renderToken !== token || offset >= filtered.length) return;
+      const more = document.createDocumentFragment();
+      filtered.slice(offset, offset + NEXT_BATCH).forEach(family => more.append(makeButton(family)));
+      offset += NEXT_BATCH;
+      list.append(more);
+      requestAnimationFrame(appendMore);
+    };
+    requestAnimationFrame(appendMore);
     list.replaceChildren(fragment);
     if (!filtered.length) {
       const empty = document.createElement('div');
@@ -171,7 +186,6 @@
     document.removeEventListener('keydown', state.onKeyDown, true);
     window.removeEventListener('resize', state.onReposition, true);
     state.open = false;
-    state.menuRenderKey = '';
   }
 
   function openMenu(select, families) {
@@ -209,7 +223,6 @@
       menuState.set(select, state);
     }
     state.families = families;
-    state.menuRenderKey = '';
     if (state.search) state.search.value = '';
     buildMenuList(select, families, '');
     state.menu.hidden = false;
@@ -260,7 +273,7 @@
     trigger.addEventListener('click', () => {
       if (select.disabled) return;
       const state = menuState.get(select);
-      openMenu(select, state?.families || normalize([...installedFamilies, ...bundled, ...[...select.options].map(o => o.value)]));
+      openMenu(select, state?.families || normalize([...installedFamilies, ...systemFallbacks, ...[...select.options].map(o => o.value)]));
     });
     select.addEventListener('change', () => syncTrigger(select, trigger));
     menuState.set(select, { shell, trigger, open: false });
@@ -279,7 +292,7 @@
     const current = selectedFont(select);
     const families = normalize([
       ...installedFamilies,
-      ...bundled,
+      ...systemFallbacks,
       ...[...select.options].map(option => option.value),
       current
     ]);
@@ -319,7 +332,7 @@
   scan();
   new MutationObserver(records =>
     records.forEach(record => record.addedNodes.forEach(node => {
-      if (node.nodeType === Node.ELEMENT_NODE) scheduleScan();
+      if (node.nodeType === Node.ELEMENT_NODE && !record.target.closest?.('#previewFrame')) scheduleScan();
     }))
   ).observe(document.documentElement, { childList: true, subtree: true });
   document.addEventListener('editor-selection-changed', scheduleScan);

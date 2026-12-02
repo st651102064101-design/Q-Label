@@ -31,6 +31,11 @@ app.on('browser-window-created',(_event,win)=>{
       await check('Project Home multi-page card rotates its preview after three seconds',"(()=>{const svg=document.querySelector('#phRecent .ph-project[data-template-file=\"ui-check.json\"] .ph-thumb svg');return !!svg&&svg.innerHTML.includes('#0000ff');})()");
       await check('Print dialog does not open by itself at startup',"(()=>{const d=document.getElementById('printDialog');return !d.open&&getComputedStyle(d).display==='none'&&d.getClientRects().length===0;})()");
       await run("(async()=>{await window.selectProjectTemplate('ui-check.json');window.hideProjectHome();})()");
+      await run("document.getElementById('pageSetupOpen').click(); document.getElementById('tabPage').click();");
+      await check('Page Setup measurement suffix exposes a unit selector',"!!document.querySelector('#pageW + .unit-suffix select')");
+      await run("(()=>{window.__unitBefore=editing.page?.width_mm;const s=document.querySelector('#pageW + .unit-suffix select');s.value='in';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+      await check('unit selector changes global preference without changing physical page size',"settings.unit==='in'&&editing.page?.width_mm===window.__unitBefore&&document.querySelector('#pageW + .unit-suffix select').value==='in'");
+      await run("document.getElementById('setupCancel').click();");
       win.webContents.sendInputEvent({type:'keyDown',keyCode:'P',modifiers:['control']});
       await new Promise(r=>setTimeout(r,150));
       await check('fresh Ctrl+P opens Print once',"document.getElementById('printDialog').open");

@@ -11,45 +11,54 @@ function load() {
   return context.window;
 }
 
-test('formatStockDisplayName matches BarTender CR-50 labeling', () => {
-  const w = load();
-  assert.equal(w.StockCatalogUi.formatStockDisplayName('CR50'), 'CR-50');
-  assert.equal(w.StockCatalogUi.formatStockDisplayName('040312fo'), '040312fo');
-  assert.equal(w.StockCatalogUi.formatStockDisplayName('ID-1'), 'ID-1');
-});
-
-test('ZDesigner printer defaults to Standard Card Sizes from mfg.stk catalog', () => {
+test('label printers start on the inch roll group', () => {
   const w = load();
   const cat = w.QLabelStockCatalog;
-  const category = w.StockCatalogUi.defaultStockCategoryForPrinter('ZDesigner ZT411-600dpi ZPL', cat);
-  assert.equal(category, 'Standard Card Sizes');
-  const stocks = cat.getStocks(category);
-  assert.ok(stocks.some((s) => s.name === 'CR50'));
+  for (const printer of ['ZDesigner ZT411-600dpi ZPL', 'Zebra ZD421 (203 dpi)', 'ZT610']) {
+    assert.equal(w.StockCatalogUi.defaultStockCategoryForPrinter(printer, cat), 'Roll labels (inch)', printer);
+  }
+  assert.ok(cat.getStocks('Roll labels (inch)').some((stock) => stock.name === '4 x 6 in'));
 });
 
-test('AnyDesk and other generic printers default to AOne like BarTender', () => {
+test('generic and page printers start on the A4 sheet group', () => {
   const w = load();
   const cat = w.QLabelStockCatalog;
-  assert.equal(w.StockCatalogUi.defaultStockCategoryForPrinter('AnyDesk Printer', cat), 'AOne');
-  assert.equal(w.StockCatalogUi.defaultStockCategoryForPrinter('OneNote (Desktop)', cat), 'AOne');
-  assert.equal(w.StockCatalogUi.defaultStockCategoryForPrinter('Microsoft Print to PDF', cat), 'AOne');
-  const stock = cat.getStock('AOne', '28171 - Address Label');
+  for (const printer of ['AnyDesk Printer', 'OneNote (Desktop)', 'Microsoft Print to PDF', '']) {
+    assert.equal(w.StockCatalogUi.defaultStockCategoryForPrinter(printer, cat), 'Sheet labels (A4)', printer || '(no printer)');
+  }
+  const stock = cat.getStock('Sheet labels (A4)', '2 x 7 (99.1 x 38.1 mm)');
   assert.ok(stock);
   assert.equal(stock.columns, 2);
-  assert.equal(stock.rows, 6);
+  assert.equal(stock.rows, 7);
 });
 
-test('manufacturer list is not filtered by printer name', () => {
+test('the default falls back to the first group when the preferred groups are missing, and to nothing without a catalog', () => {
+  const w = load();
+  assert.equal(w.StockCatalogUi.defaultStockCategoryForPrinter('Zebra ZT411', { getManufacturers: () => ['Other group'] }), 'Other group');
+  assert.equal(w.StockCatalogUi.defaultStockCategoryForPrinter('Microsoft Print to PDF', { getManufacturers: () => ['Other group'] }), 'Other group');
+  assert.equal(w.StockCatalogUi.defaultStockCategoryForPrinter('Zebra ZT411', undefined), '');
+  assert.equal(w.StockCatalogUi.defaultStockCategoryForPrinter('Zebra ZT411', { getManufacturers: () => [] }), '');
+});
+
+test('group list is not filtered by printer name', () => {
   const w = load();
   const all = w.QLabelStockCatalog.getManufacturers();
   assert.deepEqual(w.StockCatalogUi.sortManufacturersForPrinter(all, 'AnyDesk Printer'), all);
   assert.deepEqual(w.StockCatalogUi.sortManufacturersForPrinter(all, 'ZDesigner ZT411-600dpi ZPL'), all);
 });
 
-test('CR50 card stock gets rounded preview radius like BarTender wizard', () => {
+test('roll sizes get a rounded preview radius and round sizes become ellipses', () => {
   const w = load();
   vm.runInContext(fs.readFileSync(require.resolve('../gui/stock-apply.js'), 'utf8'), vm.createContext({ window: w }));
-  const stock = w.QLabelStockCatalog.getStock('Standard Card Sizes', 'CR50');
-  assert.ok(stock);
-  assert.equal(w.StockApply.resolveLabelShapeFromStock(stock).label_shape, 'rounded');
+  const roll = w.QLabelStockCatalog.getStock('Roll labels (inch)', '4 x 6 in');
+  assert.ok(roll);
+  assert.equal(w.StockApply.resolveLabelShapeFromStock(roll).label_shape, 'rounded');
+  assert.equal(w.StockApply.resolveLabelShapeFromStock(w.QLabelStockCatalog.getStock('Roll labels (mm)', 'Round 50 mm')).label_shape, 'ellipse');
+});
+
+test('stock names are shown as they are: the display-name formatter of the old catalog is gone', () => {
+  const w = load();
+  assert.equal(w.StockCatalogUi.formatStockDisplayName, undefined);
+  const source = ['new-label-wizard.js', 'workspace-modals.js'].map((file) => fs.readFileSync(require.resolve('../gui/' + file), 'utf8')).join('\n');
+  assert.doesNotMatch(source, /formatStockDisplayName/);
 });

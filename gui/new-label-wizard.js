@@ -9,7 +9,7 @@
   const number = (id, label, value, min = 0) => `<label>${label}<input id="nw${id}" type="number" min="${min}" step="${id==='Rows'||id==='Columns'?'1':'any'}" value="${value}" required></label>`;
   dialog.innerHTML = `<header><span class="nw-window-title"><img class="nw-brand-icon" src="assets/branding/abss-mark.svg" alt="ABSS">New Document Wizard</span><button type="button" aria-label="Close">×</button></header>
     <form><div class="nw-heading"><img class="nw-heading-art" src="assets/branding/new-document-banner.svg" alt="" aria-hidden="true"><div class="nw-heading-copy"><strong></strong><p></p></div></div><div class="nw-body"><div class="nw-pages">
-    <section id="nwStartingPoint" class="nw-starting-point"><p class="nw-start-help">You can start from a blank template, or a pre-designed template from a library of several common standards.</p><fieldset><legend>Starting Point:</legend><label><input type="radio" id="nwBlankTemplate" name="nwStartingPoint" value="blank" checked>Blank template</label><label class="nw-radio nw-library-choice"><input type="radio" id="nwTemplateLibrary" name="nwStartingPoint" value="library">Select template from library</label></fieldset><p class="nw-library-notice">Template library requires active maintenance or subscription.<br>Active until 01/02/2027</p><button id="nwSelectTemplate" type="button" disabled>Select…</button><p id="nwLibraryDocument" class="nw-library-document" hidden></p><label id="nwDataEntryWrap" class="nw-radio nw-data-entry" hidden><input type="checkbox" id="nwDataEntryForm">Enable data entry form</label></section>
+    <section id="nwStartingPoint" class="nw-starting-point"><p class="nw-start-help">You can start from a blank template, or a pre-designed template from a library of several common standards.</p><fieldset><legend>Starting Point:</legend><label><input type="radio" id="nwBlankTemplate" name="nwStartingPoint" value="blank" checked>Blank template</label><label class="nw-radio nw-library-choice"><input type="radio" id="nwTemplateLibrary" name="nwStartingPoint" value="library">Select template from library</label></fieldset><p class="nw-library-notice">Included with Q-Label.<br>Every object stays editable.</p><button id="nwSelectTemplate" type="button" disabled>Select…</button><p id="nwLibraryDocument" class="nw-library-document" hidden></p><label id="nwDataEntryWrap" class="nw-radio nw-data-entry" hidden><input type="checkbox" id="nwDataEntryForm">Enable data entry form</label></section>
     <section id="nwPrinterSelection"><label for="nwPrinter">Printer</label><div class="nw-printer-picker"><select id="nwPrinter" size="8" aria-label="Printer"></select><div class="nw-printer-actions"><button type="button" id="nwDocumentProperties">Document Properties…</button><button type="button" id="nwPrinterProperties">Printer Properties…</button></div></div></section>
     <section id="nwStockSelection" class="nw-stock-selection" hidden><p class="nw-stock-help">A stock specifies the size of the page, and the size, number, and position of the items on the page. You may select a predefined stock or specify your own custom settings.</p><div class="nw-stock-mode"><label class="nw-radio"><input type="radio" id="nwStockCustom" name="nwStockMode" value="custom" checked>Specify custom settings</label><label class="nw-radio"><input type="radio" id="nwStockPredefined" name="nwStockMode" value="predefined">Use a predefined stock</label></div><div id="nwPredefinedStock" class="nw-stock-fields"><label><span>Category:</span><select id="nwStockCategory" disabled></select></label><label><span>Stock name:</span><select id="nwStockList" size="8" aria-label="Stock name" disabled></select></label></div><div id="nwCustomStock"></div><input type="hidden" id="nwPaperW" value="210"><input type="hidden" id="nwPaperH" value="297"></section>
     <section id="nwItemsPerPage" class="nw-items-page" hidden><p class="nw-items-help">Most media has only a single item (label, card, tag, etc.) per page of stock. Some media, however, are more complex and have multiple items on a page.</p><div class="nw-item-modes"><label class="nw-radio"><input type="radio" id="nwSingleItem" name="nwItemsMode" value="single" checked>Single item per page</label><label class="nw-radio"><input type="radio" id="nwMultipleItems" name="nwItemsMode" value="multiple">Multiple columns and/or rows of items per page</label></div><fieldset id="nwItemCounts" disabled><label>Rows<input id="nwRows" type="number" min="1" max="1000" step="1" value="1" required></label><label>Columns<input id="nwColumns" type="number" min="1" max="1000" step="1" value="1" required></label></fieldset></section>
@@ -17,13 +17,11 @@
     <section id="nwSideEdges" class="nw-side-edges" hidden><p>Does your stock have a small amount of unused material between the edge of the item and the edge of the page?</p><div class="nw-edge-choice"><label class="nw-radio"><input type="radio" id="nwSideEdgesYes" name="nwSideEdges" value="yes" checked>Yes, it does have some unused material on the sides</label><label class="nw-radio"><input type="radio" id="nwSideEdgesNo" name="nwSideEdges" value="no">No, it does not</label></div><fieldset id="nwEdgeWidths"><legend>Width of Unused Area:</legend><label class="nw-edge-row"><span class="nw-edge-text"><span class="nw-u">L</span>eft:</span><input id="nwEdgeLeft" type="number" min="0" step="any" value="0.05" required><span class="nw-edge-unit">in</span></label><label class="nw-edge-row"><span class="nw-edge-text"><span class="nw-u">R</span>ight:</span><input id="nwEdgeRight" type="number" min="0" step="any" value="0.05" required><span class="nw-edge-unit">in</span></label></fieldset></section>
     <section id="nwPrintedItemShape" class="nw-printed-item-shape" hidden><div class="nw-shape-options"><label><svg viewBox="0 0 36 30" aria-hidden="true"><rect x="2" y="2" width="32" height="26" fill="#fff" stroke="#333"/></svg><input type="radio" id="nwPrintedShapeRectangle" name="nwPrintedItemShape" value="rectangle"><span>Rectangle</span></label><label><svg viewBox="0 0 36 30" aria-hidden="true"><rect x="2" y="2" width="32" height="26" rx="7" fill="#fff" stroke="#333"/></svg><input type="radio" id="nwPrintedShapeRounded" name="nwPrintedItemShape" value="rounded" checked><span>Rounded rectangle</span></label><label><svg viewBox="0 0 36 30" aria-hidden="true"><ellipse cx="18" cy="15" rx="16" ry="13" fill="#fff" stroke="#333"/></svg><input type="radio" id="nwPrintedShapeEllipse" name="nwPrintedItemShape" value="ellipse"><span>Ellipse</span></label><label><svg viewBox="0 0 36 30" aria-hidden="true"><circle cx="18" cy="15" r="13" fill="#fff" stroke="#333"/></svg><input type="radio" id="nwPrintedShapeCircle" name="nwPrintedItemShape" value="circle"><span>Circle</span></label></div></section>
     <section id="nwTemplateSize" class="nw-template-size" hidden><label class="nw-template-preset"><span>Template size</span><select id="nwTemplateSizePreset" aria-label="Template size"><option value="user">User Defined Size</option><option value="2x4">2 x 4</option><option value="4x4" selected>4 x 4</option><option value="4x6">4 x 6</option></select></label><div class="nw-template-dims"><label class="nw-template-dim"><span class="nw-template-dim-label">Width:</span><input id="nwWidth" type="number" min="0.1" step="any" value="4" required></label><label class="nw-template-dim"><span class="nw-template-dim-label">Height:</span><input id="nwHeight" type="number" min="0.1" step="any" value="4" required></label></div><p class="nw-template-note">Note: Do not include any of the unused area surrounding the item.</p><fieldset class="nw-template-orientation"><legend>Orientation</legend><div class="nw-orientation-body"><div class="nw-orientation-radios"><label class="nw-radio"><input type="radio" id="nwOrientPortrait" name="nwTemplateOrientation" value="portrait" checked>Portrait</label><label class="nw-radio"><input type="radio" id="nwOrientLandscape" name="nwTemplateOrientation" value="landscape">Landscape</label><label class="nw-radio"><input type="radio" id="nwOrientPortrait180" name="nwTemplateOrientation" value="portrait180">Portrait 180</label><label class="nw-radio"><input type="radio" id="nwOrientLandscape180" name="nwTemplateOrientation" value="landscape180">Landscape 180</label></div><svg class="nw-orientation-printer" viewBox="0 0 88 76" aria-hidden="true" focusable="false"><rect x="8" y="44" width="72" height="24" rx="2" fill="#d9dee5" stroke="#5c6773"/><rect x="14" y="12" width="60" height="34" rx="3" fill="#eef2f7" stroke="#5c6773"/><rect x="20" y="18" width="48" height="22" rx="1" fill="#fff" stroke="#333"/><path d="M26 24h36M26 29h28" stroke="#333" stroke-width="1.2"/><rect x="34" y="48" width="20" height="10" fill="#fff" stroke="#333"/><path d="M44 48v-6" stroke="#333"/></svg></div></fieldset><fieldset class="nw-template-effects"><legend>Effects</legend><label class="nw-radio"><input type="checkbox" id="nwMirrorImage">Mirror image</label><label class="nw-radio"><input type="checkbox" id="nwNegative">Negative</label></fieldset></section>
-    <section id="nwTemplateBackground" class="nw-template-background" hidden><fieldset><legend>Background Features</legend><label><input id="nwBackgroundColorEnabled" type="checkbox"><span>Color</span></label><p>Allows you to fill the background with a solid color, gradient, or pattern.</p><input id="nwBackgroundColor" type="color" value="#ffffff" aria-label="Background color" disabled><label><input id="nwBackgroundPictureEnabled" type="checkbox"><span>Picture</span></label><p>Allows you to fill the background with a picture.</p><input id="nwBackgroundPicture" type="file" accept="image/*" aria-label="Background picture" disabled><label><input id="nwBackgroundGuideEnabled" type="checkbox"><span>Design Guide Image</span></label><p>To make it easier to design your template, you can add a scanned image of a sample printed item and display it as a guide to help you position and size objects.</p><input id="nwBackgroundGuide" type="file" accept="image/*" aria-label="Design guide image" disabled></fieldset><div class="nw-bg-sub" id="nwBgColorPage" hidden><div class="nw-bg-row"><label for="nwBgColorButton">Background color:</label><button type="button" id="nwBgColorButton" aria-haspopup="dialog"><span class="nw-bg-swatch" id="nwBgColorSwatch"></span><span id="nwBgColorName">None</span><span class="nw-bg-arrow" aria-hidden="true">▾</span></button></div><fieldset class="nw-bg-options" disabled title="Not available in Q LABEL yet"><legend>Options</legend><label><input type="checkbox" disabled><span>Preprinted</span></label><label><span>Print when:</span><select disabled><option>Always</option></select></label><label><span>Overhang template:</span><input disabled value="0.0" size="5"><span class="nw-bg-unit">in</span></label></fieldset></div><div class="nw-bg-sub" id="nwBgPicturePage" hidden><div class="nw-bg-row"><label for="nwBgPictureSource">Source:</label><select id="nwBgPictureSource"><option value="none">No Picture</option><option value="embedded">Embedded Picture</option><option value="linked" disabled title="Not available in Q LABEL yet">Linked Picture</option></select></div><div class="nw-bg-row" id="nwBgPictureFileRow" hidden><label for="nwBgPictureBrowse">Picture:</label><button type="button" id="nwBgPictureBrowse">Browse…</button><span id="nwBgPictureName" class="nw-bg-filename"></span></div><div class="nw-bg-row"><label for="nwBgSizeMethod">Size method:</label><select id="nwBgSizeMethod" disabled><option>Stretch</option></select></div><div class="nw-bg-row"><label for="nwBgRotation">Rotation:</label><select id="nwBgRotation" disabled><option>0°</option><option disabled>90°</option><option disabled>180°</option><option disabled>270°</option></select></div><fieldset class="nw-bg-options" disabled title="Not available in Q LABEL yet"><legend>Options</legend><label><input type="checkbox" disabled><span>Preprinted</span></label><label><span>Print when:</span><input disabled></label><label><span>Overhang template:</span><input disabled value="0.0" size="5"><span class="nw-bg-unit">in</span></label></fieldset><div class="nw-bg-buttons"><button type="button" disabled title="Not available in Q LABEL yet">Image Processing…</button><button type="button" disabled title="Not available in Q LABEL yet">Error Handling…</button><button type="button" disabled title="Not available in Q LABEL yet">Apply Image Processing Permanently</button></div></div><div class="nw-bg-sub" id="nwBgGuidePage" hidden><p>To make it easier to design your template, you can add a scanned image of a sample printed item and display it as a guide to help you position and size objects. This image does not appear on printed items.</p><fieldset class="nw-bg-source"><legend>Get Image From</legend><button type="button" id="nwBgGuideFile">File…</button><button type="button" disabled title="Not available in Q LABEL yet">Scanner or Camera…</button></fieldset><div id="nwBgGuideName" class="nw-bg-filename"></div><div class="nw-bg-row"><label for="nwBgGuideColor">Color:</label><select id="nwBgGuideColor" disabled title="Not available in Q LABEL yet"><option>Blue</option></select></div><label class="nw-bg-check"><input type="checkbox" id="nwBgGuideHide" disabled><span>Hide design guide image</span></label><p class="nw-bg-hint">Use this option to temporarily suppress the display of the image.</p><button type="button" id="nwBgGuideRemove" disabled>Remove Design Guide Image</button><p class="nw-bg-hint">Use this option when you are done with the image to reduce memory usage.</p><button type="button" disabled title="Not available in Q LABEL yet">Image Processing…</button></div></section>
+    <section id="nwTemplateBackground" class="nw-template-background" hidden><fieldset><legend>Background Features</legend><label><input id="nwBackgroundColorEnabled" type="checkbox"><span>Color</span></label><p>Allows you to fill the background with a solid color, gradient, or pattern.</p><input id="nwBackgroundColor" type="color" value="#ffffff" aria-label="Background color" disabled><label><input id="nwBackgroundPictureEnabled" type="checkbox"><span>Picture</span></label><p>Allows you to fill the background with a picture.</p><input id="nwBackgroundPicture" type="file" accept="image/*" aria-label="Background picture" disabled><label><input id="nwBackgroundGuideEnabled" type="checkbox"><span>Design Guide Image</span></label><p>To make it easier to design your template, you can add a scanned image of a sample printed item and display it as a guide to help you position and size objects.</p><input id="nwBackgroundGuide" type="file" accept="image/*" aria-label="Design guide image" disabled></fieldset><div class="nw-bg-sub" id="nwBgColorPage" hidden><div class="nw-bg-row"><label for="nwBgColorButton">Background color:</label><button type="button" id="nwBgColorButton" aria-haspopup="dialog"><span class="nw-bg-swatch" id="nwBgColorSwatch"></span><span id="nwBgColorName">None</span><span class="nw-bg-arrow" aria-hidden="true">▾</span></button></div><fieldset class="nw-bg-options" disabled title="Not available in Q-Label yet"><legend>Options</legend><label><input type="checkbox" disabled><span>Preprinted</span></label><label><span>Print when:</span><select disabled><option>Always</option></select></label><label><span>Overhang template:</span><input disabled value="0.0" size="5"><span class="nw-bg-unit">in</span></label></fieldset></div><div class="nw-bg-sub" id="nwBgPicturePage" hidden><div class="nw-bg-row"><label for="nwBgPictureSource">Source:</label><select id="nwBgPictureSource"><option value="none">No Picture</option><option value="embedded">Embedded Picture</option><option value="linked" disabled title="Not available in Q-Label yet">Linked Picture</option></select></div><div class="nw-bg-row" id="nwBgPictureFileRow" hidden><label for="nwBgPictureBrowse">Picture:</label><button type="button" id="nwBgPictureBrowse">Browse…</button><span id="nwBgPictureName" class="nw-bg-filename"></span></div><div class="nw-bg-row"><label for="nwBgSizeMethod">Size method:</label><select id="nwBgSizeMethod" disabled><option>Stretch</option></select></div><div class="nw-bg-row"><label for="nwBgRotation">Rotation:</label><select id="nwBgRotation" disabled><option>0°</option><option disabled>90°</option><option disabled>180°</option><option disabled>270°</option></select></div><fieldset class="nw-bg-options" disabled title="Not available in Q-Label yet"><legend>Options</legend><label><input type="checkbox" disabled><span>Preprinted</span></label><label><span>Print when:</span><input disabled></label><label><span>Overhang template:</span><input disabled value="0.0" size="5"><span class="nw-bg-unit">in</span></label></fieldset><div class="nw-bg-buttons"><button type="button" disabled title="Not available in Q-Label yet">Image Processing…</button><button type="button" disabled title="Not available in Q-Label yet">Error Handling…</button><button type="button" disabled title="Not available in Q-Label yet">Apply Image Processing Permanently</button></div></div><div class="nw-bg-sub" id="nwBgGuidePage" hidden><p>To make it easier to design your template, you can add a scanned image of a sample printed item and display it as a guide to help you position and size objects. This image does not appear on printed items.</p><fieldset class="nw-bg-source"><legend>Get Image From</legend><button type="button" id="nwBgGuideFile">File…</button><button type="button" disabled title="Not available in Q-Label yet">Scanner or Camera…</button></fieldset><div id="nwBgGuideName" class="nw-bg-filename"></div><div class="nw-bg-row"><label for="nwBgGuideColor">Color:</label><select id="nwBgGuideColor" disabled title="Not available in Q-Label yet"><option>Blue</option></select></div><label class="nw-bg-check"><input type="checkbox" id="nwBgGuideHide" disabled><span>Hide design guide image</span></label><p class="nw-bg-hint">Use this option to temporarily suppress the display of the image.</p><button type="button" id="nwBgGuideRemove" disabled>Remove Design Guide Image</button><p class="nw-bg-hint">Use this option when you are done with the image to reduce memory usage.</p><button type="button" disabled title="Not available in Q-Label yet">Image Processing…</button></div></section>
     <section id="nwFinishedPage" class="nw-finished-page" hidden><p>When you press Finish, a new document will be created using the settings that you specified.</p><p>Preview:</p><div class="nw-finished-review"><div>Starting Document:</div><div id="nwFinishedStarting"></div><div>Printer:</div><div id="nwFinishedPrinter"></div><div>Template Size:</div><div id="nwFinishedSize"></div></div><input id="nwName" value="new-label" required maxlength="100" hidden></section>
     <p id="nwError" role="alert"></p><p id="nwDriverNotice" role="status" hidden></p></div><aside><svg id="nwPreview" viewBox="0 0 200 300" aria-label="Label layout preview"></svg><div id="nwStartingPreview" class="nw-starting-preview" aria-label="Selected template preview" hidden><div class="nw-start-preview-label"><img id="nwStartingPreviewImage" alt="" hidden><div class="nw-start-preview-fallback">Preview unavailable</div></div></div><small id="nwSize"></small></aside></div>
     <footer><button type="button" id="nwBack"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m10 3-5 5 5 5M5 8h8"/></svg>Back</button><button type="button" id="nwNext">Next<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m6 3 5 5-5 5m5-5H3"/></svg></button><button type="button" id="nwCancel"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m4 4 8 8m0-8-8 8"/></svg>Cancel</button><button type="submit" id="nwFinish"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m3 8 3.2 3.2L13 4.5"/></svg>Finish</button></footer></form>`;
   document.body.append(dialog);
-  const libraryNotice = dialog.querySelector('.nw-library-notice');
-  if (libraryNotice && window.QLabelBrandUi?.wizardLibraryNotice) libraryNotice.textContent = window.QLabelBrandUi.wizardLibraryNotice;
   const printerArt=dialog.querySelector('svg.nw-orientation-printer');
   function updatePrinterArt(){
     const angle={portrait:0,landscape:90,portrait180:180,landscape180:270}[dialog.querySelector('[name=nwTemplateOrientation]:checked')?.value]||0;
@@ -48,6 +46,23 @@
   style.textContent+='#newLabelWizard .nw-starting-point{align-self:start;padding:0 20px;color:#111827}#newLabelWizard .nw-starting-point>.nw-start-help{margin:0 0 18px;line-height:1.35}#newLabelWizard .nw-starting-point fieldset{display:block;margin:0 0 8px;padding:0;border:0}#newLabelWizard .nw-starting-point fieldset legend{margin:0 0 12px;color:#111827}#newLabelWizard .nw-starting-point fieldset label{justify-content:flex-start;gap:4px;margin:7px 16px}#newLabelWizard .nw-starting-point input[type=radio]{accent-color:#007eaa}#newLabelWizard .nw-library-notice{margin:8px 24px 12px!important;font-size:12px;line-height:1.8}#newLabelWizard #nwSelectTemplate{margin-left:24px;padding:3px 9px;border:1px solid #cbd5e1;border-radius:3px;background:#fff;color:#334155;font:12px inherit;cursor:pointer}#newLabelWizard #nwSelectTemplate:disabled{opacity:.55;cursor:default;color:#94a3b8;background:#f8fafc}#newLabelWizard .nw-library-document{margin:10px 24px 6px;font-weight:600;color:#111827}#newLabelWizard .nw-data-entry{margin:4px 24px 8px!important;justify-content:flex-start}#newLabelWizard #nwDataEntryUnsupported{margin:0 24px 8px!important;color:#667085;font-size:12px}#newLabelWizard .nw-library-preview-img{width:100%;max-width:168px;max-height:220px;object-fit:contain;background:#fff;border:1px solid #cbd5e1}';
   style.textContent+='#newLabelWizard .nw-body[data-step="1"]{grid-template-columns:minmax(0,1fr)}#newLabelWizard footer{gap:6px}#newLabelWizard footer button{flex:0 0 86px;width:86px;min-height:30px;padding:4px 6px;gap:5px;border-radius:6px}#newLabelWizard footer button>svg{display:block;flex:0 0 14px;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}@media(max-width:420px){#newLabelWizard footer button{flex:1 1 calc(50% - 6px);width:auto}}';
   const q = id => dialog.querySelector('#nw' + id);
+  // ZPL over LAN: resolution and page size come from the printer (or the editable preset), not from a Windows driver.
+  const zpl = window.ZplWizard?.mount(q('PrinterSelection'), { savedIp: () => settings.ip, savedZpl: () => settings.connType === 'ip', savedUnit: () => unit, onUnitChange: next => applyWizardUnit(next), onChange: () => syncPrintMethod() });
+  const zplActive = () => !!zpl?.active();
+  let zplShown = false;
+  function syncPrintMethod(){
+    if(!zpl)return;
+    if(zpl.active()){zplShown=true;printerResolutionRequest++;const v=zpl.values();selectedPrinterDpi=v.ok&&!zpl.busy()?v.dpi:null;q('DriverNotice').hidden=true;q('Error').textContent=v.ok?'':v.error;}
+    else if(zplShown){zplShown=false;selectedPrinterDpi=null;q('Error').textContent='';q('Printer').onchange();}
+    if(dialog.open)render();
+  }
+  function applyZplMedia(){
+    const v=zpl.values();if(!v.ok)return false;
+    q('StockCustom').checked=true;q('StockPredefined').checked=false;selectedStock=null;q('StockCategory').value='';q('StockList').replaceChildren();q('StockCategory').disabled=true;q('StockList').disabled=true;
+    resetCustomStockDimensions();selectedPrinterDpi=v.dpi;edgeLeftMm=edgeRightMm=0;sideEdgesEnabled=false;q('SideEdgesNo').checked=true;q('SideEdgesYes').checked=false;renderSideEdges();
+    for(const [id,value] of [['Width',v.width_mm],['Height',v.height_mm]]){q(id).value=String(Number((value/unitFactor()).toFixed(6)));q(id).step='any';exactMm[id]={text:q(id).value,mm:value};}
+    q('TemplateSizePreset').value='user';return true;
+  }
   if(!q('DataEntryUnsupported')){const notice=document.createElement('p');notice.id='nwDataEntryUnsupported';notice.setAttribute('role','status');notice.textContent='The native data-entry form is unavailable for this template; its editable label objects are still included.';notice.hidden=true;q('DataEntryWrap').after(notice);}
   // Keep the category scrollbar inside our dialog rather than the OS popup,
   // whose overlay scrollbar may remain invisible on Windows.
@@ -94,11 +109,11 @@
     if((landscape&&w<h)||(!landscape&&w>h)){q('Width').value=h;q('Height').value=w;formatTemplateDimInput('Width');formatTemplateDimInput('Height');}
   }
   function roundTemplateDim(displayValue){const n=Number(displayValue);if(!Number.isFinite(n))return TEMPLATE_DIM_MIN;return Math.max(TEMPLATE_DIM_MIN,+(Math.round(n/TEMPLATE_DIM_STEP)*TEMPLATE_DIM_STEP).toFixed(1));}
-  function formatTemplateDimInput(id){const input=q(id);if(!input)return;input.value=String(roundTemplateDim(val(id)));}
+  function formatTemplateDimInput(id){const input=q(id);if(!input)return;if(exactMm[id]?.text===input.value)return;if(unit==='in')input.value=String(roundTemplateDim(val(id)));}
   function nudgeTemplateDim(id,direction){const input=q(id);if(!input)return;input.value=String(roundTemplateDim(val(id)+direction*TEMPLATE_DIM_STEP));input.dispatchEvent(new Event('input',{bubbles:true}));}
-  function syncTemplateDimStepMode(){const exact=usesPredefinedStock();for(const id of TEMPLATE_DIM_IDS){const input=q(id),precise=exact||(id==='Width'&&sideWidthDerived);input.min=String(TEMPLATE_DIM_MIN);input.step=precise?'any':'0.1';if(!precise)formatTemplateDimInput(id);}}
-  function syncTemplateSizeUnits(){const label=unit==='in'?'in':'mm';for(const id of TEMPLATE_DIM_IDS){const suffix=q(id)?.closest('.unit-number')?.querySelector('.unit-suffix');if(suffix)suffix.textContent=label;}}
-  function applyTemplateSizePreset(value){const preset=TEMPLATE_SIZE_PRESETS.find(entry=>entry.value===value)||TEMPLATE_SIZE_PRESETS[0];q('TemplateSizePreset').value=preset.value;if(preset.value==='user')return;sideWidthDerived=false;const factor=unit==='in'?25.4:1;q('Width').value=String(roundTemplateDim(preset.widthIn*25.4/factor));q('Height').value=String(roundTemplateDim(preset.heightIn*25.4/factor));syncTemplateDimStepMode();preview();}
+  function syncTemplateDimStepMode(){const exact=usesPredefinedStock()||!!selectedLibraryTemplate;for(const id of TEMPLATE_DIM_IDS){const input=q(id),precise=exact||unit!=='in'||exactMm[id]?.text===input.value||(id==='Width'&&sideWidthDerived);input.min=unit==='in'?String(TEMPLATE_DIM_MIN):String(.1/unitFactor());input.step=precise?'any':'0.1';if(!precise)formatTemplateDimInput(id);}}
+  function syncTemplateSizeUnits(){for(const id of TEMPLATE_DIM_IDS)q(id).dataset.measureUnit='system';}
+  function applyTemplateSizePreset(value){const preset=TEMPLATE_SIZE_PRESETS.find(entry=>entry.value===value)||TEMPLATE_SIZE_PRESETS[0];q('TemplateSizePreset').value=preset.value;if(preset.value==='user')return;sideWidthDerived=false;const factor=unitFactor();q('Width').value=String(preset.widthIn*25.4/factor);q('Height').value=String(preset.heightIn*25.4/factor);for(const id of TEMPLATE_DIM_IDS)q(id).step='any';preview();}
   function syncTemplateSizePresetFromDims(){const widthMm=mm('Width'),heightMm=mm('Height');const match=TEMPLATE_SIZE_PRESETS.find(preset=>preset.value!=='user'&&Math.abs(widthMm-preset.widthIn*25.4)<0.05&&Math.abs(heightMm-preset.heightIn*25.4)<0.05);q('TemplateSizePreset').value=match?.value||'user';}
   function syncTemplateOrientationUi(){const ui=templateOrientationPageToUi[templatePageOrientation]||'portrait';const radio=dialog.querySelector(`[name=nwTemplateOrientation][value="${ui}"]`);if(radio)radio.checked=true;updatePrinterArt();}
   function commitTemplateOrientationFromUi(){
@@ -171,34 +186,16 @@
     if(preview)preview.hidden=true;
     if(image){image.hidden=true;image.removeAttribute('src');}
   }
-  async function applyLibraryTemplate(item){
+  function applyLibraryTemplate(item){
     if(!item)return;
     clearLibrarySelection();
     busy=true;render();
     try{
-      let resolved=item;
-      if(window.zebra?.ensureBarTenderLibraryBtw){
-        const file=await window.zebra.ensureBarTenderLibraryBtw(item);
-        if(file?.ok){
-          const nativePackage=file.import_mode==='verified-native-objects'&&file.native_package?.complete===true&&file.native_package?.verification?.complete===true?file.native_package:null;
-          const draftPackage=file.import_mode==='draft-native-objects'&&file.draft_package?.elements?.length?file.draft_package:null;
-          if(!file.artwork&&!nativePackage&&!draftPackage)throw new Error(file.conversion_error||'Editable native conversion is not verified for this template.');
-          resolved={...item,relative_path:file.path,resolved_path:file.path,imported_artwork:file.artwork,imported_native_package:nativePackage,imported_draft_package:draftPackage,conversion_error:file.conversion_error,objects_decomposed:!!(nativePackage||draftPackage)};
-          const meta=file.metadata;
-          if(meta?.width_mm&&meta?.height_mm){
-            resolved.width_in=meta.width_in;
-            resolved.height_in=meta.height_in;
-          }
-          if(meta?.page_width_in&&meta?.page_height_in){
-            libraryPageWidthIn=meta.page_width_in;
-            libraryPageHeightIn=meta.page_height_in;
-          }else if(meta?.width_in>0&&meta?.height_in>0){
-            libraryPageWidthIn=meta.width_in;
-            libraryPageHeightIn=meta.height_in;
-          }
-        }else throw new Error(file?.error||'Could not prepare the selected library template.');
-      }
-      selectedLibraryTemplate=resolved;
+      // A Q-Label template already holds its objects: nothing is downloaded or converted.
+      if(item.source!=='qlabel')throw new Error('Only Q-Label templates can be used as a starting point.');
+      libraryPageWidthIn=item.width_in;
+      libraryPageHeightIn=item.height_in;
+      selectedLibraryTemplate=item;
       selectedStock=null;
       q('StockCustom').checked=true;
       q('StockPredefined').checked=false;
@@ -210,25 +207,19 @@
       q('SideEdgesYes').checked=true;
       q('SideEdgesNo').checked=false;
       renderSideEdges();
-      const widthIn=resolved.width_in,heightIn=resolved.height_in;
+      const widthIn=item.width_in,heightIn=item.height_in;
       if(widthIn>0&&heightIn>0){
-        const factor=unit==='in'?25.4:1;
+        const factor=unitFactor();
         q('Width').value=+(widthIn*25.4/factor).toFixed(unit==='in'?6:4);
         q('Height').value=+(heightIn*25.4/factor).toFixed(unit==='in'?6:4);
         q('PaperW').value=+(libraryPageWidthIn*25.4/factor).toFixed(unit==='in'?6:4);
         q('PaperH').value=+(libraryPageHeightIn*25.4/factor).toFixed(unit==='in'?6:4);
       }
-      const docName=resolved.btw_file_name||`${resolved.name}.btw`;
-      const measuredBlockers=!resolved.imported_native_package&&!resolved.imported_draft_package&&window.QLabelIndustryBatches?.blockers?.(resolved)||[];
-      const conversionStatus=resolved.imported_native_package?'Editable native objects':resolved.imported_draft_package?'Editable draft objects':`Preview only; editable conversion pending${measuredBlockers.length?`. Measured blockers: ${measuredBlockers.join(', ')}`:''}`;
-      q('Name').value=docName.replace(/\.btw$/i,'');
+      const docName=item.name;
+      const conversionStatus='Q-Label template, every object is editable';
+      q('Name').value=docName;
       q('LibraryDocument').textContent=`Document: ${docName} — ${conversionStatus}`;
       q('LibraryDocument').hidden=false;
-      q('DataEntryWrap').hidden=false;
-      const excludedForm=resolved.imported_native_package?.native_forms?.excluded===true||!!resolved.imported_draft_package;
-      q('DataEntryForm').disabled=excludedForm;
-      q('DataEntryForm').checked=false;
-      q('DataEntryUnsupported').hidden=!excludedForm;
       q('Error').textContent='';
     }catch(error){q('Error').textContent=error?.message||'Could not prepare the selected library template.';}
     finally{busy=false;render();}
@@ -240,9 +231,17 @@
       else if(usesLibraryStartingPoint()&&!selectedLibraryTemplate)q('BlankTemplate').click();
     }catch(error){q('Error').textContent=error?.message||'Could not open the template library.';}
   }
+  const libraryOff=()=>window.QLabelBrandUi?.templateLibraryEnabled===false;
+  function applyLibrarySwitch(){
+    if(!libraryOff())return;
+    const radio=q('TemplateLibrary');
+    radio.disabled=true;radio.checked=false;q('BlankTemplate').checked=true;q('SelectTemplate').disabled=true;
+    radio.title=q('SelectTemplate').title=window.QLabelBrandUi.templateLibraryOffNotice||'The template library is turned off.';
+  }
   function syncStartingPointUi(){
+    applyLibrarySwitch();
     const library=usesLibraryStartingPoint();
-    q('SelectTemplate').disabled=!library;
+    q('SelectTemplate').disabled=!library||libraryOff();
     if(!library)clearLibrarySelection();
     render();
   }
@@ -252,7 +251,10 @@
   const multipleItems = () => q('MultipleItems').checked;
   const syncItemCounts = () => {q('ItemCounts').disabled=!multipleItems();};
   const val = id => Number(q(id).value);
-  const mm = id => val(id) * (unit === 'in' ? 25.4 : 1);
+  // The exact millimetres behind a field that a stock filled in, while its text is untouched: 6 in shown for 152.4 mm must not become 152.39999999999998.
+  const exactMm = {};
+  const unitFactor = () => mmPerUnit(unit,selectedPrinterDpi||203);
+  const mm = id => { const exact = exactMm[id]; return exact && q(id).value === exact.text ? exact.mm : val(id) * unitFactor(); };
   const sideEdgeMm = side => sideEdgesEnabled ? (side === 'left' ? mm('EdgeLeft') : mm('EdgeRight')) : 0;
   // Hold the physical media width while editing its unused side areas.
   let sideMediaWidthMm=null,sideMediaColumns=1,sideWidthDerived=false,ellipseDefaultAdjusted=false;
@@ -261,16 +263,16 @@
     if(sideMediaWidthMm===null)return null;
     if(sideEdgesEnabled&&(!q('EdgeLeft').checkValidity()||!q('EdgeRight').checkValidity())){q('Error').textContent='Enter valid side edges.';return NaN;}
     const width=(sideMediaWidthMm-sideEdgeMm('left')-sideEdgeMm('right'))/sideMediaColumns;
-    if(!Number.isFinite(width)||width<(unit==='in'?2.54:.1)){q('Error').textContent='Side edges leave insufficient template width. Reduce Left or Right.';return NaN;}
+    if(!Number.isFinite(width)||width<.1){q('Error').textContent='Side edges leave insufficient template width. Reduce Left or Right.';return NaN;}
     return width;
   }
   function updateSideTemplateWidth(){
     const width=sideEdgeWidth();if(width===null)return true;if(!Number.isFinite(width))return false;
-    const displayWidth=+(width/(unit==='in'?25.4:1)).toFixed(6);
+    const displayWidth=+(width/unitFactor()).toFixed(6);
     q('Width').value=String(displayWidth);sideWidthDerived=Math.abs(displayWidth/TEMPLATE_DIM_STEP-Math.round(displayWidth/TEMPLATE_DIM_STEP))>1e-6;q('Width').step=usesPredefinedStock()||sideWidthDerived?'any':'0.1';
     syncTemplateSizePresetFromDims();q('Error').textContent='';return true;
   }
-  const formatLength = value => `${(value/(unit==='in'?25.4:1)).toFixed(unit==='in'?3:2)} ${unit}`;
+  const formatLength = value => `${Number((value/unitFactor()).toFixed(4))} ${unit}`;
   function formatSummaryPrinter(name,dpi){
     const trimmed=String(name||'').trim();
     if(!trimmed)return 'Not selected';
@@ -282,7 +284,7 @@
   }
   function renderSideEdges(){
     q('EdgeWidths').disabled=!sideEdgesEnabled;
-    const factor=unit==='in'?25.4:1,unitLabel=unit==='in'?'in':'mm';
+    const factor=unitFactor(),unitLabel=unit;
     q('EdgeLeft').value=sideEdgesEnabled?+(edgeLeftMm/factor).toFixed(6):0;
     q('EdgeRight').value=sideEdgesEnabled?+(edgeRightMm/factor).toFixed(6):0;
     dialog.querySelectorAll('.nw-edge-unit').forEach(node=>{node.textContent=unitLabel;});
@@ -299,7 +301,7 @@
   style.textContent+='#newLabelWizard .nw-body[data-step="6"] .nw-template-size{align-self:start;margin:16px 0 0 8px;padding:0}';
   style.textContent+='#newLabelWizard .nw-template-size{align-self:start;min-width:0;max-width:420px;padding:0;color:#172b3a;font-size:13px}#newLabelWizard .nw-template-preset{display:grid;grid-template-columns:88px minmax(0,1fr);align-items:center;gap:8px;margin:0 0 10px;color:#334155}#newLabelWizard .nw-template-preset select{box-sizing:border-box;width:100%;max-width:220px;height:22px;padding:2px 5px;border:1px solid #9aa5b1;border-radius:0}#newLabelWizard .nw-template-dims{display:grid;gap:6px;margin:0 0 8px 2px}#newLabelWizard .nw-template-dim{display:grid;grid-template-columns:52px 130px;align-items:center;gap:6px;margin:0;color:#334155}#newLabelWizard .nw-template-dim-label{justify-self:end;text-align:right}#newLabelWizard .nw-template-dim .unit-number{width:130px;flex:0 0 130px;border-radius:0;border-color:#9aa5b1}#newLabelWizard .nw-template-dim input{box-sizing:border-box;height:22px;padding:2px 4px;text-align:right}#newLabelWizard .nw-template-note{max-width:400px;margin:0 0 12px;line-height:1.45;color:#172b3a;font-size:12px}#newLabelWizard .nw-template-orientation,#newLabelWizard .nw-template-effects{display:block;margin:0 0 10px;padding:10px 8px 8px;border:1px solid #bcc4cd;grid-template-columns:1fr}#newLabelWizard .nw-template-orientation legend,#newLabelWizard .nw-template-effects legend{padding:0 6px 0 0;color:#26728c;font-weight:400}#newLabelWizard .nw-orientation-body{display:grid;grid-template-columns:minmax(0,1fr) 88px;align-items:center;gap:8px}#newLabelWizard .nw-orientation-radios{display:grid;gap:5px;margin:0 0 0 2px}#newLabelWizard .nw-orientation-radios .nw-radio,#newLabelWizard .nw-template-effects .nw-radio{justify-content:flex-start;margin:0;padding:0;border:0;background:transparent;color:#172b3a;gap:6px}#newLabelWizard .nw-template-effects .nw-radio{margin:2px 0 2px 2px}#newLabelWizard .nw-orientation-printer{display:block;width:88px;height:76px;cursor:pointer}#newLabelWizard .nw-summary-page{align-self:start;min-width:0;max-width:420px;padding:0;color:#172b3a;font-size:13px}#newLabelWizard .nw-summary-name{display:grid;grid-template-columns:88px minmax(0,1fr);align-items:center;gap:8px;margin:0 0 12px;color:#334155;font-weight:400}#newLabelWizard .nw-summary-name input{box-sizing:border-box;width:100%;max-width:220px;height:22px;padding:2px 6px;border:1px solid #9aa5b1;border-radius:0}#newLabelWizard .nw-summary-page dl{grid-template-columns:132px minmax(0,1fr);gap:4px 10px;margin:0}#newLabelWizard .nw-summary-page dt{margin:0;color:#334155;font-weight:400}#newLabelWizard .nw-summary-page dd{margin:0;color:#172b3a;font-weight:600}#newLabelWizard .nw-summary-page dd[data-summary-jump]{cursor:pointer;text-decoration:underline;text-decoration-color:#94a3b8}#newLabelWizard .nw-visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}';
   const formatSize = (width,height) => {
-    const w=width/(unit==='in'?25.4:1),h=height/(unit==='in'?25.4:1);
+    const w=width/unitFactor(),h=height/unitFactor();
     const format=value=>Number(value.toFixed(3)).toString();
     return `${format(w)} x ${format(h)} ${unit}`;
   };
@@ -316,14 +318,13 @@
       liner_left_mm:sideEdgeMm('left'),liner_right_mm:sideEdgeMm('right'),orientation:0};
   }
   function applyStock(stock){
-    if(!stock)return;selectedStock=stock;printedItemShape=window.StockApply?.resolveLabelShapeFromStock(stock)?.label_shape||'rounded';const shapeRadio=q('PrintedShape'+(printedItemShape==='ellipse'?'Ellipse':printedItemShape==='rounded'?'Rounded':'Rectangle'));if(shapeRadio)shapeRadio.checked=true;const factor=unit==='in'?25.4:1;
-    for(const [id,value] of [['Width',stock.width_mm],['Height',stock.height_mm],['Left',stock.margin_left_mm],['Top',stock.margin_top_mm],['Right',stock.margin_right_mm],['Bottom',stock.margin_bottom_mm],['GapX',stock.gap_x_mm],['GapY',stock.gap_y_mm],['PaperW',stock.paper_width_mm],['PaperH',stock.paper_height_mm],['Columns',stock.columns],['Rows',stock.rows]])if(Number.isFinite(Number(value)))q(id).value=Number(value)/(['PaperW','PaperH','Columns','Rows'].includes(id)?1:factor);
+    if(!stock)return;selectedStock=stock;printedItemShape=window.StockApply?.resolveLabelShapeFromStock(stock)?.label_shape||'rounded';const shapeRadio=q('PrintedShape'+(printedItemShape==='ellipse'?'Ellipse':printedItemShape==='rounded'?'Rounded':'Rectangle'));if(shapeRadio)shapeRadio.checked=true;const factor=unitFactor();
+    for(const [id,value] of [['Width',stock.width_mm],['Height',stock.height_mm],['Left',stock.margin_left_mm],['Top',stock.margin_top_mm],['Right',stock.margin_right_mm],['Bottom',stock.margin_bottom_mm],['GapX',stock.gap_x_mm],['GapY',stock.gap_y_mm],['PaperW',stock.paper_width_mm],['PaperH',stock.paper_height_mm],['Columns',stock.columns],['Rows',stock.rows]])if(Number.isFinite(Number(value))){const lengthField=!['PaperW','PaperH','Columns','Rows'].includes(id),shown=Number(value)/(lengthField?factor:1);q(id).value=Number.isInteger(shown)?shown:+shown.toFixed(unit==='in'?6:4);if(lengthField)exactMm[id]={text:q(id).value,mm:Number(value)};}
     q('TemplateSizePreset').value='user';
     q(stock.columns>1||stock.rows>1?'MultipleItems':'SingleItem').checked=true;syncItemCounts();
     edgeLeftMm=Math.max(0,Number(stock.liner_left_mm)||0);edgeRightMm=Math.max(0,Number(stock.liner_right_mm)||0);sideEdgesEnabled=edgeLeftMm>0||edgeRightMm>0;q('SideEdgesYes').checked=sideEdgesEnabled;q('SideEdgesNo').checked=!sideEdgesEnabled;renderSideEdges();
     preview();
   }
-  function stockDisplayName(name){return window.StockCatalogUi?.formatStockDisplayName?.(name)??name;}
   function wizardPrinterName(){return window.WindowsPrinterList?.resolveWindowsPrinterQueueName?.(q('Printer').value)||q('Printer').value;}
   function defaultStockCategory(){return window.StockCatalogUi?.defaultStockCategoryForPrinter?.(wizardPrinterName(),window.QLabelStockCatalog)||'';}
   function applyDefaultStockCategory(selectFirst=true){
@@ -334,7 +335,7 @@
   }
   function resetCustomStockDimensions(){
     sideMediaWidthMm=null;sideWidthDerived=false;ellipseDefaultAdjusted=false;
-    const factor=unit==='in'?25.4:1;
+    const factor=unitFactor();
     for(const [id,value] of [['Width',DEFAULT_TEMPLATE_SIZE_IN*25.4],['Height',DEFAULT_TEMPLATE_SIZE_IN*25.4],['Left',0],['Top',0],['Right',0],['Bottom',0],['GapX',0],['GapY',0],['PaperW',210],['PaperH',297],['Columns',1],['Rows',1]]){
       if(TEMPLATE_DIM_IDS.includes(id))q(id).value=unit==='in'?String(DEFAULT_TEMPLATE_SIZE_IN):String(roundTemplateDim(value/factor));
       else q(id).value=Number(value)/(['PaperW','PaperH','Columns','Rows'].includes(id)?1:factor);
@@ -345,7 +346,7 @@
   }
   function renderStockList(selectFirst=true){
     const category=q('StockCategory').value,list=q('StockList'),stocks=window.QLabelStockCatalog?.getStocks(category)||[];
-    list.replaceChildren(...stocks.map(stock=>{const option=document.createElement('option');option.value=stock.name;option.textContent=stockDisplayName(stock.name);return option;}));
+    list.replaceChildren(...stocks.map(stock=>{const option=document.createElement('option');option.value=stock.name;option.textContent=stock.name;return option;}));
     if(stocks.length){const previous=stocks.indexOf(selectedStock);list.selectedIndex=!selectFirst&&previous>=0?previous:0;applyStock(stocks[list.selectedIndex]);}
     else{selectedStock=null;const option=document.createElement('option');option.textContent='No predefined stocks available';option.disabled=true;list.append(option);}
   }
@@ -367,14 +368,11 @@
     const item=selectedLibraryTemplate;
     const preview=ensureStartingPreview(),image=q('StartingPreviewImage');
     preview.hidden=false;
-    const source=item?.imported_artwork?.png_data_url||item?.thumbnail_url;
-    const art=item?.imported_artwork;
-    preview.querySelector('.nw-start-preview-label').style.aspectRatio=art?.bitmap_width&&art?.bitmap_height?`${art.bitmap_width} / ${art.bitmap_height}`:`${item?.width_in||3} / ${item?.height_in||1}`;
+    const source=item&&window.QLabelTemplateThumbnail?window.QLabelTemplateThumbnail.dataUrl(item):'';
+    preview.querySelector('.nw-start-preview-label').style.aspectRatio=`${item?.width_in||3} / ${item?.height_in||1}`;
     image.hidden=!source;
     image.onerror=()=>{image.hidden=true;};
-    if(source){
-      image.src=window.QLabelLibraryMedia?.normalizeLibraryMediaUrl(source)||source;
-    }else image.removeAttribute('src');
+    if(source)image.src=source;else image.removeAttribute('src');
     const w=item?.width_in,h=item?.height_in;
     const pageLabel=`Page Size: ${Number(libraryPageWidthIn).toString()} x ${Number(libraryPageHeightIn).toString()} in`;
     const sizeLabel=w&&h?`Template Size: ${Number(w).toString()} x ${Number(h).toString()} in`:'';
@@ -417,6 +415,7 @@
     q('BgGuideName').textContent=hasGuide?q('BackgroundGuide').files[0].name:'';
     q('BgGuideHide').disabled=!hasGuide;q('BgGuideRemove').disabled=!hasGuide;
   }
+  style.textContent+="#newLabelWizard label:has(#nwBackgroundColorEnabled),#newLabelWizard #nwBgColorPage{display:none!important}";
   style.textContent+="#newLabelWizard .nw-bg-sub{font:11px Arial,sans-serif;color:#111;padding:10px 4px}#newLabelWizard .nw-bg-sub[hidden]{display:none}#newLabelWizard .nw-bg-row{display:flex;align-items:center;gap:10px;margin:0 0 10px}#newLabelWizard .nw-bg-row>label{min-width:96px}#newLabelWizard .nw-bg-row select{min-width:200px;font:11px Arial,sans-serif}#newLabelWizard #nwBgColorButton{display:inline-flex;align-items:center;gap:8px;min-width:150px;min-height:0;padding:3px 6px;border:1px solid #7a8a99;border-radius:2px;background:#fff;cursor:pointer;font:11px Arial,sans-serif}#newLabelWizard .nw-bg-swatch{width:16px;height:12px;border:1px solid #6b7785;background:linear-gradient(135deg,#fff 45%,#dc2626 46% 54%,#fff 55%)}#newLabelWizard .nw-bg-arrow{margin-left:auto;font-size:10px}#newLabelWizard .nw-bg-options{margin:10px 0;padding:6px 10px;border:0;border-top:1px solid #aaa;color:#777}#newLabelWizard .nw-bg-options label{display:flex;align-items:center;gap:8px;margin:6px 0}#newLabelWizard .nw-bg-buttons{display:flex;flex-wrap:wrap;gap:6px}#newLabelWizard .nw-bg-sub button{min-height:0;padding:4px 12px;font:11px Arial,sans-serif}#newLabelWizard .nw-bg-source{display:flex;gap:8px;padding:8px;margin:0 0 10px;border:1px solid #bbb}#newLabelWizard .nw-bg-filename{margin:0 0 8px;color:#335;word-break:break-all}#newLabelWizard .nw-bg-hint{margin:2px 0 10px 20px;font:11px Arial,sans-serif;color:#333}#newLabelWizard .nw-bg-check{display:flex;align-items:center;gap:6px;margin:6px 0 0}";
   style.textContent+='#newLabelWizard:has(.nw-body[data-step="8"])>form>.nw-heading{min-height:60px;height:60px;padding:8px 0 8px 10px!important}#newLabelWizard .nw-body[data-step="8"]{padding-right:16px!important;scrollbar-width:none}#newLabelWizard .nw-body[data-step="8"]::-webkit-scrollbar{display:none;width:0;height:0}#newLabelWizard .nw-body:is([data-step="7"],[data-step="8"]) aside{width:198px;display:flex;flex:0 0 auto;flex-direction:column;align-items:center;max-height:100%}#newLabelWizard .nw-body:is([data-step="7"],[data-step="8"]) aside>svg{box-sizing:border-box;display:block;flex:0 0 270px;width:198px!important;height:270px!important;max-width:198px!important;max-height:270px!important;background:transparent!important;border:1px solid #aaa!important;overflow:hidden}#newLabelWizard .nw-body:is([data-step="7"],[data-step="8"]) aside>small{display:block;width:198px;text-align:center;margin-top:8px;padding:0;font:11px/1.25 Arial,sans-serif}';
   function render() {
@@ -424,15 +423,13 @@
     const body=dialog.querySelector('.nw-body');body.dataset.step=String(step);
     {const sub=step===7&&bgSub>=0?activeBgPages()[bgSub]:null;dialog.querySelector('.nw-heading strong').textContent=sub?sub[3]:headings[step][0];dialog.querySelector('.nw-heading p').textContent=sub?sub[4]:headings[step][1];syncBackgroundPages();}
     const libraryBlocked=step===0&&usesLibraryStartingPoint()&&!selectedLibraryTemplate;
-    const libraryUsable=!!(selectedLibraryTemplate&&(selectedLibraryTemplate.imported_native_package||selectedLibraryTemplate.imported_draft_package));
-    const libraryPreviewOnly=!!(selectedLibraryTemplate&&!libraryUsable);
-    q('Back').disabled=step===0||busy;q('Next').disabled=step===8||busy||libraryBlocked||(step===0&&libraryPreviewOnly)||(step===1&&!selectedPrinterDpi);q('Finish').disabled=busy||libraryBlocked||(step===0&&libraryPreviewOnly)||step===4||step===6||step===7;
+    q('Back').disabled=step===0||busy;q('Next').disabled=step===8||busy||libraryBlocked||(step===1&&!selectedPrinterDpi);q('Finish').disabled=busy||libraryBlocked||step===4||step===6||step===7;
     const previewHidden=step===0?!selectedLibraryTemplate:(step<2||(step===2&&!usesPredefinedStock()));
     q('Preview').parentElement.hidden=previewHidden;body.dataset.preview=previewHidden?'hidden':'visible';
     ensureStartingPreview().hidden=step!==0||!selectedLibraryTemplate;
     if(step===0&&selectedLibraryTemplate)renderLibraryStartingPreview();
     syncTemplateSizeUnits();
-    if(step===8){const g=geometry();q('FinishedStarting').textContent=selectedLibraryTemplate?selectedLibraryTemplate.name:'Blank';q('FinishedPrinter').textContent=q('Printer').value;q('FinishedSize').textContent=formatSize(g.width,g.height);}
+    if(step===8){const g=geometry();q('FinishedStarting').textContent=selectedLibraryTemplate?selectedLibraryTemplate.name:'Blank';q('FinishedPrinter').textContent=zplActive()?'ZPL LAN '+zpl.values().ip+' ('+selectedPrinterDpi+' dpi)':q('Printer').value;q('FinishedSize').textContent=formatSize(g.width,g.height);}
     syncTemplateDimStepMode();
     if(step===1){
       if(wizardPrinterSyncStep!==1){
@@ -463,7 +460,7 @@
     else syncStartingPointUi();
   }));
   q('SelectTemplate').onclick=()=>{if(usesLibraryStartingPoint())void openLibraryPicker();};
-  const advanceWizardNext=()=>{if(step===1&&!selectedPrinterDpi){q('Error').textContent='Select a printer with a published DPI value to continue.';return;}if(step===2&&q('StockPredefined').checked&&!selectedStock){q('Error').textContent='Select a predefined stock or choose custom settings.';return;}if(step===3&&multipleItems()&&(!q('Rows').checkValidity()||!q('Columns').checkValidity()||val('Rows')*val('Columns')>1000)){q('Error').textContent='Enter valid whole-number row and column counts, up to 1,000 items per page.';return;}if(step===4&&!validate())return;if(step===6){commitTemplateOrientationFromUi();if(!validate())return;}if(step===7&&bgSub<activeBgPages().length-1){bgSub++;q('Error').textContent='';render();return;}step++;if(step===4)captureSideMediaWidth();if(step===7)bgSub=-1;q('Error').textContent='';render();if(step===2)applyDefaultStockCategory();};
+  const advanceWizardNext=()=>{if(step===1&&!selectedPrinterDpi){q('Error').textContent='Select a printer with a published DPI value to continue.';return;}if(step===1&&zplActive()&&!applyZplMedia()){q('Error').textContent=zpl.values().error;return;}if(step===2&&q('StockPredefined').checked&&!selectedStock){q('Error').textContent='Select a predefined stock or choose custom settings.';return;}if(step===3&&multipleItems()&&(!q('Rows').checkValidity()||!q('Columns').checkValidity()||val('Rows')*val('Columns')>1000)){q('Error').textContent='Enter valid whole-number row and column counts, up to 1,000 items per page.';return;}if(step===4&&!validate())return;if(step===6){commitTemplateOrientationFromUi();if(!validate())return;}if(step===7&&bgSub<activeBgPages().length-1){bgSub++;q('Error').textContent='';render();return;}step++;if(step===4)captureSideMediaWidth();if(step===7)bgSub=-1;q('Error').textContent='';render();if(step===2&&!zplActive())applyDefaultStockCategory();};
   q('Next').onclick=advanceWizardNext;
   async function advanceFromListDoubleClick(list,clickEvent,onSelected){
     if(busy||!list||list.disabled)return;
@@ -476,7 +473,12 @@
   }
   q('Printer').addEventListener('dblclick',e=>{if(step!==1)return;void advanceFromListDoubleClick(q('Printer'),e);});
   q('StockList').addEventListener('dblclick',e=>{if(step!==2||!q('StockPredefined').checked)return;void advanceFromListDoubleClick(q('StockList'),e,()=>{const stocks=window.QLabelStockCatalog?.getStocks(q('StockCategory').value)||[];applyStock(stocks[q('StockList').selectedIndex]);});});
-  q('Unit').onchange=()=>{const next=q('Unit').value;for(const id of dimensions)q(id).value=+(val(id)*(unit==='in'?25.4:1)/(next==='in'?25.4:1)).toFixed(6);unit=next;renderSideEdges();syncTemplateSizeUnits();syncTemplateDimStepMode();preview();};
+  for(const value of ['cm','mil','pt','dots']){const option=document.createElement('option');option.value=option.textContent=value;q('Unit').append(option);}
+  for(const id of ['EdgeLeft','EdgeRight'])q(id).dataset.measureUnit='system';
+  dialog.querySelectorAll('.nw-edge-unit').forEach(node=>node.hidden=true);
+  function applyWizardUnit(next){if(!next||next===unit)return;const values=Object.fromEntries(dimensions.map(id=>[id,mm(id)]));unit=next;q('Unit').value=next;for(const id of dimensions){q(id).value=String(Number((values[id]/unitFactor()).toFixed(6)));exactMm[id]={text:q(id).value,mm:values[id]};}for(const id of TEMPLATE_DIM_IDS)q(id).step='any';renderSideEdges();preview();}
+  q('Unit').onchange=()=>window.setMeasurementUnit(q('Unit').value);
+  document.addEventListener('measurement-unit-changed',event=>{if(dialog.open)applyWizardUnit(event.detail.unit);});
   dialog.querySelectorAll('[name=nwTemplateOrientation]').forEach(r=>r.addEventListener('change',()=>{commitTemplateOrientationFromUi();updatePrinterArt();preview();}));
   dialog.querySelector('.nw-orientation-printer')?.addEventListener('dblclick',()=>{if(step!==6||q('Next').disabled)return;advanceWizardNext();});
   for(const id of ['MirrorImage','Negative'])q(id)?.addEventListener('change',()=>{updatePrinterArt();preview();});
@@ -493,6 +495,7 @@
   });
   dialog.querySelectorAll('[name=nwItemsMode]').forEach(r=>r.onchange=syncItemCounts);
   q('Printer').onchange=async()=>{
+    if(zplActive())return;
     const request=++printerResolutionRequest,name=q('Printer').value;
     q('Error').textContent='';q('DriverNotice').textContent='';q('DriverNotice').hidden=true;
     const nominal=nominalDpiFromPrinterName(name);
@@ -504,7 +507,7 @@
       const dpi=Number(result?.dpi);
       if(result?.code==='APP_RESTART_REQUIRED'){
         if(Number.isInteger(dpi)&&dpi>=72&&dpi<=2400)selectedPrinterDpi=dpi;
-        q('DriverNotice').textContent=result.notice||'Save your label and restart Q LABEL to load printer driver support.';q('DriverNotice').hidden=false;
+        q('DriverNotice').textContent=result.notice||'Save your label and restart Q-Label to load printer driver support.';q('DriverNotice').hidden=false;
       }
       else if(Number.isInteger(dpi)&&dpi>=72&&dpi<=2400){selectedPrinterDpi=dpi;}
       else{
@@ -523,10 +526,6 @@
   q('TemplateSizePreset').onchange=()=>applyTemplateSizePreset(q('TemplateSizePreset').value);
   for(const [check,control] of [['BackgroundColorEnabled','BackgroundColor'],['BackgroundPictureEnabled','BackgroundPicture'],['BackgroundGuideEnabled','BackgroundGuide']]){const checkbox=q(check),input=q(control),optionLabel=checkbox.closest('label');checkbox.onchange=()=>{bgSub=-1;preview();};}
   q('BackgroundColor').oninput=preview;
-  q('BgColorButton').onclick=()=>{
-    if(!window.ColorPicker)return;
-    window.ColorPicker.open(q('BgColorButton'),{value:bgColorValue||'#ffffff',allowNone:true,onPick:hex=>{bgColorValue=hex;q('BackgroundColor').value=hex;syncBackgroundPages();preview();},onNone:()=>{bgColorValue=null;syncBackgroundPages();preview();}});
-  };
   q('BgPictureSource').onchange=()=>{if(!bgPictureEmbedded()){q('BackgroundPicture').value='';backgroundPictureData=null;}syncBackgroundPages();preview();};
   q('BgPictureBrowse').onclick=()=>q('BackgroundPicture').click();
   q('BgGuideFile').onclick=()=>q('BackgroundGuide').click();
@@ -537,10 +536,10 @@
   dialog.addEventListener('input',()=>{if(step===4&&q('Next').disabled)return;preview();});
   dialog.querySelectorAll('[name=nwPrintedItemShape]').forEach(r=>r.addEventListener('change',()=>{if(!r.checked)return;const width=mm('Width'),height=mm('Height');if(ellipseDefaultAdjusted&&r.value!=='ellipse'){if(Math.abs(width-104.14)<.001){q('Width').value=unit==='in'?'4':String(101.6);if(sideMediaWidthMm!==null)sideMediaWidthMm-=2.54*sideMediaColumns;}ellipseDefaultAdjusted=false;}else if(r.value==='ellipse'&&!usesPredefinedStock()&&Math.abs(width-101.6)<.001&&Math.abs(height-101.6)<.001){q('Width').value=unit==='in'?'4.1':String(104.14);if(sideMediaWidthMm!==null)sideMediaWidthMm+=2.54*sideMediaColumns;ellipseDefaultAdjusted=true;}syncTemplateSizePresetFromDims();printedItemShape=r.value;preview();render();}));
   dialog.querySelector('form').onsubmit=async event=>{
-    event.preventDefault();if(busy)return;if(step>=4&&!Number.isFinite(sideEdgeWidth())){step=4;render();refreshSideEdges();return;}if(selectedLibraryTemplate?.imported_native_package?.native_forms?.excluded===true&&q('DataEntryForm').checked){q('Error').textContent='This template’s native data-entry form is unavailable. Clear the option to continue with editable label objects.';return;}commitTemplateOrientationFromUi();if(!selectedPrinterDpi){step=0;render();q('Error').textContent='Could not read a valid resolution from the selected printer driver.';return;}if(!validate()){step=6;render();q('Error').textContent='Enter valid dimensions and counts.';return;}if(!q('Name').value.trim())q('Name').value='new-label';
+    event.preventDefault();if(busy)return;if(step===1&&zplActive()&&!applyZplMedia()){q('Error').textContent=zpl.values().error;return;}if(step>=4&&!Number.isFinite(sideEdgeWidth())){step=4;render();refreshSideEdges();return;}commitTemplateOrientationFromUi();if(!selectedPrinterDpi){step=0;render();q('Error').textContent='Could not read a valid resolution from the selected printer driver.';return;}if(!validate()){step=6;render();q('Error').textContent='Enter valid dimensions and counts.';return;}if(!q('Name').value.trim())q('Name').value='new-label';
     busy=true;render();try{
-      if(!await window.prepareEditorNavigation())return;rememberPrintPage();
-      const g=geometry(),tpl=blankTemplate(),shapeLabel=printedItemShape==='rounded'?'rounded':printedItemShape;Object.assign(tpl,{name:q('Name').value.trim(),elements:[],values:{},field_meta:{},unit,dpi:selectedPrinterDpi,language:'zpl',width_mm:g.width,height_mm:g.height,label_shape:shapeLabel,corner_radius_mm:printedItemShape==='rounded'?Math.min(g.width,g.height)*.03125:0,page_orientation:templatePageOrientation,print_orientation:templatePageOrientation.includes('inverted')?'inverted':'normal',mirror:!!q('MirrorImage').checked,negative:!!q('Negative').checked,print_order:q('Order').value,...(selectedLibraryTemplate?{bartender_library_template:{name:selectedLibraryTemplate.name,industry:selectedLibraryTemplate.industry,path:selectedLibraryTemplate.resolved_path||selectedLibraryTemplate.relative_path,btw_url:selectedLibraryTemplate.btw_url,thumbnail_url:selectedLibraryTemplate.thumbnail_url,source:selectedLibraryTemplate.source||'cloud',data_entry_form:!!q('DataEntryForm').checked}}:{}),stock:{...(selectedStock?{name:selectedStock.name,manufacturer:selectedStock.manufacturer}:{}),type:q('Media').value,liner_left_mm:sideEdgeMm('left'),liner_right_mm:sideEdgeMm('right')},media_tracking:{'die-cut':'Y','black-mark':'M','continuous':'N'}[q('Media').value],page:{enabled:true,manual_template:false,unit,width_mm:g.paperW,height_mm:g.paperH,rows:g.rows,columns:g.columns,left_mm:mm('Left'),right_mm:mm('Right'),top_mm:mm('Top'),bottom_mm:mm('Bottom'),gap_x_mm:mm('GapX'),gap_y_mm:mm('GapY')}});
+      if(!await window.prepareEditorNavigation())return;rememberPrintPage();if(zplActive()){const stored=await zpl.commitWidth();if(!stored.ok)throw Error(stored.error);}
+      const g=geometry(),tpl=blankTemplate(),shapeLabel=printedItemShape==='rounded'?'rounded':printedItemShape;Object.assign(tpl,{name:q('Name').value.trim(),elements:[],values:{},field_meta:{},unit,dpi:selectedPrinterDpi,language:'zpl',width_mm:g.width,height_mm:g.height,label_shape:shapeLabel,corner_radius_mm:printedItemShape==='rounded'?Math.min(g.width,g.height)*.03125:0,page_orientation:templatePageOrientation,print_orientation:templatePageOrientation.includes('inverted')?'inverted':'normal',mirror:!!q('MirrorImage').checked,negative:!!q('Negative').checked,print_order:q('Order').value,...(selectedLibraryTemplate?{qlabel_library_template:{id:selectedLibraryTemplate.id,name:selectedLibraryTemplate.name}}:{}),stock:{...(selectedStock?{name:selectedStock.name,manufacturer:selectedStock.manufacturer}:{}),type:q('Media').value,liner_left_mm:sideEdgeMm('left'),liner_right_mm:sideEdgeMm('right')},media_tracking:{'die-cut':'Y','black-mark':'M','continuous':'N'}[q('Media').value],page:{enabled:true,manual_template:false,unit,width_mm:g.paperW,height_mm:g.paperH,rows:g.rows,columns:g.columns,left_mm:mm('Left'),right_mm:mm('Right'),top_mm:mm('Top'),bottom_mm:mm('Bottom'),gap_x_mm:mm('GapX'),gap_y_mm:mm('GapY')}});
       if(q('BackgroundColorEnabled').checked&&bgColorValue){tpl.elements.push({type:'rectangle',name:'Background Color',x_mm:0,y_mm:0,width_mm:g.width,height_mm:g.height,fill:bgColorValue,stroke:'none'});}
       if(q('BackgroundPictureEnabled').checked&&bgPictureEmbedded()&&q('BackgroundPicture').files[0]){const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(q('BackgroundPicture').files[0]);});tpl.elements.push({type:'image',name:'Background Picture',x_mm:0,y_mm:0,width_mm:g.width,height_mm:g.height,color_image_data:data});}
       if(q('BackgroundGuideEnabled').checked&&q('BackgroundGuide').files[0]){const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(q('BackgroundGuide').files[0]);});tpl.design_guide_image=data;tpl.design_guide_hidden=!!q('BgGuideHide').checked;}
@@ -549,27 +548,14 @@
         tpl.page.manual_template=true;
         const stockShape=window.StockApply.resolveLabelShapeFromStock(currentCatalogStock());tpl.label_shape=shapeLabel;tpl.corner_radius_mm=printedItemShape==='rounded'?(stockShape.corner_radius_mm||Math.min(g.width,g.height)*.03125):0;
       }
-      if(selectedLibraryTemplate){
-        const nativePackage=selectedLibraryTemplate.imported_native_package;
-        const draftPackage=selectedLibraryTemplate.imported_draft_package;
-        if(!nativePackage&&!draftPackage)throw new Error(selectedLibraryTemplate.conversion_error||'Editable native conversion is not verified for this template. Preview only; Finish cannot create an editable document.');
-        if(nativePackage){
-        for(const key of ['native_document','native_forms','print_order','elements','sourceDefinitions','dataSourceSchemaVersion','sourceDocumentId','values','field_meta','page','fonts','width_mm','height_mm','label_shape','corner_radius_mm','template_pages','template_page_active','designs','design_active','design_side','pages','page_orientation','print_orientation','mirror','negative','stock','media_tracking'])if(nativePackage[key]!==undefined)tpl[key]=structuredClone(nativePackage[key]);
-        tpl.bartender_library_template.artwork_imported=false;
-        tpl.bartender_library_template.objects_decomposed=true;
-        tpl.bartender_library_template.native_source_sha256=nativePackage.source.sha256;
-        tpl.bartender_library_template.native_verification=structuredClone(nativePackage.verification);
-        }else{
-          tpl.elements=structuredClone(draftPackage.elements);
-          tpl.sourceDefinitions=structuredClone(draftPackage.sourceDefinitions);
-          tpl.dataSourceSchemaVersion=draftPackage.dataSourceSchemaVersion;
-          tpl.bartender_library_template.artwork_imported=false;
-          tpl.bartender_library_template.objects_decomposed=true;
-          tpl.bartender_library_template.draft_geometry=true;
-          window.DraftSheet?.fitDraftSheetToArtwork(tpl);
-        }
-      }
-      if(q('Printer').value){el('printerSelect').value=q('Printer').value;await window.zebra.saveSettings({printer:q('Printer').value});settings.printer=q('Printer').value;updateConnSummary();}
+      if(selectedLibraryTemplate)tpl.elements=structuredClone(selectedLibraryTemplate.elements);
+      // A sticker ruler is rebuilt for the size chosen here and always prints at actual size.
+      if(selectedLibraryTemplate?.ruler_unit){if(window.StickerRuler)tpl.elements=window.StickerRuler.build(g.width,g.height,selectedLibraryTemplate.ruler_unit);tpl.print_actual_size=true;tpl.ruler_unit=selectedLibraryTemplate.ruler_unit;}
+      if(zplActive()){const ip=zpl.values().ip;el('connType').value='ip';el('ipInput').value=ip;Object.assign(settings,{connType:'ip',ip});await window.zebra.saveSettings({ip});onConnTypeChange(false);void window.zebra.printerMediaProfile({connection:{type:'ip',ip,port:9100},calibrate:false,template:{width_mm:tpl.width_mm,stock:{gap_mm:0}}});}
+      else if(q('Printer').value){el('printerSelect').value=q('Printer').value;await window.zebra.saveSettings({printer:q('Printer').value});settings.printer=q('Printer').value;const type=el('connType');if(type&&type.value&&type.value!=='printer'){type.value='printer';settings.connType='printer';onConnTypeChange(false);}else updateConnSummary();}
+      window.__qlabelNavigationGeneration=(window.__qlabelNavigationGeneration||0)+1;
+      // A document already open here stays as it is: the finished label opens in its own window.
+      if(window.getEditingTemplate?.()){dialog.close();await window.zebra.openTemplateInNewWindow(tpl);return;}
       current={name:tpl.name,file:null,editable:true};rawTemplate=null;editing=null;window.resetNewProjectView?.();openEditor(tpl);window.markNewLabelDraft?.();
       dialog.close();window.hideProjectHome?.();
     }catch(error){q('Error').textContent=error.message||String(error);}finally{busy=false;render();}
@@ -578,10 +564,10 @@
   const shouldAutoCloseNewLabelWizard=()=>isWizardLaunchSuppressed()||document.documentElement.classList.contains('qlabel-editor-from-file')||document.documentElement.classList.contains('qlabel-open-document');
   const openWizard=()=>{
     if(isWizardLaunchSuppressed())return;
-    if(dialog.open)return;sideMediaWidthMm=null;ellipseDefaultAdjusted=false;printerResolutionRequest++;selectedPrinterDpi=null;dialog.querySelector('form').reset();window.NewLabelStockMode.setInitialStockMode(dialog);selectedStock=null;clearLibrarySelection();libraryPageWidthIn=8.5;libraryPageHeightIn=11;step=0;bgSub=-1;bgColorValue=null;busy=false;unit='in';sideEdgesEnabled=true;edgeLeftMm=edgeRightMm=DEFAULT_SIDE_EDGE_MM;printedItemShape='rounded';templatePageOrientation='normal';q('PrintedShapeRounded').checked=true;q('OrientPortrait').checked=true;q('MirrorImage').checked=false;q('Negative').checked=false;q('SideEdgesYes').checked=true;q('SideEdgesNo').checked=false;q('Unit').value=unit;resetCustomStockDimensions();syncTemplateOrientationUi();syncTemplateSizeUnits();renderSideEdges();q('Error').textContent='';q('DriverNotice').textContent='';q('DriverNotice').hidden=true;
-    wizardPrinterSyncStep=-1;wizardPrinterSyncTicket++;
+    if(dialog.open)return;applyLibrarySwitch();sideMediaWidthMm=null;ellipseDefaultAdjusted=false;printerResolutionRequest++;selectedPrinterDpi=null;dialog.querySelector('form').reset();window.NewLabelStockMode.setInitialStockMode(dialog);selectedStock=null;clearLibrarySelection();libraryPageWidthIn=8.5;libraryPageHeightIn=11;step=0;bgSub=-1;bgColorValue=null;busy=false;unit='in';sideEdgesEnabled=true;edgeLeftMm=edgeRightMm=DEFAULT_SIDE_EDGE_MM;printedItemShape='rounded';templatePageOrientation='normal';q('PrintedShapeRounded').checked=true;q('OrientPortrait').checked=true;q('MirrorImage').checked=false;q('Negative').checked=false;q('SideEdgesYes').checked=true;q('SideEdgesNo').checked=false;q('Unit').value=unit;resetCustomStockDimensions();syncTemplateOrientationUi();syncTemplateSizeUnits();renderSideEdges();q('Error').textContent='';q('DriverNotice').textContent='';q('DriverNotice').hidden=true;
+    applyWizardUnit(measureUnit());wizardPrinterSyncStep=-1;wizardPrinterSyncTicket++;
     syncWizardPrintersFromApp();requestWizardPrinterSync();
-    populateStockCategories();syncStartingPointUi();q('Printer').onchange();preview();render();dialog.showModal();
+    populateStockCategories();zpl?.reset();zplShown=false;syncStartingPointUi();q('Printer').onchange();preview();render();dialog.showModal();
   };
   window.openNewLabelWizard=()=>{
     if(document.documentElement.classList.contains('qlabel-startup-home'))return;
@@ -592,5 +578,7 @@
     return openWizard();
   };
   if(isWizardLaunchSuppressed())queueMicrotask(()=>window.dismissNewLabelWizard?.());
+  // A label finished in another window arrives here already built; it opens as a new document in this window.
+  window.zebra?.onOpenTemplateInWindow?.(tpl=>{window.__qlabelNavigationGeneration=(window.__qlabelNavigationGeneration||0)+1;current={name:tpl.name,file:null,editable:true};rawTemplate=null;editing=null;window.resetNewProjectView?.();openEditor(tpl);window.markNewLabelDraft?.();window.hideProjectHome?.();});
   new MutationObserver(()=>{if(dialog.open&&shouldAutoCloseNewLabelWizard())dialog.close();}).observe(dialog,{attributes:true,attributeFilter:['open']});
 })();

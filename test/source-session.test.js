@@ -55,3 +55,17 @@ test('prepared preview snapshots follow runtime context instead of reusing stale
   }
   assert.equal(reads,7);value(context);await settle();assert.equal(reads,7);
 });
+
+test('prepared preview ignores provenance kept with a source and still follows its behavior',async()=>{
+  const Model=require('../gui/source-model'),{create}=require('../gui/source-preview'),doc=Model.migrate({elements:[{type:'image',barcode_spec:{bcid:'code128',text:'123456'},text:'123456'}]}),id=doc.elements[0].dataSourceRefs[0];
+  doc.sourceDefinitions[id].native={type:'EmbeddedDataSource',node:{Value:'123456'}};
+  let reads=0;const preview=create({collectInputs:async()=>{reads++;return{};}}),settle=()=>new Promise(resolve=>setImmediate(resolve));
+  preview.resolve(doc);await settle();assert.equal(reads,1);
+  doc.sourceDefinitions[id].native.node.Value='an original export node that is not used to resolve the source';
+  doc.sourceDefinitions[id].transforms=[{kind:'native-unsupported',nativeTag:'Example',native:{big:'x'.repeat(1000)}}];
+  preview.resolve(doc);await settle();assert.equal(reads,2,'a changed transform list is behavior');
+  doc.sourceDefinitions[id].transforms[0].native.big='y'.repeat(1000);
+  preview.resolve(doc);await settle();assert.equal(reads,2,'the original node kept for provenance is not behavior');
+  doc.sourceDefinitions[id].config.value='654321';
+  preview.resolve(doc);await settle();assert.equal(reads,3,'a changed source value rebuilds the prepared data');
+});

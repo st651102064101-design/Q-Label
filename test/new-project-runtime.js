@@ -59,7 +59,7 @@ app.on('browser-window-created',(_,win)=>{
           document.querySelector('#objectProperties header button[aria-label="Close"]').click();
           await new Promise(resolve=>setTimeout(resolve,30));editing.elements=newElements;
           const gapButton=document.querySelector('button[aria-label="Hide gap"],button[aria-label="Show gap"]'),gapBefore=JSON.stringify(editing);
-          check(gapButton&&!gapButton.disabled&&gapButton.getAttribute('aria-label')==='Hide gap','new projects start with Hide gap active while gaps are hidden');
+          check(gapButton&&!gapButton.disabled&&gapButton.getAttribute('aria-label')==='Show gap'&&gapButton.getAttribute('aria-pressed')==='false','new projects start with Show gap inactive while gaps are hidden');
           check(!document.querySelector('#previewFrame [data-paper-edge]'),'gaps must stay hidden until Show gap is chosen');
           gapButton.click();
           check(document.querySelectorAll('#previewFrame [data-paper-edge]').length===4,'Show gap must display all four outside paper edges');

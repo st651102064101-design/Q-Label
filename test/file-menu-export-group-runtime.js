@@ -23,9 +23,9 @@ app.on('browser-window-created',(_e,win)=>{win.on('show',()=>win.hide());win.web
     await run("(()=>{const g=document.querySelector('.fm-group');g.dispatchEvent(new MouseEvent('mouseenter',{bubbles:true}));g.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));})()");await wait(50);
     assert.equal((await state()).expanded,'true','hover opens Export immediately');
     await run("document.querySelector('.fm-parent').click()");await wait(50);
-    assert.equal((await state()).expanded,'false','click toggles Export closed');
+    assert.equal((await state()).expanded,'true','a click after hover keeps Export open');
     await run("document.querySelector('.fm-parent').click()");await wait(50);
-    s=await state();assert.equal(s.expanded,'true','click opens Export');assert.deepEqual(s.subVisible,[true,true,true]);
+    s=await state();assert.equal(s.expanded,'true','another click keeps Export open');assert.deepEqual(s.subVisible,[true,true,true]);
     assert.ok(s.geometry.subLeft>=s.geometry.menuRight-1,'submenu opens to the right');
     await run("document.querySelector('.fm-group').dispatchEvent(new PointerEvent('pointerleave'))");await wait(350);
     assert.equal((await state()).expanded,'false','pointer exit auto-closes Export');

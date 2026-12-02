@@ -30,6 +30,7 @@ test('Home formatting row omits line spacing and text box height inputs', () => 
   assert.ok(panel);
   assert.equal(panel.querySelector('[aria-label="Line spacing"]'), null);
   assert.equal(panel.querySelector('[aria-label="Text box height"]'), null);
-  assert.ok(panel.querySelector('[aria-label="Width"]'));
+  assert.equal(panel.querySelector('[aria-label="Width"]'), null, 'width input was removed from the ribbon');
+  assert.equal(panel.querySelector('[aria-label="Vertical alignment"]'), null, 'vertical alignment menu was removed from the ribbon');
   dom.window.close();
 });

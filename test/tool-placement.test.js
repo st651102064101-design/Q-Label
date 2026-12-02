@@ -49,6 +49,12 @@ test('symbol, shape, field and object value payloads',()=>{
   for(const [attr,value,kind,expected] of [['tis-symbol-index','2','tis-symbol',2],['shape-preset','star','shape-preset','star'],['source-field','Name','field','Name'],['source-text','','object-value','']])assert.deepEqual(api.payload(source(`<button data-${attr}="${value}"></button>`)),{kind,value:expected});
 });
 test('catalog specification is obtained at click time',()=>{const node=source('<button></button>');let text='A';node._placementPayload=()=>({kind:'catalog-barcode',value:{bcid:'code128',text}});text='B';assert.equal(api.payload(node).value.text,'B');});
+test('catalog barcode canvas draft uses the exact encoded bitmap and insertion geometry',()=>{
+ const vm=require('vm'),src=fs.readFileSync(require.resolve('../gui/renderer'),'utf8'),start=src.indexOf('function catalogBarcodePlacementDraft('),end=src.indexOf('\nfunction armSidebarPlacement(',start);assert.ok(start>=0&&end>start,'catalog placement draft helper is available');
+ const ctx={editing:{dpi:203},structuredClone};vm.runInNewContext(src.slice(start,end),ctx);
+ const draft=ctx.catalogBarcodePlacementDraft({kind:'catalog-barcode',value:{bcid:'code128',text:'90200',show_text:true},preview:{bitmap_width:100,bitmap_height:50,bitmap_hex:'AABB'}});
+ assert.deepEqual(JSON.parse(JSON.stringify(draft)),{type:'image',transparent_background:false,width_mm:100*25.4/203,height_mm:100*25.4/203*.5,bitmap_width:100,bitmap_height:50,bitmap_hex:'AABB',barcode_spec:{bcid:'code128',text:'90200',show_text:true}});
+});
 test('text menu placement preserves the Normal Wrapped variant',()=>{
  const node=source('<button data-insert-tool="text" data-text-wrapped="true">Normal Wrapped</button>');
  assert.deepEqual(api.payload(node),{kind:'tool',value:'text',textWrapped:true});
@@ -86,7 +92,7 @@ function fixture(){
   const dom=new JSDOM('<div id="insertSidebar"><button class="insert-tool" data-add="code39"><svg fill="none"><path/></svg></button></div><div id="previewFrame"><svg></svg></div>',{runScripts:'outside-only'}),w=dom.window;
   w.structuredClone=structuredClone;
   w.ToolPlacement=api;w.requestAnimationFrame=fn=>{w.queued=fn;return 1;};w.cancelAnimationFrame=()=>{w.queued=null;};
-  w.eval(`var el=id=>document.getElementById(id);var editing={elements:[]};var activeInsertPayload=null;function pastePointFromEvent(e){return {x:e.clientX,y:e.clientY};}function liveOverlay(){return document.querySelector('#previewFrame svg');}`);
+  w.eval(`var el=id=>document.getElementById(id);var editing={elements:[]};var activeInsertPayload=null,editorSel=-1;function pastePointFromEvent(e){return {x:e.clientX,y:e.clientY};}function liveOverlay(){return document.querySelector('#previewFrame svg');}function placeInverseBelowCovered(){return false;}`);
   const code=fs.readFileSync(require.resolve('../gui/renderer'),'utf8');w.eval(code.slice(code.indexOf('let sidebarPlacement='),code.indexOf('let editorGrid =')).replace('let sidebarPlacement=', 'var sidebarPlacement='));
   w.eval('var lastPastePointMm=null;function clientToMm(e){return {x:e.clientX,y:e.clientY};}function designPaperBounds(){return {minX:0,minY:0,maxX:100,maxY:100};}');
   const pointStart=code.indexOf('function placementPointFromEvent('),pointEnd=code.indexOf('window.captureEditorPastePoint=',pointStart);assert.ok(pointStart>=0&&pointEnd>pointStart);w.eval(code.slice(pointStart,pointEnd));
@@ -125,6 +131,17 @@ test('drag-sized inverse keeps its bottom aligned with the object under the init
   const frame=doc.getElementById('previewFrame');hit.dispatchEvent(new w.MouseEvent('pointerdown',{bubbles:true,button:0,clientX:10,clientY:20}));w.dispatchEvent(new w.MouseEvent('pointerup',{clientX:40,clientY:60}));
   const inverse=w.eval('editing.elements[1]'),targetBox=w.LabelPreview.computeBoxes(w.eval('editing'))[0];assert.equal(w.eval('editing.elements.length'),2);assert.equal(inverse.type,'inverse');assert.equal(inverse.y_mm+2+inverse.height_mm,targetBox.y+targetBox.h);
 });
+test('placing an inverse over text only reorders the inverse and never resizes the covered text',()=>{
+  const {w}=gestureFixture();
+  w.eval(`editing={width_mm:80,height_mm:40,dpi:203,margin_mm:{top:0,left:0},elements:[{type:'text',x_mm:8,y_mm:6,width_mm:24,height_mm:10,text_scale_x:2.4,text_scale_y:1.8},{type:'inverse',x_mm:8,y_mm:6,width_mm:24,height_mm:10}]};window.LabelPreview.computeBoxes=template=>template.elements.map((item,index)=>({index,x:Number(item.x_mm)||0,y:Number(item.y_mm)||0,w:Number(item.width_mm)||1,h:Number(item.height_mm)||1}));`);
+  const before=w.eval('JSON.stringify(editing.elements[0])');
+  const renderer=fs.readFileSync(require.resolve('../gui/renderer'),'utf8');
+  const start=renderer.indexOf('function placeInverseBelowCovered('),end=renderer.indexOf('\nfunction alignInverseToTargetBottom',start);
+  assert.ok(start>=0&&end>start);w.eval(renderer.slice(start,end));
+  assert.equal(w.eval('placeInverseBelowCovered(editing.elements[1])'),true);
+  assert.equal(w.eval('editing.elements[0].type'),'inverse');
+  assert.equal(w.eval('JSON.stringify(editing.elements[1])'),before);
+});
 test('diagonal line tool drag previews and commits the same slanted endpoints',()=>{
   const {w,doc,button}=gestureFixture(),start={x:10,y:20},end={x:40,y:50};button.dataset.add='line';button.click();const frame=doc.getElementById('previewFrame');
   frame.dispatchEvent(new w.MouseEvent('pointerdown',{bubbles:true,button:0,clientX:start.x,clientY:start.y}));w.dispatchEvent(new w.MouseEvent('pointermove',{clientX:end.x,clientY:end.y}));w.queued();
@@ -135,4 +152,14 @@ function equalLinePoints(actual,expected){for(let i=0;i<2;i++){assert.ok(Math.ab
 
 test('drag-sized text applies both requested dimensions',()=>{
  const fs=require('fs'),vm=require('vm'),src=fs.readFileSync(require.resolve('../gui/renderer'),'utf8'),start=src.indexOf('function applyElementBox('),end=src.indexOf('// Restituisce',start);const ctx={editing:{dpi:203,margin_mm:{}},designPaperBounds:()=>({minX:0,minY:0}),window:{},tableResizeBases:new WeakMap(),barcodeModuleCount:()=>1};vm.runInNewContext(src.slice(start,end),ctx);const text={type:'text',height_mm:4.5};ctx.applyElementBox(text,{x:1,y:2,w:30,h:12},{w:10,h:4});assert.equal(text.text_scale_x,3);assert.equal(text.text_scale_y,3);
+});
+test('drag-sized inverse stores the requested width and height without touching text sizing',()=>{
+ const vm=require('vm'),src=fs.readFileSync(require.resolve('../gui/renderer'),'utf8'),start=src.indexOf('function applyElementBox('),end=src.indexOf('// Restituisce',start);const ctx={editing:{dpi:203,margin_mm:{}},designPaperBounds:()=>({minX:0,minY:0}),window:{},tableResizeBases:new WeakMap(),barcodeModuleCount:()=>1};vm.runInNewContext(src.slice(start,end),ctx);
+ const inverse={type:'inverse',width_mm:20,height_mm:12};ctx.applyElementBox(inverse,{x:4,y:6,w:42,h:18},{x:4,y:6,w:20,h:12});
+ assert.equal(inverse.x_mm,4);assert.equal(inverse.y_mm,6);assert.equal(inverse.width_mm,42);assert.equal(inverse.height_mm,18);
+});
+test('normal styled text placement scales ink while wrapped placement keeps a box',()=>{
+ const vm=require('vm'),src=fs.readFileSync(require.resolve('../gui/renderer'),'utf8'),start=src.indexOf('function applyElementBox('),end=src.indexOf('// Restituisce',start);const ctx={editing:{dpi:203,margin_mm:{}},designPaperBounds:()=>({minX:0,minY:0}),window:{},tableResizeBases:new WeakMap(),barcodeModuleCount:()=>1};vm.runInNewContext(src.slice(start,end),ctx);
+ const normal={type:'text',font_family:'Arial'};ctx.applyElementBox(normal,{x:1,y:2,w:30,h:12},{w:10,h:4},{sizeSingleLineText:true});assert.equal(normal.text_scale_x,3);assert.equal(normal.text_scale_y,3);assert.equal(normal.text_box_width_mm,undefined);
+ const wrapped={type:'text',font_family:'Arial',text_wrap:true};ctx.applyElementBox(wrapped,{x:1,y:2,w:30,h:12},{w:10,h:4});assert.equal(wrapped.text_box_width_mm,30);assert.equal(wrapped.text_box_height_mm,12);assert.equal(wrapped.text_scale_x,1);
 });

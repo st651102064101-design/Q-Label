@@ -6,6 +6,7 @@ const openingDocumentFromFile = ipcRenderer.sendSync('peek-launch-label-path') =
 const qlabelLaunch = {
   openingDocument: openingDocumentFromFile,
   suppressNewLabelWizard: openingDocumentFromFile,
+  newDocument: typeof process !== 'undefined' && Array.isArray(process.argv) && process.argv.includes('--qlabel-new-document'),
 };
 
 contextBridge.exposeInMainWorld('__QLABEL_OPENING_DOCUMENT__', openingDocumentFromFile);
@@ -24,7 +25,7 @@ contextBridge.exposeInMainWorld('zebra', {
   createTemplate: async json => {
     try{return await ipcRenderer.invoke('create-template',json);}
     catch(error){
-      if(String(error?.message||error).includes("No handler registered for 'create-template'"))return {ok:false,error:'Save your work and restart Q LABEL once to enable safe creation of new projects.'};
+      if(String(error?.message||error).includes("No handler registered for 'create-template'"))return {ok:false,error:'Save your work and restart Q-Label once to enable safe creation of new projects.'};
       throw error;
     }
   },
@@ -36,8 +37,6 @@ contextBridge.exposeInMainWorld('zebra', {
   copyTemplatePath: (file) => ipcRenderer.invoke('copy-template-path', file),
   listPrinters: () => ipcRenderer.invoke('list-printers'),
   printerPaperSources: name => ipcRenderer.invoke('printer-paper-sources',name),
-  openBarTenderTemplateCloud: () => ipcRenderer.invoke('open-bartender-template-cloud'),
-  ensureBarTenderLibraryBtw: (item) => ipcRenderer.invoke('ensure-bartender-library-btw', item),
   getInstalledFontFamilies: () => ipcRenderer.invoke('get-installed-font-families'),
   getPrinterResolution: async name => {
     try{return await ipcRenderer.invoke('get-printer-resolution',name);}
@@ -45,7 +44,7 @@ contextBridge.exposeInMainWorld('zebra', {
       // Renderer hot reload cannot install handlers in an already-running main process.
       if(String(error?.message||error).includes("No handler registered for 'get-printer-resolution'")){
         const match=String(name||'').match(/\b(\d{2,4})\s*dpi\b/i),dpi=match?Number(match[1]):null;
-        return{code:'APP_RESTART_REQUIRED',...(Number.isInteger(dpi)&&dpi>=72&&dpi<=2400?{dpi,source:'printer-name-fallback'}:{}),notice:dpi?`Using the selected printer queue's nominal resolution (${dpi} dpi). Save your label and restart Q LABEL to read its exact driver resolution.`:'Save your label and restart Q LABEL once to load printer driver support.'};
+        return{code:'APP_RESTART_REQUIRED',...(Number.isInteger(dpi)&&dpi>=72&&dpi<=2400?{dpi,source:'printer-name-fallback'}:{}),notice:dpi?`Using the selected printer queue's nominal resolution (${dpi} dpi). Save your label and restart Q-Label to read its exact driver resolution.`:'Save your label and restart Q-Label once to load printer driver support.'};
       }
       throw error;
     }
@@ -63,6 +62,7 @@ contextBridge.exposeInMainWorld('zebra', {
     detect: typeId => ipcRenderer.invoke('database-detect', typeId),
     listDatabases: request => ipcRenderer.invoke('database-list-databases', request),
     cancelLookup: request => ipcRenderer.invoke('database-cancel-lookup', request),
+    selectFile: request => ipcRenderer.invoke('database-select-file', request),
     pick: request => ipcRenderer.invoke('database-pick', request),
     pickConnectionFile: typeId => ipcRenderer.invoke('database-pick-connection-file', typeId),
     open: request => ipcRenderer.invoke('database-open', request),
@@ -98,6 +98,7 @@ contextBridge.exposeInMainWorld('zebra', {
     return ()=>ipcRenderer.removeListener('window-close-requested',listener);
   },
   setWindowTitle: (title) => ipcRenderer.send('sync-window-title', title),
+  setTitleBarTheme: theme => ipcRenderer.send('titlebar-theme', theme === 'dark' ? 'dark' : 'light'),
   getLaunchLabelPath: () => ipcRenderer.invoke('get-launch-label-path'),
   onOpenLabelDocument: (callback) => {
     const listener = (_event, payload) => callback(payload);
@@ -110,12 +111,18 @@ contextBridge.exposeInMainWorld('zebra', {
   serverStatus: () => ipcRenderer.invoke('server-status'),
   print: (payload) => ipcRenderer.invoke('print', payload),
   preparePrintJob: (payload) => ipcRenderer.invoke('prepare-print-job', payload),
-  prepareSourceInputs: async payload => {try{return await ipcRenderer.invoke('prepare-source-inputs',payload);}catch(error){return {ok:false,error:String(error.message).includes('No handler registered')?'Save your work and restart Q LABEL to enable external data sources.':error.message};}},
+  resetSourceSerialization: payload => ipcRenderer.invoke('reset-source-serialization', payload),
+  prepareSourceInputs: async payload => {try{return await ipcRenderer.invoke('prepare-source-inputs',payload);}catch(error){return {ok:false,error:String(error.message).includes('No handler registered')?'Save your work and restart Q-Label to enable external data sources.':error.message};}},
   chooseSourceFile: () => ipcRenderer.invoke('choose-source-file'),
   chooseSourceDirectory: () => ipcRenderer.invoke('choose-source-directory'),
   inspectSourceLibrary: path => ipcRenderer.invoke('inspect-source-library',{path}),
   compileSourceGs1: payload => ipcRenderer.invoke('compile-source-gs1',payload),
   printerMediaProfile: (payload) => ipcRenderer.invoke('printer-media-profile', payload),
+  printerDetect: (payload) => ipcRenderer.invoke('printer-detect', payload),
+  printerSetWidth: (payload) => ipcRenderer.invoke('printer-set-width', payload),
+  printDriver: (payload) => ipcRenderer.invoke('print-driver', payload),
+  writeCopiedObjects: (json) => ipcRenderer.sendSync('copied-objects-write', json) === true,
+  readCopiedObjects: () => ipcRenderer.sendSync('copied-objects-read'),
   printerInfo: (name) => ipcRenderer.invoke('print-printer-info', name),
   printerProperties: (payload) => ipcRenderer.invoke('print-printer-properties', payload),
   printerCache: (payload) => ipcRenderer.invoke('print-cache', payload),
@@ -124,9 +131,21 @@ contextBridge.exposeInMainWorld('zebra', {
     ipcRenderer.on('shortcut-new', listener);
     return () => ipcRenderer.removeListener('shortcut-new', listener);
   },
+  // A label finished in the wizard while another document is open opens in its own window.
+  openTemplateInNewWindow: (template) => ipcRenderer.invoke('open-template-in-new-window', template),
+  onOpenTemplateInWindow: (callback) => {
+    const listener = (_event, template) => callback(template);
+    ipcRenderer.on('open-template-in-window', listener);
+    return () => ipcRenderer.removeListener('open-template-in-window', listener);
+  },
   onPrintShortcut: (callback) => {
     const listener = () => callback();
     ipcRenderer.on('shortcut-print', listener);
     return () => ipcRenderer.removeListener('shortcut-print', listener);
+  },
+  onPrintPreviewShortcut: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('shortcut-print-preview', listener);
+    return () => ipcRenderer.removeListener('shortcut-print-preview', listener);
   },
 });

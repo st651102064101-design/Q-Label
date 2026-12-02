@@ -1,0 +1,9 @@
+# XML scalar records — 2026-11-05
+
+Source display version 0.1793, package 1.0.521. Repeated text-only or empty XML elements are offered as a separate selectable table, with values in #text; the pre-existing default table remains first and its values are preserved. Nested groups are combined in document order when the path contains a repeated group. Literal dots in new scalar table paths are encoded as %2E and percent signs as %25 so distinct paths do not collide. The existing 10,000-record limit applies.
+
+Focused XML and file-provider tests: 105 passed, zero failed or skipped; evidence: .loop/xml-scalar-focused-current.log. A differential check against the earlier importer used 192 generated XML documents and preserved existing table values and order. The rebuilt browser bundle was checked for scalar text and blank rows. Isolated Electron runtime tests --scalar, --empty and --nested passed with UTF-16 LE import, UTF-16 BE refresh and save/reopen; logs: .loop/xml-runtime-{scalar,empty,nested}.log. No physical printer job or customer file was tested.
+
+Limitations: select the scalar table rather than the retained legacy table to obtain separate rows. If a selected scalar table shrinks to one item, refresh rejects the missing table and retains its prior snapshot. A nested path with only singleton groups is not discovered as a child table. Parent-child joins are not inferred. No claim of complete BarTender compatibility.
+
+The preceding v0.1792 full basic suite reported 1,903 tests, 1,805 passed, 98 failed, zero cancelled or skipped; three legacy stages passed. The v0.1793 full basic suite completed: 1,948 tests, 1,850 passed, 98 failed, zero cancelled or skipped; three legacy stages passed. Seven other test files were absent from the documented inventory. Evidence: .loop/xml-scalar-basic-result.json and .loop/xml-scalar-basic.log. No full-suite pass is claimed.

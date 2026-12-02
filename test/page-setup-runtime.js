@@ -21,6 +21,11 @@ app.on('browser-window-created',(_event,win)=>{
         settings.unit=originalUnit;delete editing.unit;editing.page.enabled=originalPageEnabled;refreshEditorUI();drawEditorCanvas();
         document.getElementById('pageSetupOpen').click();await new Promise(resolve=>setTimeout(resolve,100));
         const dialog=document.getElementById('pageSetupDialog');if(!dialog.open)throw Error('Page Setup did not open');
+        const marginFixturePage=JSON.parse(JSON.stringify(editing.page));editing.page.left_mm=0;settings.unit='in';editing.unit='in';refreshPageSetup();document.getElementById('tabLayout').click();
+        const margin=document.getElementById('pageLeft');margin.focus();margin.value='0.0787';margin.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(resolve=>setTimeout(resolve,350));
+        if(!margin.checkValidity())throw Error('Four-decimal inch margin is invalid');
+        margin.blur();refreshPageSetup();if(margin.value!=='0.0787'||Math.abs(editing.page.left_mm-1.99898)>.00011)throw Error('Four-decimal inch margin was not retained: '+margin.value+' / '+editing.page.left_mm);
+        editing.page=marginFixturePage;settings.unit=originalUnit;delete editing.unit;refreshPageSetup();
         const setupMain=dialog.querySelector('.modal-preview-layout>main'),setupStyle=[...document.querySelectorAll('style')].map(style=>style.textContent).join('');
         if(getComputedStyle(setupMain).overflowY!=='auto'||!setupStyle.includes('#pageSetupDialog>.modal-preview-layout>main{')||!setupStyle.includes('scrollbar-width:none')||!setupStyle.includes('#pageSetupDialog>.modal-preview-layout>main::-webkit-scrollbar{display:none'))throw Error('Page Setup content scrollbar is not visually hidden while retaining scroll overflow');
         const setupPreview=dialog.querySelector('.modal-paper-preview svg'),setupBacking=setupPreview?.querySelector(':scope > rect:nth-of-type(2)'),setupTop=setupPreview?.querySelector('clipPath[id$="capTop"] rect'),setupBottom=setupPreview?.querySelector('clipPath[id$="capBottom"] rect');
@@ -70,8 +75,8 @@ app.on('browser-window-created',(_event,win)=>{
           const tab=stockTabs[index];tab.click();const panel=document.getElementById(tab.getAttribute('aria-controls'));
           if(tab.disabled||!panel||panel.hidden||!pattern.test(panel.textContent))throw Error('Stock guide tab is unavailable or encoding limitation is missing: '+tab.textContent);
         }
-        const wizard=document.getElementById('setupWizard'),wizardReason=document.getElementById(wizard.getAttribute('aria-describedby'));
-        if(!wizard||!wizard.disabled||!wizardReason||!/not available/i.test(wizardReason.textContent))throw Error('Wizard does not show an unavailable state');
+        const wizard=document.getElementById('setupWizard');
+        if(!wizard||wizard.disabled)throw Error('Wizard button is not available');
         const tray=document.getElementById('setupTraySource'),trayReason=document.getElementById(tray.getAttribute('aria-describedby'));
         if(!tray||!tray.disabled||!trayReason||!/not currently supported/i.test(trayReason.textContent))throw Error('Tray/source does not show a disabled reason');
         settings.printerProfiles={};refreshPageSetupCapabilities();

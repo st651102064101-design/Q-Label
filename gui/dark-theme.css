@@ -1,0 +1,62 @@
+﻿/* App chrome only: labels and print artwork keep their own colors. */
+body.dark .settings-nav-btn[aria-current="page"],
+body.dark .settings-nav-btn:hover {
+  background:#314159;
+  color:#f1f5f9;
+}
+body.dark #insertSidebar {
+  background:#172235!important;
+  border-right-color:#40516a!important;
+  color:#e2e8f0!important;
+}
+body.dark #insertSidebar .insert-sidebar-title {
+  background:#24344a!important;
+  color:#f1f5f9!important;
+  border-bottom-color:#40516a!important;
+}
+body.dark #insertSidebar .insert-tool,
+body.dark #insertSidebar .source-group-header,
+body.dark #insertSidebar .source-item,
+body.dark #insertSidebar .source-empty {
+  color:#e2e8f0!important;
+}
+body.dark #insertSidebar .insert-tool:hover,
+body.dark #insertSidebar .insert-tool:focus-visible,
+body.dark #insertSidebar .source-item:hover,
+body.dark #insertSidebar .source-item:focus-visible {
+  background:#314159!important;
+  color:#fff!important;
+}
+body.dark #sidebarDataFields .source-item.is-object-selected {
+  background:#16513c!important;
+  color:#effff4!important;
+}
+body.dark #insertSidebar .insert-sidebar-resizer:after {background:#94a3b8;}
+body.dark #insertSidebar .insert-tool svg {stroke:#e2e8f0;}
+body.dark #insertSidebar .insert-tool[data-add="inverse"] svg rect {fill:#cbd5e1;stroke:#e2e8f0;}
+body.dark #insertSidebar .insert-tool[data-add="inverse"] svg path {stroke:#172235;}
+
+/* The design canvas is a display-only view: the stored artwork and print SVG
+   retain their original colours. Keep selection handles outside this filter. */
+body.dark {--preview-workspace:#202833;}
+body.dark .preview-pane,body.dark .main {background:#202833!important;}
+body.dark #previewRuler,body.dark #previewLeftRuler {filter:invert(.85) hue-rotate(180deg);}
+body.dark .preview-zoom-control,
+body.dark .template-page-bar,
+body.dark .template-filmstrip-shell {background:#29384c!important;color:#edf2f7!important;border-color:#53657a!important;}
+body.dark .preview-zoom-control button {color:#edf2f7!important;}
+body.dark .preview-pane #previewZoomControl {background:#29384c!important;background-color:#29384c!important;color:#edf2f7!important;border-color:#53657a!important;box-shadow:none!important;}
+body.dark .preview-pane #previewZoomControl button {color:#edf2f7!important;}
+body.dark #canvasTextEditor {color:#eee!important;caret-color:#fff!important;}
+body.dark #canvasTextCaret > span {background:#fff!important;}
+body.dark .preview-scrollbar,body.dark .preview-scrollbar-corner {background:#273548!important;}
+body.dark .preview-scrollbar-thumb {background:#94a3b8!important;}
+
+/* v0.2021: text and surfaces that stayed light or low-contrast in Dark. */
+body.dark {color-scheme:dark;}
+body.dark #setupDone {background:#1e3a5f!important;border-color:#4f7cac!important;color:#e6f0fb!important;}
+body.dark #pageSetupDialog .setup-tab-label,body.dark #pageSetupDialog .setup-stock-tab-label,body.dark #pageSetupDialog [role=tab][aria-selected=true] {color:#86efac!important;}
+body.dark #pdDriverPrint {color:#93c5fd!important;border-color:#4f7cac!important;}
+body.dark .template-page-bar button,body.dark .template-page-tabs button,body.dark .template-page-more,body.dark .template-page-collapse-hide,body.dark .template-page-collapse-reveal {background:#29384c!important;color:#edf2f7!important;border-color:#53657a!important;}
+body.dark .template-page-add-control {background:#1f4d36!important;border-color:#3a7d5c!important;}
+body.dark .template-page-add-control button {background:#1f4d36!important;color:#e6fff0!important;}

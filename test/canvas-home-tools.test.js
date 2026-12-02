@@ -132,5 +132,40 @@ test('Data Edit text dismiss keeps the tool active unless Esc was used in the in
   assert.ok(start >= 0 && end > start);
   const block = source.slice(start, end);
   assert.match(block, /dataEditEscapeToSelect[\s\S]*returnToSelectAfterDataEdit/);
-  assert.match(block, /else window\.CanvasHomeTools\?\.syncButtons/);
+  assert.match(block, /else if\(clickToType\)window\.CanvasHomeTools\?\.syncButtons/);
+});
+
+test('Select commits typed Data Edit text instead of cancelling it', () => {
+  const dom = new JSDOM(
+    '<!doctype html><html><body><div id="previewFrame"></div><button class="canvas-select-tool-toggle"></button><textarea id="canvasTextEditor">saved text</textarea></body></html>',
+    { runScripts: 'outside-only' },
+  );
+  const w = loadTools(dom);
+  let commits = 0;
+  w.CanvasTextEditor = { commit() { commits++; w.document.getElementById('canvasTextEditor').remove(); } };
+  w.DataEditTool.setActive(true);
+  w.CanvasHomeTools.activateSelect({ focusPreview: false });
+  assert.equal(commits, 1, 'Select commits the active text editor once');
+  assert.equal(w.DataEditTool.isActive(), false);
+  dom.window.close();
+});
+
+test('Select leaves Data Edit before committing inline text so object commands never flash', () => {
+  const dom = new JSDOM(
+    '<!doctype html><html><body><div id="previewFrame"></div><button class="canvas-select-tool-toggle"></button><textarea id="canvasTextEditor">saved text</textarea></body></html>',
+    { runScripts: 'outside-only' },
+  );
+  const w = loadTools(dom);
+  const order = [];
+  const setActive = w.DataEditTool.setActive;
+  w.DataEditTool.setActive = function setActiveTracked(value, options) {
+    order.push(`data-edit:${value}`);
+    return setActive.call(this, value, options);
+  };
+  w.CanvasTextEditor = { commit() { order.push('commit'); w.document.getElementById('canvasTextEditor').remove(); } };
+  w.DataEditTool.setActive(true);
+  order.length = 0;
+  w.CanvasHomeTools.activateSelect({ focusPreview: false });
+  assert.deepEqual(order.slice(0, 2), ['data-edit:false', 'commit']);
+  dom.window.close();
 });

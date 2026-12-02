@@ -73,3 +73,14 @@ test('nested legacy serial sources reserve their dependency before the next job'
  const next=await prepare(payload,{}, {serialStore:store});assert.equal(resolve(doc.elements[0],next.dataList[0]),'0011');
  }finally{await fs.rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:40});}
 });
+
+
+test('large preview preserves serialized pages without compiling printer output',async()=>{
+ const doc=require('../gui/source-model').migrate({name:'large preview',width_mm:60,height_mm:30,dpi:203,elements:[{type:'barcode128',text:'00001',x_mm:2,y_mm:2,module_width:2,bar_height_mm:10}]}),id=doc.elements[0].dataSourceRefs[0];
+ doc.sourceDefinitions[id].transforms=[{kind:'serialization',method:'numeric',step:1}];
+ const payload={template:doc,copies:2,serialization:{enabled:true,count:5000},connection:{type:'ip',ip:'127.0.0.1'}},prepare=require('../lib/print-job').preparePrintJobAsync,resolve=require('../gui/object-data').resolve;
+ const preview=await prepare(payload,{}, {previewOnly:true});
+ assert.equal(preview.count,10000);assert.equal(preview.zpl,null);
+ for(const [index,value] of [[0,'00001'],[1,'00001'],[2,'00002'],[9999,'05000']])assert.equal(resolve(doc.elements[0],preview.dataList[index]),value);
+ const printed=await prepare({...payload,serialization:{enabled:true,count:3}});assert.ok(printed.zpl.includes(Buffer.from('^FD00003^FS')));
+});

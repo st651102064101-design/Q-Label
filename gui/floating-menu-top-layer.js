@@ -12,7 +12,7 @@
   function show(menu) {
     if (!menu) return;
     prepare(menu);
-    if (menu.parentNode !== document.body) document.body.append(menu);
+    if (!menu.isConnected) document.body.append(menu);
     menu.hidden = false;
     if (supportsPopover && menu.popover === 'manual') {
       try { menu.showPopover(); } catch (_) { /* already open */ }

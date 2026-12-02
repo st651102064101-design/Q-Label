@@ -12,5 +12,5 @@ test('NSIS installer custom script creates the application folder after director
   assert.doesNotMatch(nsh,/StrContains\.nsh/,'avoid duplicate StrContains include during uninstaller build');
   const pkg=JSON.parse(fs.readFileSync(path.join(__dirname,'../package.json'),'utf8'));
   assert.equal(pkg.build.nsis.include,'build/installer.nsh');
-  assert.match(pkg.build.win.artifactName,/Q Label Setup \$\{version\}/);
+  assert.match(pkg.build.win.artifactName,/Q-Label Setup \$\{version\}/);
 });

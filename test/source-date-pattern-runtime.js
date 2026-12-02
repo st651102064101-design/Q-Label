@@ -11,7 +11,7 @@ app.on('browser-window-created',(_event,win)=>{
       editing={name:'Date pattern fixture',width_mm:70,height_mm:40,dpi:203,elements:[{type:'text',text:'2021-01-01T00:00:00Z',x_mm:2,y_mm:2,width_mm:3,height_mm:4}]};refreshEditorUI();drawEditorCanvas();
       openObjectProperties(0);const modal=document.getElementById('objectProperties');[...modal.querySelectorAll('nav button')].find(b=>b.textContent==='Data Sources').click();
       [...modal.querySelectorAll('button')].find(b=>b.textContent==='Data Type').click();const kind=modal.querySelector('[name="type.kind"]');kind.value='date';kind.dispatchEvent(new Event('change',{bubbles:true}));
-      const pattern=modal.querySelector('[name="type.pattern"]');pattern.value="vvvv-'W'VV-u";pattern.dispatchEvent(new Event('input',{bubbles:true}));const timezone=modal.querySelector('[name="type.timeZone"]');timezone.value='UTC';timezone.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(r=>setTimeout(r,100));
+      const pattern=modal.querySelector('[name="type.pattern"]');pattern.value="vvvv-'W'VV-u";pattern.dispatchEvent(new Event('input',{bubbles:true}));const timezone=modal.querySelector('[name="type.timeZone"]');timezone.value='UTC';timezone.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,100));
       if(!modal.querySelector('.op-preview').textContent.includes('2020-W53-5'))throw Error('Date pattern preview did not refresh');
       modal.querySelector('[data-action="ok"]').click();await new Promise(r=>setTimeout(r,100));if(modal.open)throw Error('Properties failed to commit');
       const value=ObjectData.resolve(editing.elements[0],sampleData(editing));if(value!=='2020-W53-5')throw Error('Wrong filter result '+value);

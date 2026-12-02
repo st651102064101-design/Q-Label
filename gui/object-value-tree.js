@@ -36,6 +36,11 @@
     if(['shape','polygon','inverse'].includes(type))return 'shape';
     return 'object';
   }
+  function caption(element,index,document={}){
+    const refs=element?.dataSourceRefs;
+    const source=Array.isArray(refs)&&refs.length===1?document.sourceDefinitions?.[refs[0]]:null;
+    return String(source?.name||element?.label||((element?.type||'Object')+' '+(index+1)));
+  }
   function createIcon(document,type){
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS('http://www.w3.org/2000/svg','path'),name=paths[type]||paths.object;
     svg.setAttribute('viewBox','0 0 16 16');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');svg.classList.add('source-object-icon');svg.dataset.objectIcon='';svg.dataset.iconType=type;
@@ -49,13 +54,13 @@
     const row=Number.isInteger(Number(index))&&Number(index)>=0?host?.querySelector('[data-object-value-index="'+Number(index)+'"]'):null;
     if(row&&typeof window!=='undefined')window.DataSourcesUI?.selectSidebarHighlight?.(row);
   }
-  function decorate(host,elements,selectedIndex=-1){
+  function decorate(host,elements,selectedIndex=-1,document={}){
     const group=host?.querySelector('.source-group[data-group="Object Values"]');if(!group)return 0;
     let count=0;
     for(const row of group.querySelectorAll('.source-item[data-source-field^="object."]')){
       const index=Number(row.dataset.sourceField.slice('object.'.length)),element=elements?.[index];if(!Number.isInteger(index)||!element)continue;
       const iconKind=kind(element);if(!row.querySelector(':scope > svg[data-object-icon]'))row.prepend(createIcon(host.ownerDocument,iconKind));
-      row.dataset.objectValueIndex=String(index);row.dataset.objectValueType=iconKind;row.setAttribute('aria-label','Select object '+(element.label||`${element.type} ${index+1}`));
+      row.dataset.objectValueIndex=String(index);row.dataset.objectValueType=iconKind;row.setAttribute('aria-label','Select object '+caption(element,index,document));
       row.title='Click to select. Drag to use this object value.';row.draggable=true;count++;
     }
     setSelected(group,selectedIndex);return count;
@@ -87,6 +92,17 @@
       const index=Number(row.dataset.objectValueIndex);if(Number.isInteger(index))selectObject(index);
     });return true;
   }
-      window.DataSourcesUI?.selectSidebarHighlight?.(row);
-  return {kind,createIcon,decorate,setSelected,bind};
+  // Objects whose value can be bound: text, barcodes and SVG graphics. Boxes and plain shapes carry no value.
+  function listsElement(element){
+    if(!element||typeof element!=='object')return false;
+    return 'text' in element||!!element.barcode_spec||(element.source_format==='svg'&&!!element.svg_data);
+  }
+  // The Object Values list holds only objects that were given a name (the Name of their data source, or a name on the object itself).
+  // An object whose Name is <none> is not listed.
+  function isNamed(element,document={}){
+    const refs=element?.dataSourceRefs;
+    if(String(element?.name||'').trim()!=='')return true;
+    return Array.isArray(refs)&&refs.some(ref=>String(document.sourceDefinitions?.[ref]?.name||'').trim()!=='');
+  }
+  return {caption,kind,createIcon,decorate,setSelected,bind,listsElement,isNamed};
 });

@@ -1,13 +1,16 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const guides=require('../gui/stock-guides');
-test('antenna catalogue contains twelve original distinct source-bound images',()=>{
- assert.equal(guides.catalog.length,12);assert.equal(new Set(guides.catalog.map(x=>x.id)).size,12);
- for(const item of guides.catalog){assert.match(item.source_sha256,/^[a-f0-9]{64}$/);assert.ok(item.width_mm>0&&item.height_mm>0);assert.match(item.src,/^assets\/rfid\/.+\.png$/);}
+test('antenna catalogue ships only independently authored Q-Label schematic',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ assert.equal(guides.catalog.length,1);const item=guides.catalog[0];assert.equal(item.guide_only,true);assert.equal(item.id,'generic');assert.equal(item.source_path,undefined);
+ const bytes=fs.readFileSync(path.join(__dirname,'../gui',item.src),'utf8');assert.match(bytes,/<svg/);assert.match(bytes,/Q-Label/);assert.doesNotMatch(bytes,/Seagull|BarTender/i);
+ assert.deepEqual(JSON.parse(fs.readFileSync(path.join(__dirname,'../gui/assets/rfid/catalog.json'),'utf8')),guides.catalog);
+ assert.equal(fs.readdirSync(path.join(__dirname,'../gui/assets/rfid')).filter(x=>/\.png$/i.test(x)).length,0);
 });
-test('packaged antenna PNGs match the retained manifest hashes and physical source frames',()=>{
- const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{PNG}=require('pngjs');
- for(const item of guides.catalog){const bytes=fs.readFileSync(path.join(__dirname,'../gui',item.src));assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),item.png_sha256);const png=PNG.sync.read(bytes),scale=768/Math.max(item.width_mm,item.height_mm);assert.ok(Math.abs(png.width-item.width_mm*scale)<=1,item.id+' width');assert.ok(Math.abs(png.height-item.height_mm*scale)<=1,item.id+' height');}
+test('legacy antenna selection falls back to generic guide without losing settings',()=>{
+ const stock={rfid_antenna:{enabled:true,image_id:'ad-210',method:'manual',width_mm:20,height_mm:10}};const before=JSON.stringify(stock);
+ assert.match(guides.render({stock},100,60),/qlabel-guide\.svg/);assert.equal(JSON.stringify(stock),before);
 });
 test('nine anchors and independent origin offsets position antenna without mutating settings',()=>{
  for(const [anchor,ax,ay] of [['top-left',0,0],['top-center',.5,0],['top-right',1,0],['center-left',0,.5],['center',.5,.5],['center-right',1,.5],['bottom-left',0,1],['bottom-center',.5,1],['bottom-right',1,1]]){

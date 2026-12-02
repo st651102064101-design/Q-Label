@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Q Label</title>
+  <title>Q-Label</title>
   <style>
     :root {
       --bg: #eef1f5; --card: #fff; --border: #d8dee6; --text: #1f2933; --muted: #6b7280;
@@ -448,18 +448,23 @@ body.resizing-insert-sidebar,body.resizing-insert-sidebar *{cursor:ns-resize!imp
 </style>
   <link rel="stylesheet" href="history-button-state.css" />
   <link rel="stylesheet" href="focus-appearance.css">
+  <link rel="stylesheet" href="hide-disabled-tools.css">
 <link rel="stylesheet" href="object-properties-modern.css">
 <link rel="stylesheet" href="object-properties-symbology.css">
+<link rel="stylesheet" href="dark-theme.css">
 </head>
 <body>
 <div id="startupHomeSkeleton" role="status" aria-label="Loading projects" aria-busy="true"><header><span class="sk-brand"><i style="width:24px;height:24px"></i><i style="width:120px;height:14px"></i></span></header><main><i style="width:110px;height:10px"></i><i style="width:440px;max-width:90%;height:30px;margin-top:18px"></i><i style="width:330px;max-width:80%;height:12px;margin-top:16px"></i><div class="sk-actions"><div><i class="sk-ico"></i><span><i style="width:130px;height:13px"></i><i style="width:170px;height:9px;margin-top:9px"></i></span></div><div><i class="sk-ico"></i><span><i style="width:95px;height:13px"></i><i style="width:190px;height:9px;margin-top:9px"></i></span></div></div><div class="sk-section"><i style="width:130px;height:18px"></i><span class="sk-section-end"><i class="sk-toggle"></i><i style="width:112px;height:14px"></i></span></div><div class="sk-list-heading"><i></i><i></i></div><div class="sk-projects" aria-live="polite"></div><footer><i style="width:170px;height:12px"></i><i style="width:90px;height:12px"></i></footer></main></div>
 <style>#startupHomeSkeleton{position:fixed;inset:0;z-index:9000;background:#eef1f5;overflow:hidden}#startupHomeSkeleton>header{height:58px;background:white;border-bottom:1px solid #d8dee6;display:flex;justify-content:space-between;align-items:center;padding:0 28px}#startupHomeSkeleton>main{max-width:1080px;margin:auto;padding:48px 38px 24px}#startupHomeSkeleton i{display:block;border-radius:3px;background:#dce3eb}.sk-actions{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:28px}.sk-actions>div{height:75px;border:1px solid #d8dee6;border-left:4px solid #b3ccd9;border-radius:6px;background:white}.sk-projects{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:12px;margin-top:14px}.sk-project{min-height:106px;background:white;border:1px solid #d8dee6;border-radius:6px}.sk-empty{grid-column:1/-1;min-height:71px;display:grid;place-items:center;padding:20px;border:1px dashed #d8dee6;border-radius:6px;color:#6b7280;text-align:center}#startupHomeSkeleton .sk-section{display:flex;justify-content:space-between;align-items:center;margin-top:34px;margin-bottom:13px;height:34px}#startupHomeSkeleton .sk-list-heading{grid-template-columns:minmax(0,1fr) 150px;gap:12px;display:none;grid-template-columns:1fr 85px;gap:12px;padding:4px 38px 7px 58px;height:25px;box-sizing:border-box}#startupHomeSkeleton .sk-list-heading i{width:70px;height:10px}#startupHomeSkeleton[data-view=list] .sk-list-heading{display:grid}#startupHomeSkeleton[data-view=list] .sk-projects{display:block;margin-top:10px}#startupHomeSkeleton[data-view=list] .sk-project{box-sizing:border-box;display:grid;grid-template-columns:40px minmax(0,1fr) 150px;gap:12px;align-items:center;min-height:62px;padding:8px 38px 8px 6px;background:transparent;border:0;border-bottom:1px solid #d8dee6;border-radius:0}#startupHomeSkeleton .sk-thumb{width:38px;height:38px}#startupHomeSkeleton .sk-title{width:100px;max-width:90%;height:11px}#startupHomeSkeleton .sk-subtitle{width:145px;max-width:90%;height:9px;margin-top:6px}#startupHomeSkeleton .sk-date{width:64px;max-width:100%;height:10px}#startupHomeSkeleton[data-view=grid] .sk-projects{margin-top:20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:12px}#startupHomeSkeleton[data-view=grid] .sk-project{height:143px;padding:10px 12px;box-sizing:border-box}#startupHomeSkeleton footer{margin-top:40px;padding-top:18px;border-top:1px solid #d8dee6}#startupHomeSkeleton .sk-brand{display:flex;align-items:center;gap:10px}#startupHomeSkeleton .sk-actions>div{display:grid;grid-template-columns:50px 1fr;align-items:center;padding:0 18px 0 14px;box-sizing:border-box}#startupHomeSkeleton .sk-ico{width:20px;height:20px;border-radius:50%}#startupHomeSkeleton .sk-actions>div>span{display:block}#startupHomeSkeleton .sk-section-end{display:flex;align-items:center;gap:26px}#startupHomeSkeleton .sk-toggle{width:64px;height:30px;border-radius:6px}#startupHomeSkeleton footer{display:flex;justify-content:space-between;align-items:center}#startupHomeSkeleton i{background:linear-gradient(100deg,#dce3eb 30%,#f1f5f9 50%,#dce3eb 70%) 0 0/250% 100%;animation:homeSkeletonShimmer 1.4s linear infinite}.sk-actions>div,.sk-project{background:linear-gradient(100deg,#fff 35%,#f1f5f9 50%,#fff 65%) 0 0/250% 100%;animation:homeSkeletonShimmer 1.4s linear infinite}@keyframes homeSkeletonShimmer{from{background-position:120% 0}to{background-position:-120% 0}}@media(prefers-reduced-motion:reduce){#startupHomeSkeleton i,.sk-actions>div,.sk-project{animation:none}}@media(max-width:650px){.sk-actions{grid-template-columns:1fr}#startupHomeSkeleton[data-view=list] .sk-project{grid-template-columns:40px minmax(0,1fr) 85px}#startupHomeSkeleton .sk-list-heading{grid-template-columns:minmax(0,1fr) 85px}}</style>
-<script>(()=>{const frame=document.getElementById("previewFrame");if(window.__QLABEL_OPENING_DOCUMENT__){document.getElementById("startupHomeSkeleton")?.remove();document.documentElement.classList.add("qlabel-open-document");window.__QLABEL_PRELOADED_DOCUMENT_PROMISE__=window.zebra?.getLaunchLabelPath?.().catch(()=>null).then(async path=>{if(!path)return null;const absPath=String(path).trim();const file=absPath.split(/[/\\]/).pop();if(!file)return null;try{const json=await window.zebra.loadTemplateFromPath?.(absPath)||await window.zebra.loadTemplateRaw(file);return{path:absPath,file,json};}catch(error){return{path:absPath,file,error};}});return;}frame?.classList.remove("preview-loading");frame?.removeAttribute("aria-busy");document.documentElement.classList.add("qlabel-startup-home");})();</script>
+<script>(()=>{const frame=document.getElementById("previewFrame");if(window.__QLABEL_OPENING_DOCUMENT__){document.getElementById("startupHomeSkeleton")?.remove();document.documentElement.classList.add("qlabel-open-document");window.__QLABEL_PRELOADED_DOCUMENT_PROMISE__=window.zebra?.getLaunchLabelPath?.().catch(()=>null).then(async path=>{if(!path)return null;const absPath=String(path).trim();const file=absPath.split(/[/\\]/).pop();if(!file)return null;try{const json=await window.zebra.loadTemplateFromPath?.(absPath)||await window.zebra.loadTemplateRaw(file);return{path:absPath,file,json};}catch(error){return{path:absPath,file,error};}});return;}// A reload for a source change reopens the open label, so do not cover the window with the project-chooser skeleton meanwhile.
+let reopening=false;try{const raw=sessionStorage.getItem("qlabel.hotReloadRestore"),found=raw&&/^\{"time":(\d+)/.exec(raw);reopening=!!found&&Date.now()-Number(found[1])<120000;}catch(error){}
+if(reopening){document.getElementById("startupHomeSkeleton")?.remove();return;}
+frame?.classList.remove("preview-loading");frame?.removeAttribute("aria-busy");document.documentElement.classList.add("qlabel-startup-home");})();</script>
   <div class="app">
     <!-- SIDEBAR -->
     <aside class="sidebar">
       <div class="sidehead">
-        <h1>🏷️ Q Label <small id="sidebarVersion" style="font-size:11px;font-weight:400;"></small></h1>
+        <h1>🏷️ Q-Label <small id="sidebarVersion" style="font-size:11px;font-weight:400;"></small></h1>
         <button class="icon-btn" id="settingsBtn" data-i18n-title="title.settings" title="Settings" aria-label="Settings"><svg data-icon="settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 3h5l.5 2.4 1.6.9 2.3-.8 2.5 4.3-1.8 1.6v1.8l1.8 1.6-2.5 4.3-2.3-.8-1.6.9-.5 2.4h-5L9 19.2l-1.6-.9-2.3.8-2.5-4.3 1.8-1.6v-1.8L2.6 9.8l2.5-4.3 2.3.8L9 5.4z"/><circle cx="12" cy="12" r="3.2"/></svg></button>
         <button class="icon-btn" id="helpBtn" data-i18n-title="title.help" title="Keyboard shortcuts">⌨️</button>
         <button class="icon-btn" id="themeBtn" data-i18n-title="title.theme" title="Light/dark theme">🌙</button>
@@ -510,7 +515,7 @@ body.resizing-insert-sidebar,body.resizing-insert-sidebar *{cursor:ns-resize!imp
         <dialog id="shareExportDialog" aria-labelledby="shareExportTitle">
           <div class="share-export-head"><h2 id="shareExportTitle">Share / Export</h2><p>Choose a file format for this label.</p></div>
           <div class="share-export-options">
-            <button type="button" data-share-format="json"><span>📄</span><span><strong>Q LABEL template</strong><small>JSON · editable template</small></span></button>
+            <button type="button" data-share-format="json"><span>📄</span><span><strong>Q-Label template</strong><small>JSON · editable template</small></span></button>
             <button type="button" data-share-format="svg"><span>◇</span><span><strong>SVG vector image</strong><small>SVG · scalable artwork</small></span></button>
             <button type="button" data-share-format="png"><span>🖼</span><span><strong>Print image</strong><small>PNG · high resolution</small></span></button>
           </div>
@@ -535,7 +540,7 @@ body.resizing-insert-sidebar,body.resizing-insert-sidebar *{cursor:ns-resize!imp
 <p class="mini">Set the physical paper size, label layout, margins, and label size. All dimensions use the system measurement unit.</p>
 <div class="row"><div class="field"><label>Paper width</label><input id="pageW" type="number" min="0.01" step="any" /></div><div class="field"><label>Paper height</label><input id="pageH" type="number" min="0.01" step="any" /></div></div>
 <div class="row"><div class="field"><label>Rows</label><input id="pageRows" type="number" min="1" max="100" step="1" /></div><div class="field"><label>Columns</label><input id="pageCols" type="number" min="1" max="100" step="1" /></div></div>
-<h3>Margins</h3><div class="row"><div class="field"><label>Top margin</label><input id="pageTop" type="number" min="0" step="0.01" /></div><div class="field"><label>Bottom margin</label><input id="pageBottom" type="number" min="0" step="0.01" /></div><div class="field"><label>Left margin</label><input id="pageLeft" type="number" min="0" step="0.01" /></div><div class="field"><label>Right margin</label><input id="pageRight" type="number" min="0" step="0.01" /></div></div>
+<h3>Margins</h3><div class="row"><div class="field"><label>Top margin</label><input id="pageTop" type="number" min="0" step="0.0001" /></div><div class="field"><label>Bottom margin</label><input id="pageBottom" type="number" min="0" step="0.0001" /></div><div class="field"><label>Left margin</label><input id="pageLeft" type="number" min="0" step="0.0001" /></div><div class="field"><label>Right margin</label><input id="pageRight" type="number" min="0" step="0.0001" /></div></div>
 <h3 id="pageGapHeading">Gap / Pitch</h3><div class="row" id="pageGapRow"><div class="field" id="pageGapXField"><label>Horizontal gap</label><input id="pageGapX" type="number" min="0" step="0.01" /></div><div class="field" id="pageGapYField"><label>Vertical gap</label><input id="pageGapY" type="number" min="0" step="0.01" /></div></div>
 <h3>Template size (automatic)</h3><div class="row"><div class="field"><label data-i18n="ed.width">Width</label><input type="number" id="edW" step="0.1" /></div><div class="field"><label data-i18n="ed.height">Height</label><input type="number" id="edH" step="0.1" /></div><input id="pageTemplateManual" type="checkbox" hidden /></div>
 <div class="toolbar" style="margin-top:12px;gap:8px"><button class="ghost" id="pagePreset">2.5 × 2.5 in paper</button><button class="ghost" id="pageFit">Fit template size to layout</button></div>
@@ -661,6 +666,7 @@ body.resizing-insert-sidebar,body.resizing-insert-sidebar *{cursor:ns-resize!imp
             </div>
             <p class="mini" data-i18n="set.printNote" style="color:var(--muted);margin:4px 0 12px;">Empty darkness/speed = use the printer or template settings. Applies to ZPL.</p>
             <div class="field"><label>Vertical print offset (mm)</label><input type="number" id="setVerticalOffset" min="-5" max="5" step="0.1" value="1.2" /><p class="mini" style="margin:4px 0 0;color:var(--muted);">Positive moves the print down; negative moves it up. Saved separately for each printer. Default: +1.2 mm.</p></div>
+            <div class="field"><label>Horizontal print offset (mm)</label><input type="number" id="setHorizontalOffset" min="-5" max="5" step="0.1" value="0" /><p class="mini" style="margin:4px 0 0;color:var(--muted);">Positive moves the print right; negative moves it left. Saved separately for each printer and applied to every label size.</p></div>
           </section>
           <section class="settings-panel" data-settings-panel="editor" hidden>
             <label class="checkbox"><input type="checkbox" id="setAutoSave" /> <span>Save changes automatically</span></label>
@@ -692,7 +698,7 @@ body.resizing-insert-sidebar,body.resizing-insert-sidebar *{cursor:ns-resize!imp
         </div>
       </div>
       <div class="settings-shell-footer">
-        <p class="mini" id="appVersion" style="color:var(--muted);margin:0;">Q Label</p>
+        <p class="mini" id="appVersion" style="color:var(--muted);margin:0;">Q-Label</p>
       </div>
     </div>
   </div>
@@ -749,22 +755,24 @@ body.resizing-insert-sidebar,body.resizing-insert-sidebar *{cursor:ns-resize!imp
   </div>
 
   <script>(()=>{if(!window.__QLABEL_OPENING_DOCUMENT__)return;const show=()=>{const frame=document.getElementById("previewFrame");if(frame){frame.classList.remove("preview-loading");frame.removeAttribute("aria-busy");}const ev=document.getElementById("editorView");if(ev)ev.style.display="block";const pc=document.getElementById("previewControls");if(pc)pc.style.display="flex";const ph=document.getElementById("previewHint");if(ph)ph.style.display="block";const home=document.getElementById("projectHome");if(home)home.hidden=true;};if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",show);else show();})();</script>
-  <script src="clipboard-policy.js"></script>
+  <script src="font-policy.js"></script>
+<script src="clipboard-policy.js"></script>
   <script src="i18n.js"></script>
   <script src="barcode.js"></script>
   <script src="object-layout.js"></script>
   <script src="picture-color.js"></script>
   <script src="barcode-element.js"></script>
+<script src="line-artwork.js"></script>
 <script src="line-dash.js"></script>
 <script src="line-compound.js"></script>
 <script src="line-menus.js"></script>
 <script src="tool-menus.js"></script>
 <script src="picture-scanner-camera.js"></script>
 <script src="ribbon-color-icons.js"></script>
-<script src="color-picker.js"></script>
 <script src="svg-artwork.js"></script>
 <script src="preview.js"></script>
   <script src="text-range-format.js"></script>
+  <script src="text-script-tools.js"></script>
   <script src="source-model.js"></script>
   <script src="number-format.js"></script>
   <script src="source-types.js"></script>
@@ -773,10 +781,15 @@ body.resizing-insert-sidebar,body.resizing-insert-sidebar *{cursor:ns-resize!imp
   <script src="print-job-fields.js"></script>
   <script src="source-session.js"></script>
   <script src="object-data-sources-ui.js"></script>
+  <script src="print-condition.js"></script>
   <script src="object-property-values.js"></script>
 <script src="object-data.js"></script>
+<script src="rfid-encoder.js"></script>
+<script src="rfid-properties.js"></script>
+<script src="text-runs.js"></script>
   <script src="bitmap.js"></script>
   <script src="print-geometry.js"></script>
+  <script src="template-scaling.js"></script>
   <script src="object-distance-guides.js"></script>
   <script src="design-grid.js"></script>
   <script src="page-gap.js"></script>
@@ -811,8 +824,6 @@ body.resizing-insert-sidebar,body.resizing-insert-sidebar *{cursor:ns-resize!imp
   <script src="project-printer-selection.js"></script>
   <script src="svg-import-size.js"></script>
   <script src="startup-performance.js"></script>
-  <script src="draft-library-layout.js"></script>
-  <script src="draft-sheet.js"></script>
   <script src="design-panels.js"></script>
   <script src="keyboard-physical-key.js"></script>
   <script src="data-edit-tool.js"></script>
@@ -883,7 +894,7 @@ body.resizing-insert-sidebar,body.resizing-insert-sidebar *{cursor:ns-resize!imp
 .edbar .ribbon-quick-button:disabled:hover{background:transparent!important;border-color:transparent!important;color:#aab2bd!important}
 div.ribbon-file-menu button:focus:not([role="tab"]),div.ribbon-file-menu button:focus-visible:not([role="tab"]){outline:0!important;outline-offset:0!important;border:0!important;box-shadow:none!important}
 .table-cell-editor{box-sizing:border-box!important;min-height:0!important;max-height:none!important;background:transparent!important;border:1px solid #16a34a!important;border-radius:0!important;outline:0!important;box-shadow:none!important;resize:none!important;overflow:hidden!important}
-.edbar .ribbon-command.snap-grid-toggle.is-active:not(:hover),.edbar .ribbon-command.snap-grid-toggle:focus:not(:hover){border-color:transparent!important;outline:none!important}
+.edbar .ribbon-command.snap-grid-toggle.is-active:not(:hover){border-color:transparent!important;color:#15803d!important;background:color-mix(in srgb,#16a34a 9%,var(--card,#fff))!important;box-shadow:none!important;outline:none!important}.edbar .ribbon-command.snap-grid-toggle:focus:not(:hover):not(.is-active){border-color:transparent!important;outline:none!important}
 .edbar .ribbon-command.snap-grid-toggle:hover{border-color:var(--accent)!important;outline:none!important}
 </style>
 </body>

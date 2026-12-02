@@ -8,7 +8,7 @@ const { JSDOM } = require('jsdom');
 
 function fixture(collapsed = false) {
   const dom = new JSDOM(
-    `<body><div class="edbar" id="editorRibbon"></div><div class="preview-pane"><div id="previewFrame" style="width:800px;height:600px"><canvas id="previewRuler" data-pointer-top="48"></canvas></div></div></body>`,
+    `<body class="ruler-fixed"><div class="edbar" id="editorRibbon"></div><div class="preview-pane"><div id="previewFrame" style="width:800px;height:600px"><canvas id="previewRuler" data-pointer-top="48"></canvas></div></div></body>`,
     { runScripts: 'outside-only', pretendToBeVisual: true }
   );
   const { window } = dom;
@@ -64,9 +64,12 @@ test('ribbon hide chevron sits below ruler clearance and shows on ribbon or full
   } finally { dom.window.close(); }
 });
 
-test('measureNavBar respects is-navbar-collapsed instead of forcing ribbon visible', () => {
+test('measureNavBar follows the measured ribbon height and the collapsed ribbon stays visible', () => {
   const source = fs.readFileSync(path.join(__dirname, '../gui/workspace-modals.js'), 'utf8');
-  assert.match(source, /is-navbar-collapsed/);
+  const html = fs.readFileSync(path.join(__dirname, '../gui/index.html'), 'utf8');
+  assert.match(source, /--visible-navbar-height/);
+  assert.match(source, /navBar\.getBoundingClientRect\(\)/, 'height comes from layout, not a constant');
+  assert.match(html, /\.edbar\.is-navbar-collapsed\{[^}]*visibility:visible!important/, 'collapsed ribbon keeps its quick-access row visible');
   assert.match(source, /navbar-collapsed-changed/);
 });
 
@@ -80,7 +83,11 @@ test('collapse and reveal ribbon preserve settings', () => {
     assert.equal(window.settings.navbarCollapsed, true);
     assert.equal(hide.hidden, true);
     assert.equal(reveal.hidden, false);
-    assert.equal(window.document.documentElement.style.getPropertyValue('--visible-navbar-height').trim(), '0px');
+    // Only the quick-access row stays when collapsed, so the reserved height follows the measured layout.
+    nav.getBoundingClientRect = () => ({ left: 100, top: 8, width: 800, height: 36, right: 900, bottom: 44 });
+    window.NavbarCollapse.setCollapsed(nav, hide, reveal, true, false);
+    assert.equal(window.document.documentElement.style.getPropertyValue('--visible-navbar-height').trim(), '36px');
+    nav.getBoundingClientRect = () => ({ left: 100, top: 8, width: 800, height: 118, right: 900, bottom: 126 });
     move(500, bandTop + 10);
     reveal.click();
     assert.equal(nav.classList.contains('is-navbar-collapsed'), false);

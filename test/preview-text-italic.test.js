@@ -51,18 +51,19 @@ test('text background width grows with single-line ink when wrap is off', () => 
   assert.match(source, /function textBackgroundViewInkNudgeMm\(style,fontSizeMm,family,text\)/);
   assert.match(source, /textBackgroundViewInkNudgeEligible\(el,l,text,bg\)/);
   assert.match(source, /viewInkNudge\.dx/);
-  assert.match(source, /ink\.yAdj\*\.16\+fontMm\*\.155/);
+  // The view nudge is horizontal only: the vertical term (ink.yAdj*.16+fontMm*.155) was dropped, so dy stays 0.
+  assert.match(source, /dx:-Math\.max\(0,fontMm\*\.074\+pad\.left\*\.066\),\s*dy:0,/);
   assert.match(source, /dx:-Math\.max\(0,fontMm\*\.074\+pad\.left\*\.066\)/);
   assert.match(source, /zebraViewNudge\.dx/);
   assert.match(source, /i===0\?bgInkDy:0/);
-  assert.match(source, /const frame=textSelectionFrameVerticalBox\(l\.fontSize,content\.yAdj,content\.h,l\.offset,chrome\)/);
+  assert.match(source, /const frame=textSelectionFrameVerticalBox\(l\.fontSize,content\.yAdj,content\.h,l\.offset,null\)/);
   assert.match(source, /const bgRect=formattedTextBackgroundRect\(el,l,x,bgBox\)/);
   assert.match(source, /formattedTextBackgroundBox\(el,l,text\)/);
   assert.match(source, /TEXT_SELECTION_CHROME_OUTSET_EM=\.075/);
   assert.match(source, /chromeOutset:chrome,w/);
   assert.match(source, /x-bgBox\.leftPad-chrome,w/);
   assert.match(source, /textVerticalContentBoxMm\(style,fontSizeMm,family,text,symmetricPadMm\)/);
-  assert.match(source, /const content=textVerticalContentBoxMm\(el,l\.fontSize,l\.family,l\.lines\[0\],chrome\)/);
+  assert.match(source, /const content=textVerticalContentBoxMm\(el,l\.fontSize,l\.family,l\.lines\[0\],null\)/);
   assert.match(source, /ink\.yAdj-p-stroke,bodyBottom=ink\.yAdj\+ink\.h\+p\+stroke/);
   assert.match(source, /bg!=='none'&&textShowsBackground\(text\)\?`<rect data-text-background="true"/);
 });

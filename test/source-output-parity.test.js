@@ -50,7 +50,7 @@ test('native QR and Data Matrix prepare matrices from the original binary bytes'
     const fs=require('node:fs'),{JSDOM}=require('jsdom'),dom=new JSDOM('<body></body>',{runScripts:'dangerously'}),w=dom.window;w.ObjectData=ObjectData;w.eval(fs.readFileSync(require.resolve('../gui/preview'),'utf8'));
     const svg=new w.DOMParser().parseFromString('<svg>'+w.LabelPreview.renderElement(element,203,data,{})+'</svg>','image/svg+xml');
     assert.equal(svg.querySelectorAll('rect[fill="#111"]').length,matrix.data.filter(Boolean).length,type+' preview renders the same matrix');
-    const canvasBytes=Buffer.alloc(stride*side),ctx={fillStyle:'',fillRect(x,y,width,height){if(this.fillStyle!=='#111')return;for(let row=Math.max(0,y);row<Math.min(side,y+height);row++)for(let column=Math.max(0,x);column<Math.min(side,x+width);column++)canvasBytes[row*stride+(column>>3)]|=0x80>>(column&7);},strokeRect(){throw Error('Prepared matrix must not use a placeholder');}};
+    const canvasBytes=Buffer.alloc(stride*side),ctx={fillStyle:'',save(){},restore(){},translate(){},rotate(){},scale(){},beginPath(){},closePath(){},rect(){},clip(){},setTransform(){},fillRect(x,y,width,height){if(this.fillStyle!=='#111')return;for(let row=Math.max(0,y);row<Math.min(side,y+height);row++)for(let column=Math.max(0,x);column<Math.min(side,x+width);column++)canvasBytes[row*stride+(column>>3)]|=0x80>>(column&7);},strokeRect(){throw Error('Prepared matrix must not use a placeholder');}};
     w.HTMLCanvasElement.prototype.getContext=()=>ctx;w.LabelPreview.rasterizeCanvas(doc,data,null,{});assert.deepEqual(canvasBytes,expectedBytes,type+' canvas pixels equal the printed graphic');dom.window.close();
   }
 });
