@@ -26,6 +26,15 @@
       return;
     }
     input.dataset.spinnerHoldBound = 'true';
+    // Keyboard Up/Down goes through the same step, so the browser's own step (1 for step="any") never applies.
+    input.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      event.preventDefault();
+      stepBy(input, event.key === 'ArrowUp' ? 1 : -1);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
     input.addEventListener('pointerdown', event => {
       if (event.button !== 0 || event.pointerType === 'touch') return;
       const rect = input.getBoundingClientRect();
