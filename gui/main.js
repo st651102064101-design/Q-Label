@@ -451,10 +451,12 @@ function showStartupSplash() {
   try {
     splashWindow = new BrowserWindow({
       width: 420, height: 270, frame: false, transparent: true, resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
-      show: true, center: true, skipTaskbar: true, focusable: false, backgroundColor: '#00000000', thickFrame: false, hasShadow: false,
+      show: true, center: true, skipTaskbar: true, alwaysOnTop: true, focusable: false, backgroundColor: '#00000000', thickFrame: false, hasShadow: false,
       webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
     });
     splashWindow.setMenuBarVisibility(false);
+    // Keep the splash above other apps while Q-Label starts; it closes once the main window is shown.
+    splashWindow.setAlwaysOnTop(true, 'floating');
     // A transparent window holds a rounded white card; the margin around it is the room for the card's soft shadow.
     const html = '<!doctype html><meta charset="utf-8"><title>Q-Label</title><style>html,body{margin:0;height:100%;background:transparent;overflow:hidden;font-family:"Segoe UI",system-ui,sans-serif;color:#1f2937}body{display:grid;place-items:center}.card{box-sizing:border-box;width:380px;height:230px;border-radius:28px;background:#fff;box-shadow:0 12px 36px rgba(15,23,42,.22),0 2px 8px rgba(15,23,42,.12);display:grid;place-items:center;text-align:center}.logo{width:64px;height:64px;border-radius:18px;background:linear-gradient(135deg,#15803d,#4ade80);display:grid;place-items:center;color:#fff;font-size:34px;font-weight:700;margin:0 auto 14px}h1{font-size:20px;margin:0 0 4px}p{margin:0;color:#6b7280;font-size:13px}.bar{margin:18px auto 0;width:140px;height:4px;border-radius:2px;background:#e5e7eb;overflow:hidden}.bar i{display:block;width:40%;height:100%;border-radius:2px;background:#16a34a;animation:slide 1.1s ease-in-out infinite}@keyframes slide{0%{margin-left:-40%}100%{margin-left:100%}}</style><div class="card"><div><div class="logo">Q</div><h1>Q-Label</h1><p>Starting...</p><div class="bar"><i></i></div></div></div>';
     splashWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));

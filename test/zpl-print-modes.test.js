@@ -18,7 +18,7 @@ test('ZPL size boxes convert between mm, cm and inches',()=>{
   assert.ok(Number.isNaN(toMm('','cm')),'an empty box stays invalid');
 });
 test('after Calibrate the width is left empty and has to be measured',()=>{
-  assert.match(checkValues({...PRESET,ip:'192.168.1.5',width_mm:NaN}).error,/Measure the label width/);
+  assert.match(checkValues({...PRESET,ip:'192.168.1.5',width_mm:NaN}).error,/label width/);
   assert.match(read('gui/zpl-wizard.js'),/if \(calibrate\) \{[^\n]*q\('Width'\)\.value = ''/);
 });
 test('ZPL units match System Settings and dpi is read only',()=>{
@@ -32,20 +32,55 @@ test('ZPL units match System Settings and dpi is read only',()=>{
   assert.match(read('gui/zpl-wizard.js'),/<input id="nwZplDpi" type="text" readonly/);
   assert.match(checkValues({...PRESET,ip:'192.168.1.5',dpi:''}).error,/Read the printer/);
 });
-test('width starts empty and height is only what the printer reported',()=>{
+test('width starts empty and the height starts in printer-measured mode',()=>{
   const source=read('gui/zpl-wizard.js');
   assert.match(source,/id="nwZplHeight" type="text" readonly/);
   assert.match(source,/if \(!widthTyped\) clearSize\('Width'\);/);
   assert.doesNotMatch(source,/showSize\('Width', Number\(media\.width_mm\)\)/);
 });
+test('document size presets are physical dimensions independent of the display unit',()=>{
+  const {LABEL_SIZES,toUnit,toMm}=require('../gui/zpl-wizard');
+  assert.deepEqual(LABEL_SIZES,[[30,20],[40,30],[50,30]]);
+  for(const [width,height] of LABEL_SIZES){
+    assert.equal(toMm(toUnit(width,'cm'),'cm'),width);
+    assert.equal(toMm(toUnit(height,'cm'),'cm'),height);
+  }
+});
 test('ZPL values are validated before a document is created',()=>{
   assert.equal(validIp('192.168.1.5'),true);
   for(const bad of ['','192.168.1','192.168.1.999','printer'])assert.equal(validIp(bad),false);
   assert.equal(checkValues({...PRESET,ip:'192.168.1.5'}).ok,true);
+  assert.equal(checkValues({...PRESET,ip:'192.168.1.5',width_mm:NaN}).incomplete,true,'an empty box is not an alarm');
+  assert.equal(checkValues({...PRESET,ip:'192.168.1.5',width_mm:900}).incomplete,undefined,'a wrong value is');
   assert.equal(checkValues({...PRESET,ip:''}).ok,false);
   assert.equal(checkValues({ip:'192.168.1.5',dpi:0,width_mm:76,height_mm:125}).ok,false);
   assert.equal(checkValues({ip:'192.168.1.5',dpi:600,width_mm:0,height_mm:125}).ok,false);
   assert.equal(checkValues({ip:'192.168.1.5',dpi:600,width_mm:76,height_mm:'abc'}).ok,false);
+  assert.equal(checkValues({...PRESET,ip:'192.168.1.5'}).gap_mm,0);
+  assert.equal(checkValues({...PRESET,ip:'192.168.1.5',gap_mm:18}).gap_mm,18);
+  assert.equal(checkValues({...PRESET,ip:'192.168.1.5',gap_mm:501}).ok,false);
+});
+test('printer addresses keep the newest IP first and include the printer name',()=>{
+  const {rememberPrinter,knownPrinters}=require('../gui/zpl-wizard');
+  assert.deepEqual(rememberPrinter([{ip:'192.168.254.254',name:'ZT410'}],'192.168.254.254'),[{ip:'192.168.254.254',name:'ZT410'}]);
+  assert.equal(rememberPrinter([{ip:'192.168.254.254',name:'ZT410'}],'192.168.254.254','ZT410-300dpi')[0].name,'ZT410-300dpi');
+  assert.deepEqual(rememberPrinter(['nope'],'192.168.1.999'),[]);
+  assert.deepEqual(knownPrinters({ip:'192.168.254.254',printerName:'ZT410-300dpi',printerAddresses:['192.168.1.5'],printerProfiles:{a:{host:'10.0.0.8',model:'ZD420'}}}),[{ip:'192.168.254.254',name:'ZT410-300dpi'},{ip:'192.168.1.5',name:''},{ip:'10.0.0.8',name:'ZD420'}]);
+  assert.match(read('gui/zpl-wizard.js'),/id="nwZplPick"/);
+  assert.match(read('gui/zpl-wizard.js'),/printerDiscover/);
+  assert.match(read('gui/zpl-wizard.js'),/Loading…/);
+  assert.match(read('gui/zpl-wizard.js'),/DEFAULT_GAP_MM = 2/);
+  assert.match(read('gui/zpl-wizard.js'),/id='nwZplGapPreset'|id = 'nwZplGapPreset'/);
+  for(const text of ['Not connected','Connected to ','Recent IP','Printers on LAN','Enter IP Address…'])assert.ok(read('gui/zpl-wizard.js').includes(text),text);
+  assert.match(read('gui/zpl-wizard.js'),/aria-label="Reconnect"/);
+  assert.match(read('gui/new-label-wizard.js'),/printerAddresses/);
+});
+test('the wizard shows Calibrate and a gap the printer cannot measure',()=>{
+  const source=read('gui/zpl-wizard.js');
+  assert.match(source,/id="nwZplCalibrate"/);
+  assert.match(source,/id="nwZplGap"/);
+  assert.doesNotMatch(source,/#nwZplCalibrate\{display:none/);
+  assert.match(source,/liner: sticker \+ side edges/);
 });
 const printer=(values)=>async(_host,_port,command)=>{
   if(command==='~HI')return values.identity;
@@ -62,6 +97,35 @@ test('printer detection never asks the printer to feed or change settings',async
   await detectMedia({host:'x'},async(h,p,command)=>{commands.push(command);return command==='~HI'?'ZD,V1,8,1KB':'800';});
   assert.ok(commands.every(command=>command==='~HI'||command.startsWith('! U1 getvar')));
 });
+test('a network search lists only hosts that answer as Zebra printers',async()=>{
+  const {subnetHosts,isZebraIdentity,isZebraSnmpText,isOfficePrinterSnmpText,classifyLanPrinter,snmpPacketText,discoverPrinters,discoverHost}=require('../lib/printer-media-profile');
+  assert.deepEqual(subnetHosts('192.168.254.20','255.255.255.0').filter(ip=>ip.endsWith('.20')),[]);
+  assert.equal(subnetHosts('192.168.254.20','255.255.255.0').length,253);
+  assert.equal(subnetHosts('10.0.0.5','255.0.0.0').length,0);
+  assert.equal(isZebraIdentity('\x02ZT410-300dpi,V84,8,1024KB\x03'),true);
+  assert.equal(isZebraIdentity('HTTP/1.1 200 OK'),false);
+  assert.equal(isZebraSnmpText('Zebra Technologies ZTC ZT410-300dpi'),true);
+  assert.equal(isOfficePrinterSnmpText('HP ETHERNET MULTI-ENVIRONMENT, JETDIRECT'),true);
+  assert.equal(classifyLanPrinter('HP LaserJet'),'other');
+  assert.equal(classifyLanPrinter('Zebra ZTC ZT411-600dpi'),'zebra');
+  const snmpZebra=snmpTlv(0x04,Buffer.from('Zebra ZTC ZT410-300dpi','utf8'));
+  assert.equal(snmpPacketText(Buffer.concat([Buffer.from([0,0]),snmpZebra])),'Zebra ZTC ZT410-300dpi');
+  const probes=[];
+  const printers=await discoverPrinters(()=>({lan:[{address:'192.168.254.20',netmask:'255.255.255.0',family:'IPv4',internal:false}]}),{
+    snmpGet:async ip=>ip.endsWith('.254')?Buffer.from('Zebra ZTC ZT410-300dpi','utf8'):ip.endsWith('.1')?Buffer.from('HP LaserJet','utf8'):null,
+    tcpOpen:async()=>true,
+    probe:async ip=>{probes.push(ip);return 'ZT410-300dpi,V84,8,1KB';},
+    allowRawProbe:false
+  });
+  assert.deepEqual(printers,[{ip:'192.168.254.254',name:'ZT410-300dpi'}]);
+  assert.deepEqual(probes,[],'office printers and unknown hosts must not get ~HI');
+  const trusted=await discoverHost('192.168.254.55',{trustedIps:['192.168.254.55'],allowRawProbe:false,snmpGet:async()=>null,tcpOpen:async()=>true,probe:async()=>'ZT411-600dpi,V92,24,8176KB'});
+  assert.deepEqual(trusted,{ip:'192.168.254.55',name:'ZT411-600dpi'});
+});
+function snmpTlv(tag,content){
+ const encodeLength=length=>length<128?Buffer.from([length]):Buffer.from([0x80,1,length]);
+ return Buffer.concat([Buffer.from([tag]),encodeLength(content.length),content]);
+}
 test('printer detection fails clearly on missing values',async()=>{
   await assert.rejects(detectMedia({host:'x'},printer({identity:'nonsense',width:'1',length:'1'})),/resolution/);
   await assert.rejects(detectMedia({host:'x'},printer({identity:'ZT,V1,24,1KB',width:undefined,length:'10'})),/media size/);

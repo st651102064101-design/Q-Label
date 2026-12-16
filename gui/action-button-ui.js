@@ -40,10 +40,13 @@
     dialog button[aria-label="Close"]>span,.workspace-dialog header button>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
     dialog[open]:has(footer):not(#newLabelWizard):not(#pageSetupDialog):not(#printDialog){max-height:min(92vh,calc(100vh - 24px));overflow:auto;scrollbar-gutter:stable}
     #printDialog[open]:has(footer){overflow:hidden!important;scrollbar-gutter:auto!important;max-height:min(700px,88vh)}
-    #newLabelWizard[open]:has(footer){overflow:hidden!important;scrollbar-gutter:auto!important;max-height:none}
+    #newLabelWizard[open]:has(footer){overflow-x:hidden!important;overflow-y:auto!important;scrollbar-gutter:auto;height:auto!important;max-height:calc(100vh - 24px)!important}
+    #newLabelWizard[open]:has(>form>footer){display:flex;flex-direction:column;height:auto!important}
+    #newLabelWizard[open]:has(>form>footer)>form{display:flex;flex:0 0 auto!important;flex-direction:column;min-height:0;height:auto!important}
     dialog[open]:has(footer) footer{position:sticky;bottom:0;z-index:5;flex:0 0 auto;background:var(--card,#fff);box-shadow:0 -5px 12px color-mix(in srgb,var(--text,#1f2933) 7%,transparent)}
-    dialog[open]:has(>form>footer){display:flex;flex-direction:column}
-    dialog[open]:has(>form>footer)>form{display:flex;flex:1 1 auto;flex-direction:column;min-height:0}
+    #newLabelWizard[open] footer{position:static!important;box-shadow:none!important}
+    dialog[open]:has(>form>footer):not(#newLabelWizard){display:flex;flex-direction:column}
+    dialog[open]:has(>form>footer):not(#newLabelWizard)>form{display:flex;flex:1 1 auto;flex-direction:column;min-height:0}
     dialog[open]:has(>form>footer)>form>.pd-body{flex:1 1 auto;min-height:0;max-height:none;overflow:auto}
   `;document.head.append(style);
   const scan=root=>{if(root.matches?.('button'))enhance(root);root.querySelectorAll?.('button').forEach(enhance);};

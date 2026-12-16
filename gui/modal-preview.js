@@ -291,11 +291,27 @@
     const width=Number(multiple?template.page?.width_mm:template.width_mm),height=Number(multiple?template.page?.height_mm:template.height_mm);if(!(width>0&&height>0))return;
     const linerLeftMm=Math.max(0,Number(template.stock?.liner_left_mm)||0),linerRightMm=Math.max(0,Number(template.stock?.liner_right_mm)||0);
     const crossWidth=width+linerLeftMm+linerRightMm;
-    const scale=Math.min(154/crossWidth,180/height),w=width*scale,h=height*scale;
+    const sliver=12,guideGapMm=options.measurementGuides?Math.max(0,Number(options.measurementGuides.gap_y_mm)||0):0;
+    let scale=Math.min(154/crossWidth,180/height);
+    let gap=options.measurementGuides?Math.max(guideGapMm>0?6:4,guideGapMm*scale):2;
+    let w=width*scale,h=height*scale;
+    const fitRoll=()=>{
+      const stripH=h+2*gap+2*sliver;
+      if(stripH>248){
+        const shrink=248/stripH;
+        scale*=shrink;
+        w=width*scale;h=height*scale;
+        gap=options.measurementGuides?Math.max(guideGapMm>0?6:4,guideGapMm*scale):2;
+      }
+    };
+    fitRoll();
     const linerLeft=linerLeftMm*scale,linerRight=linerRightMm*scale;
-    const totalW=w+linerLeft+linerRight,pageX=(198-totalW)/2,x=pageX+linerLeft,y=(270-h)/2;
+    const totalW=w+linerLeft+linerRight,pageX=(198-totalW)/2,x=pageX+linerLeft;
+    const stripTop=(270-(h+2*gap+2*sliver))/2;
+    const y=stripTop+sliver+gap;
+    const upper=y-gap,lower=y+h+gap,outerLeft=pageX,outerRight=pageX+totalW;
     const shape=template.label_shape||'rectangle',radius=shape==='rounded'?Math.min(w/2,h/2,Math.max(options.sideEdges||options.wizardRounded?Math.min(w,h)*.12:0,Math.max(0,Number(template.corner_radius_mm)||0)*scale)):0;
-    const id='referenceRoll'+(++sequence),sliver=12,gap=2,upper=y-gap,lower=y+h+gap,outerLeft=pageX,outerRight=pageX+totalW;
+    const id='referenceRoll'+(++sequence);
     const face=(attrs,dy=0)=>shape==='ellipse'?`<ellipse ${attrs} cx="${x+w/2}" cy="${y+h/2+dy}" rx="${w/2}" ry="${h/2}"/>`:shape==='circle'?`<circle ${attrs} cx="${x+w/2}" cy="${y+h/2+dy}" r="${Math.min(w,h)/2}"/>`:`<rect ${attrs} x="${x}" y="${y+dy}" width="${w}" height="${h}" rx="${radius}"/>`;
     const linerColor=options.sideEdges||options.wizardPreview?'#e9e9e9':'#a8a8a8';
     const linerVisual=(linerLeft?`<rect data-liner="left" x="${pageX}" y="${y}" width="${linerLeft}" height="${h}" fill="${linerColor}"/>`:'')+(linerRight?`<rect data-liner="right" x="${x+w}" y="${y}" width="${linerRight}" height="${h}" fill="${linerColor}"/>`:'');
@@ -314,6 +330,28 @@
       content.innerHTML=cells;
     }
     svg.querySelectorAll('[data-preview-cell]').forEach(cell=>cell.setAttribute('data-stock-label','true'));
+    if(options.measurementGuides){
+      const guides=options.measurementGuides,fmt=guides.format||(mm=>`${Number(mm).toFixed(1)} mm`);
+      const esc=text=>String(text??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+      const dim='stroke="#1f4b7a" stroke-width="1" fill="none" stroke-dasharray="3 2"';
+      // guides.show lists which measurements to draw; without it every guide is drawn.
+      const wanted=key=>!Array.isArray(guides.show)||guides.show.includes(key);
+      const horiz=(y,a,b,caption)=>`<line ${dim} x1="${a}" y1="${y}" x2="${b}" y2="${y}"/><line ${dim} x1="${a}" y1="${y-4}" x2="${a}" y2="${y}"/><line ${dim} x1="${b}" y1="${y-4}" x2="${b}" y2="${y}"/>${caption?`<text x="${(a+b)/2}" y="${y-3}" text-anchor="middle" fill="#1f4b7a" font-size="8" font-weight="700" paint-order="stroke" stroke="#f8fafc" stroke-width="2">${esc(caption)}</text>`:''}`;
+      const vert=(x,a,b,caption)=>{const top=Math.min(a,b),bottom=Math.max(a,b);return `<line ${dim} x1="${x}" y1="${top}" x2="${x}" y2="${bottom}"/><line ${dim} x1="${x-4}" y1="${top}" x2="${x}" y2="${top}"/><line ${dim} x1="${x-4}" y1="${bottom}" x2="${x}" y2="${bottom}"/>${caption?`<text x="${x+3}" y="${(top+bottom)/2}" dominant-baseline="middle" fill="#1f4b7a" font-size="8" font-weight="700" paint-order="stroke" stroke="#f8fafc" stroke-width="2">${esc(caption)}</text>`:''}`;};
+      const gapMm=guideGapMm;
+      const gapCaption=fmt(gapMm);
+      const gapBand=(top,bottom,side)=>{const mid=(top+bottom)/2;if(bottom-top<3)return '';const dimX=side==='left'?x-10:x+w+linerRight+10;return `<g data-dim="label-gap">${horiz(mid,x,x+w,gapCaption)}${vert(dimX,top,bottom,'')}</g>`;};
+      const leftMm=Math.max(0,Number(guides.liner_left_mm)||0),rightMm=Math.max(0,Number(guides.liner_right_mm)||0);
+      const yWidth=Math.min(258,lower+sliver+16);
+      let overlay='';
+      if(wanted('left')&&leftMm>0)overlay+=`<g data-dim="liner-left">${horiz(yWidth,pageX,pageX+linerLeft,fmt(leftMm))}</g>`;
+      if(wanted('width'))overlay+=`<g data-dim="label-width">${horiz(yWidth,x,x+w,fmt(guides.width_mm))}</g>`;
+      if(wanted('right')&&rightMm>0)overlay+=`<g data-dim="liner-right">${horiz(yWidth,x+w,x+w+linerRight,fmt(rightMm))}</g>`;
+      const xHeight=x+w+linerRight+12;
+      if(wanted('height'))overlay+=`<g data-dim="label-height">${vert(xHeight,y,y+h,fmt(guides.height_mm))}</g>`;
+      if(wanted('gap')){overlay+=gapBand(y-gap,y,'right');overlay+=gapBand(y+h,y+h+gap,'right');}
+      svg.insertAdjacentHTML('beforeend',`<g class="reference-roll-dimensions" pointer-events="none">${overlay}</g>`);
+    }
   }
   function renderSingleSheet(svg,template,options={}){
     renderReferenceRoll(svg,options.finished?{...template,stock:{}}:template,{wizardPreview:true,wizardRounded:template.label_shape==='rounded'});
