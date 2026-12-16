@@ -13,6 +13,51 @@ window.getEditingTemplate = () => editing;
 let scanFieldName = null;
 let settings = {};
 let availablePrinters = null;
+let installedPrinterWatchStarted = false;
+async function refreshInstalledPrinterList() {
+  if (!window.zebra?.listPrinters) return;
+  try {
+    const printers = await window.zebra.listPrinters();
+    if (!Array.isArray(printers) || !printers.length) return;
+    const sel = el('printerSelect');
+    if (!sel) return;
+    const previous = sel.value;
+    const isDefaultRow = window.WindowsPrinterList?.isDefaultPrinterRow;
+    const followingDefault = typeof isDefaultRow === 'function' && (isDefaultRow(previous) || isDefaultRow(settings.printer));
+    availablePrinters = printers;
+    let selected = followingDefault
+      ? (window.WindowsPrinterList?.preferredPrinterListEntry?.(printers, '') || '')
+      : window.ProjectPrinterSelection.resolveProjectPrinter(settings, current?.file, printers);
+    if (!followingDefault && previous && printers.includes(previous)) selected = previous;
+    const fill = window.WindowsPrinterList?.fillPrinterSelect;
+    if (typeof fill === 'function') fill(sel, printers, selected);
+    else {
+      for (const name of printers) {
+        let option = [...sel.options].find((item) => item.value === name);
+        if (!option) { option = document.createElement('option'); option.value = name; sel.append(option); }
+        option.textContent = name;
+      }
+      if (selected) sel.value = selected;
+    }
+    if (sel.value && settings.printer !== sel.value) {
+      settings.printer = sel.value;
+      await window.zebra.saveSettings({ printer: sel.value });
+    }
+    updateConnSummary();
+    if (!editing) window.updateProjectHomePrinterFooter?.();
+    document.dispatchEvent(new CustomEvent('installed-printers-changed', { detail: { printers } }));
+  } catch (error) {
+    console.warn('Printer list refresh failed:', error);
+  }
+}
+function startInstalledPrinterWatch() {
+  if (installedPrinterWatchStarted) return;
+  installedPrinterWatchStarted = true;
+  const run = debounce(() => { if (document.visibilityState === 'visible') void refreshInstalledPrinterList(); }, 400);
+  document.addEventListener('visibilitychange', run);
+  window.addEventListener('focus', run);
+  setInterval(run, 12000);
+}
 function applyProjectPrinter(file,printers=availablePrinters){
   const printer=window.ProjectPrinterSelection.applyProjectPrinter(settings,file,el('printerSelect'),printers);
   if(printer&&settings.printer!==printer){settings.printer=printer;void window.zebra.saveSettings({printer});}
@@ -1548,7 +1593,9 @@ function readPageFieldMm(id,key,unit){
   // Changing only the measurement unit rewrites every field in the new unit (2 decimals for cm); reading that text back
   // would round the paper to 73.9 mm. A field that still shows the stored value keeps it exactly.
   if(Number.isFinite(previous)&&[formatPageMarginInput(previous,unit,editing.dpi),formatPageGapInput(previous,unit,editing.dpi),String(mmToUnit(previous,unit,editing.dpi))].includes(input.value))return previous;
-  return Math.max(0,unitToMm(input.value,unit,editing.dpi));
+  // Margins may be negative: a negative bottom margin lets the template run past the paper edge.
+  const mm=unitToMm(input.value,unit,editing.dpi);
+  return ['top_mm','bottom_mm','left_mm','right_mm'].includes(key)?mm:Math.max(0,mm);
 }
 function refreshPageGapControls(p){
   const rows=Math.max(1,Number(p.rows)||1),cols=Math.max(1,Number(p.columns)||1),manual=!p.manual_template||!!p.manual_gap;
@@ -7294,6 +7341,7 @@ async function init() {
   if (typeof window.showProjectHome === 'function') {
     const showProjectHomeNative = window.showProjectHome;
     window.showProjectHome = async (...args) => {
+      void refreshInstalledPrinterList();
       const ok = await showProjectHomeNative(...args);
       if (ok !== false) clearDocumentFileLaunchPresentation();
       return ok;
@@ -7305,19 +7353,7 @@ async function init() {
   el('printerSelect').addEventListener('change', async () => { settings.printer = el('printerSelect').value; const projectPrinters=window.ProjectPrinterSelection.rememberProjectPrinter(settings,current?.file,settings.printer); await window.zebra.saveSettings({ printer: settings.printer, projectPrinters }); updateConnSummary(); if (editing) { readEditorIntoDraft(); refreshEditorUI(); touchEditor(); } });
   el('ipInput').addEventListener('change', () => { window.zebra.saveSettings({ ip: el('ipInput').value.trim() }); updateConnSummary(); });
   el('usbInput').addEventListener('change', () => { window.zebra.saveSettings({ usb: el('usbInput').value.trim() }); updateConnSummary(); });
-  void window.zebra.listPrinters().then(printers=>{
-    const sel=el('printerSelect');
-    availablePrinters=Array.isArray(printers)?printers:[];
-    const selected=window.ProjectPrinterSelection.resolveProjectPrinter(settings,current?.file,availablePrinters);
-    const fill=window.WindowsPrinterList?.fillPrinterSelect;
-    if(typeof fill==='function')fill(sel,availablePrinters,selected);
-    else{
-      for(const name of availablePrinters){let option=[...sel.options].find(item=>item.value===name);if(!option){option=document.createElement('option');option.value=name;option.textContent=name;sel.append(option);}else option.textContent=name;}
-      if(selected)sel.value=selected;
-    }
-    if(sel.value && settings.printer!==sel.value){settings.printer=sel.value;void window.zebra.saveSettings({printer:sel.value});}
-    updateConnSummary();
-  }).catch(error=>console.warn('Printer list unavailable during startup:',error));
+  void refreshInstalledPrinterList().then(() => startInstalledPrinterWatch()).catch(error => console.warn('Printer list unavailable during startup:', error));
 
   el('newTemplateBtn').addEventListener('click', () => window.openNewLabelWizard());
 

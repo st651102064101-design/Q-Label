@@ -53,7 +53,25 @@ module.exports=function createPrintRuntime({ipcMain,dialog,settings,saveSettings
     finally{sending=false;}
   });
   // New ZPL document: read resolution and media size from the printer at an IP address. Calibration (feeds labels) only on request.
-  ipcMain.handle('printer-detect',async(_e,{ip,port,calibrate=false}={})=>{
+  const trustedZplIps=saved=>{
+    const valid=ip=>/^\d{1,3}(?:\.\d{1,3}){3}$/.test(String(ip||'').trim())&&String(ip).trim().split('.').every(part=>Number(part)<=255);
+    const ips=[];
+    if(valid(saved.ip))ips.push(String(saved.ip).trim());
+    for(const entry of saved.printerAddresses||[]){
+      const ip=entry&&typeof entry==='object'?entry.ip:entry;
+      if(valid(ip))ips.push(String(ip).trim());
+    }
+    for(const profile of Object.values(saved.printerProfiles||{}))if(profile?.host&&valid(profile.host))ips.push(String(profile.host).trim());
+    return [...new Set(ips)];
+  };
+  ipcMain.handle('printer-discover',async()=>{
+    try{
+      const saved=settings();
+      return{ok:true,printers:await mediaProfiles.discoverPrinters(undefined,{trustedIps:trustedZplIps(saved),allowRawProbe:false})};
+    }
+    catch(error){return{ok:false,error:error.message,printers:[]};}
+  });
+  ipcMain.handle('printer-detect',async(_e,{ip,port,calibrate=false,mediaType='gap'}={})=>{
     // A new document may follow another read of the same printer: wait for it briefly instead of failing.
     for(let n=0;sending&&n<150;n++)await new Promise(resolve=>setTimeout(resolve,100));
     if(sending)return{ok:false,error:'Wait for the current printer operation to finish.'};
@@ -61,10 +79,7 @@ module.exports=function createPrintRuntime({ipcMain,dialog,settings,saveSettings
     if(!target.host)return{ok:false,error:'Enter a printer IP address.'};
     sending=true;
     try{
-      if(calibrate){
-        await sendNetwork(target.host,target.port,Buffer.from('! U1 setvar "zpl.label_length_always" "no"\r\n~JC\r\n','ascii'));
-        await new Promise(resolve=>setTimeout(resolve,12000));
-      }
+      if(calibrate)await mediaProfiles.calibratePrinter(target,mediaType,sendNetwork);
       const media=await mediaProfiles.detectMedia(target);
       if(!calibrate)return{ok:true,media};
       // New stock: print the width ruler right away. A failed ruler keeps the values already read.

@@ -98,9 +98,10 @@
   d.querySelector('.pd-body').prepend(viewBar);
   const mainView=document.createElement('div');mainView.id='pdMain';
   const statusLine=document.createElement('p');statusLine.id='pdStatusLine';
+  const ipRow=document.createElement('label');ipRow.id='pdIpRow';ipRow.hidden=true;ipRow.innerHTML='Printer IP<input id="pdIp" type="text" placeholder="192.168.1.100" list="pdIpList" autocomplete="off"><datalist id="pdIpList"></datalist>';
   const warnLine=document.createElement('p');warnLine.id='pdWarnLine';warnLine.hidden=true;
   const moreWrap=document.createElement('div');moreWrap.className='pd-more';moreWrap.innerHTML='<button type="button" id="pdMore" aria-haspopup="true" aria-expanded="false">More settings &#9662;</button><div id="pdMoreMenu" role="menu" hidden></div>';
-  mainView.append(printerFs.querySelector('label'),statusLine,warnLine,q('Copies').closest('label'),moreWrap);
+  mainView.append(printerFs.querySelector('label'),ipRow,statusLine,warnLine,q('Copies').closest('label'),moreWrap);
   printPanel.prepend(mainView);
   const printerView=document.createElement('div');printerView.dataset.viewId='printer';printerView.hidden=true;printerView.append(printerInfoBox,mediaSection);printPanel.append(printerView);
   for(const [sub,id] of [['Quantity','records'],['Options','options'],['Offset','offset']]){const element=printPanel.querySelector('[data-subpanel="'+sub+'"]');element.dataset.viewId=id;element.removeAttribute('data-subpanel');}
@@ -144,7 +145,22 @@
   function prefs(){return{darkness:jobDarkness,speed:jobSpeed,printOptions:{print_mode:source.print_mode,media_tracking:source.media_tracking,print_orientation:source.print_orientation,mirror:source.mirror,negative:source.negative},copies:Number(q('Copies').value),offsetX:unitToMm(q('OffsetX').value,unit,source.dpi),offsetY:unitToMm(q('OffsetY').value,unit,source.dpi),repeat:q('Repeat').checked,dataEntry:q('DataEntry').checked,save:q('Save').checked,methods:Object.fromEntries(Object.entries(methodIds).map(([k,v])=>[k,q(v).value])),performance:{...Object.fromEntries(Object.entries(perfIds).map(([k,v])=>[k,q(v).checked])),flushPolicy:d.querySelector('[name=pdFlush]:checked').value}};}
   function applyPrefs(saved={}){jobDarkness=saved.darkness??printDarkness;jobSpeed=saved.speed??printSpeed;Object.assign(source,saved.printOptions||{});q('Copies').value=saved.copies||el('copies').value||1;q('OffsetX').value=mmToUnit(saved.offsetX||0,unit,source.dpi);q('OffsetY').value=mmToUnit(saved.offsetY||0,unit,source.dpi);q('Repeat').checked=!!saved.repeat;q('DataEntry').checked=saved.dataEntry!==false;q('Save').checked=saved.save!==false;for(const[k,id]of Object.entries(methodIds))q(id).value=saved.methods?.[k]||(['text','barcode'].includes(k)?'graphic':'auto');for(const[k,id]of Object.entries(perfIds))q(id).checked=saved.performance?.[k]??['allowSerialization','variableData'].includes(k);const f=d.querySelector(`[name=pdFlush][value="${saved.performance?.flushPolicy||'session'}"]`);if(f)f.checked=true;updateInputs();}
   async function savePrefs(){const v=prefs();if(d.querySelector('[name=pdScope]:checked').value==='document'){if(editing){editing.print_settings=v;touchEditor();}}else{settings.printDialogDefaults=v;await window.zebra.saveSettings({printDialogDefaults:v});}el('copies').value=q('Copies').value;}
-  function connection(){const v=q('Printer').value;return v==='__current'?getConnection():{type:'printer',printer:v};}
+  function isIpSelected(){const v=q('Printer').value;return v==='__ip'||(v==='__current'&&getConnection().type==='ip');}
+  function syncIpRow(){
+    const ipMode=isIpSelected();
+    q('IpRow').hidden=!ipMode;
+    if(ipMode&&!q('Ip').value.trim())q('Ip').value=(el('ipInput')?.value||settings.ip||'').trim();
+    const list=q('IpList');
+    if(list){
+      const seen=new Set(),ips=[];
+      for(const entry of [...(settings.printerAddresses||[]),...(settings.ip?[{ip:settings.ip}]:[])]){
+        const addr=String(typeof entry==='string'?entry:entry?.ip||'').trim();
+        if(addr&&!seen.has(addr)){seen.add(addr);ips.push({ip:addr,name:typeof entry==='object'?entry?.name||'':''});}
+      }
+      list.replaceChildren(...ips.map(({ip,name})=>{const o=document.createElement('option');o.value=ip;if(name)o.label=name;return o;}));
+    }
+  }
+  function connection(){const v=q('Printer').value;if(v==='__ip')return{type:'ip',ip:q('Ip').value.trim(),port:9100};if(v==='__current'){const c=getConnection();return c.type==='ip'?{...c,ip:q('Ip').value.trim()}:c;}return{type:'printer',printer:v};}
   async function printerInfo(force=false){const generation=++infoGeneration,c=connection();q('Properties').disabled=c.type!=='printer';q('Document').disabled=false;if(c.type!=='printer'){q('Status').textContent='Direct connection';q('Port').textContent=c.ip||c.usb||'—';for(const id of ['Driver','Location','Comment'])q(id).textContent='—';return;}const cached=printerInfoCache.get(c.printer);if(!force&&cached){showPrinterInfo(cached);return;}if(!window.zebra.printerInfo){q('Status').textContent='Not checked';return;}q('Status').textContent='Checking…';if(!cached)for(const id of ['Driver','Port','Location','Comment'])q(id).textContent='—';try{const r=await window.zebra.printerInfo(c.printer);if(r.ok)printerInfoCache.set(c.printer,r);if(generation!==infoGeneration)return;showPrinterInfo(r);}catch(error){if(generation===infoGeneration)showPrinterInfo({ok:false,error:error.message});}}
   function showPrinterInfo(r){q('Status').textContent=r.ok?`${r.status} · ${r.jobs} queued`:r.error;for(const id of ['Driver','Port','Location','Comment'])q(id).textContent=r[id.toLowerCase()]||'—';}
   async function printers(force=false){
@@ -153,7 +169,7 @@
     if(c.type==='printer'&&!selected&&window.zebra.getSettings){try{const saved=await window.zebra.getSettings();selected=saved?.printer||'';if(selected)settings.printer=selected;}catch(error){console.warn('Could not restore remembered printer:',error);}}
     const outer=el('printerSelect');
     let names=printerListCache||Array.from(outer?.options||[],option=>option.value).filter(Boolean);
-    const populate=()=>{if(c.type==='printer'){if(!selected)selected=names[0]||'';if(selected&&!names.includes(selected))names=[selected,...names];}q('Printer').replaceChildren(...names.map(name=>{const option=document.createElement('option');option.textContent=option.value=name;return option;}));if(c.type!=='printer'){const option=document.createElement('option');option.value='__current';option.textContent=c.type.toUpperCase()+': '+(c.ip||c.usb||'');q('Printer').prepend(option);}q('Printer').value=selected;printerReady=!!q('Printer').value;printerLoading=false;printerControls();};
+    const populate=()=>{if(c.type==='printer'){if(!selected)selected=names[0]||'';if(selected&&!names.includes(selected))names=[selected,...names];}q('Printer').replaceChildren(...names.map(name=>{const option=document.createElement('option');option.textContent=option.value=name;return option;}));if(c.type!=='printer'){const option=document.createElement('option');option.value='__current';option.textContent=c.type.toUpperCase()+': '+(c.ip||c.usb||'');q('Printer').prepend(option);}else{const option=document.createElement('option');option.value='__ip';option.textContent='ZPL over LAN (IP)'+(settings.ip?': '+settings.ip:'');q('Printer').append(option);}q('Printer').value=selected;syncIpRow();printerReady=isIpSelected()?!!q('Ip').value.trim():!!q('Printer').value;printerLoading=false;printerControls();};
     populate();selectedMedia();void printerInfo(false);message(printerReady?'':'Select a printer before printing.',!printerReady);
     if(!force&&names.length)return;
     printerRefreshing=true;q('Refresh').disabled=true;
@@ -226,7 +242,7 @@
     return job;
   }
   function lock(value){busy=value;for(const b of d.querySelectorAll('footer button'))b.disabled=value;q('X').disabled=value;printerControls();}
-  async function print(test=false){if(busy)return;if(!test&&window.ObjectOverflowWarning&&!(await window.ObjectOverflowWarning.confirmObjectsPastPaper('Print')))return;lock(true);message(test?'Preparing test print…':'Preparing print…');try{const job=await payload(test);const prepared=await window.zebra.preparePrintJob(job);if(!prepared.ok)throw Error(prepared.error);if(q('WarnFonts').checked&&job.template.elements.some(e=>e.type==='text'&&/[^\x00-\x7f]/.test(fillPh(e.text,job.data))))throw Error('This text needs Graphic Output for characters outside the printer font. Select Graphic Output under Object Print Method.');message('Sending to printer…');const result=await window.zebra.print(job);if(result.canceled){message(result.reason==='not-zpl'?result.error:'File save cancelled.');return;}if(!result.ok)throw Error(result.error);window.SourcePreview?.invalidate();document.dispatchEvent(new Event('source-inputs-ready'));if(!test&&q('Save').checked&&editing){editing.values={...editing.values,...job.data};Object.assign(editing,prefs().printOptions);renderEditorValues();touchEditor();await persistEditor();}await savePrefs();if(job.connection.type==='printer'){el('printerSelect').value=job.connection.printer;settings.printer=job.connection.printer;await window.zebra.saveSettings({printer:job.connection.printer});updateConnSummary();}await recordHistory(job,result.count);message(test?`Test print sent: ${result.count} page.`:`Sent ${result.count} page(s), ${result.labels} label(s) to the printer.`);if(!test&&!q('Repeat').checked)d.close();}catch(e){message(e.message||String(e),true);}finally{lock(false);}}
+  async function print(test=false){if(busy)return;if(!test&&window.ObjectOverflowWarning&&!(await window.ObjectOverflowWarning.confirmObjectsPastPaper('Print')))return;lock(true);message(test?'Preparing test print…':'Preparing print…');try{const job=await payload(test);const prepared=await window.zebra.preparePrintJob(job);if(!prepared.ok)throw Error(prepared.error);if(q('WarnFonts').checked&&job.template.elements.some(e=>e.type==='text'&&/[^\x00-\x7f]/.test(fillPh(e.text,job.data))))throw Error('This text needs Graphic Output for characters outside the printer font. Select Graphic Output under Object Print Method.');message('Sending to printer…');const result=await window.zebra.print(job);if(result.canceled){message(result.reason==='not-zpl'?result.error:'File save cancelled.');return;}if(!result.ok)throw Error(result.error);window.SourcePreview?.invalidate();document.dispatchEvent(new Event('source-inputs-ready'));if(!test&&q('Save').checked&&editing){editing.values={...editing.values,...job.data};Object.assign(editing,prefs().printOptions);renderEditorValues();touchEditor();await persistEditor();}await savePrefs();if(job.connection.type==='printer'){el('printerSelect').value=job.connection.printer;settings.printer=job.connection.printer;await window.zebra.saveSettings({printer:job.connection.printer});updateConnSummary();}else if(job.connection.type==='ip'&&job.connection.ip){if(el('ipInput'))el('ipInput').value=job.connection.ip;if(el('connType'))el('connType').value='ip';settings.ip=job.connection.ip;settings.connType='ip';await window.zebra.saveSettings({ip:job.connection.ip,connType:'ip'});updateConnSummary?.();}await recordHistory(job,result.count);message(test?`Test print sent: ${result.count} page.`:`Sent ${result.count} page(s), ${result.labels} label(s) to the printer.`);if(!test&&!q('Repeat').checked)d.close();}catch(e){message(e.message||String(e),true);}finally{lock(false);}}
   function auxDialog(title,html){aux.innerHTML=`<header><strong></strong><button id="paX">×</button></header><main>${html}</main><footer><button id="paDone">Done</button></footer>`;aux.querySelector('strong').textContent=title;aux.querySelector('#paX').onclick=aux.querySelector('#paDone').onclick=()=>aux.close();if(title==='Document Properties'&&window.PaperPreview)window.PaperPreview.attach(aux,aux.querySelector('main'),()=>source,true);aux.showModal();}
   async function printThroughDriver(){
     if(busy)return;
@@ -261,14 +277,33 @@
   q('Help').onclick=()=>auxDialog('Print Help','<p><b>Print:</b> sends the selected records and copies. <b>Test Print:</b> sends one page using the first record. Each page includes the layout set in Page Setup.</p><p><b>Print to file:</b> saves complete ZPL without sending it to a printer.</p><p><b>Preview:</b> reviews paper size, layout, records, rotation and offsets before printing.</p><p><b>Repeat data entry:</b> keeps this dialog open for the next manually confirmed job.</p><p><b>Cancel queued jobs:</b> removes the selected Windows printer’s queued jobs and cancels its buffered ZPL jobs when Print is pressed.</p><p>Printer Properties opens the Windows driver dialog. Document Properties configures the RAW print job and also provides access to Windows driver preferences. Q-Label sends RAW ZPL; the document’s dimensions, media, speed and darkness control its print output.</p>');
   q('Printer').onchange=async()=>{
     const selected=q('Printer').value;
-    ++mediaGeneration;mediaReading=false;printerReady=!!selected;printerLoading=false;
+    ++mediaGeneration;mediaReading=false;syncIpRow();printerReady=isIpSelected()?!!q('Ip').value.trim():!!selected;printerLoading=false;
     selectedMedia();printerControls();void printerInfo(false);
-    if(selected&&selected!=='__current'){
+    if(selected&&selected!=='__current'&&selected!=='__ip'){
       settings.printer=selected;
       if(el('printerSelect')){const outer=el('printerSelect');if(![...outer.options].some(option=>option.value===selected)){const option=document.createElement('option');option.value=option.textContent=selected;outer.append(option);}outer.value=selected;updateConnSummary?.();}
       try{const saved=await window.zebra.saveSettings({printer:selected});if(saved?.error&&q('Printer').value===selected)message(saved.error,true);}catch(error){if(q('Printer').value===selected)message(error.message,true);}
     }
-    if(!selected||selected==='__current')message('');
+    if(!selected||selected==='__current'||selected==='__ip')message(isIpSelected()&&!q('Ip').value.trim()?'Enter the printer IP address before printing.':'',isIpSelected()&&!q('Ip').value.trim());
+  };
+  q('Ip').oninput=()=>{
+    if(!isIpSelected())return;
+    const ip=q('Ip').value.trim();
+    if(el('ipInput'))el('ipInput').value=ip;
+    settings.ip=ip;
+    const opt=q('Printer').selectedOptions[0];
+    if(opt){if(opt.value==='__current')opt.textContent='IP: '+(ip||'—');else if(opt.value==='__ip')opt.textContent='ZPL over LAN (IP)'+(ip?': '+ip:'');}
+    printerReady=!!ip;printerControls();q('Port').textContent=ip||'—';updateConnSummary?.();
+    message(ip?'':'Enter the printer IP address before printing.',!ip);
+  };
+  q('Ip').onchange=async()=>{
+    if(!isIpSelected())return;
+    const ip=q('Ip').value.trim();
+    if(el('ipInput'))el('ipInput').value=ip;
+    if(el('connType'))el('connType').value='ip';
+    settings.ip=ip;settings.connType='ip';updateConnSummary?.();
+    selectedMedia();void printerInfo(false);
+    if(ip)try{await window.zebra.saveSettings({ip,connType:'ip'});}catch(error){message(error.message,true);}
   };q('Refresh').onclick=()=>printers(true);for(const id of ['SerialEnabled','AllowSerial','DataEntry','UseRecords'])q(id).onchange=updateInputs;
   d.querySelectorAll('[name=pdScope]').forEach(input=>input.onchange=()=>applyPrefs(input.value==='document'?source.print_settings:settings.printDialogDefaults));
   q('Test').onclick=()=>print(true);q('Form').onsubmit=e=>{e.preventDefault();print();};

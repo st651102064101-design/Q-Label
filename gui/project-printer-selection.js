@@ -9,8 +9,15 @@
     const choices=[settings?.projectPrinters?.[file],settings?.printer].filter(value=>typeof value==='string'&&value.trim());
     const available=Array.isArray(availablePrinters)?availablePrinters:null;
     if(available){
-      for(const choice of choices)if(available.includes(choice))return choice;
-      return available[0]||'';
+      for(const choice of choices){
+        if(available.includes(choice))return choice;
+        if(globalThis.WindowsPrinterList?.isDefaultPrinterRow?.(choice)){
+          const pick=globalThis.WindowsPrinterList?.preferredPrinterListEntry;
+          return typeof pick==='function'?pick(available,''):available[0]||'';
+        }
+      }
+      const pick=globalThis.WindowsPrinterList?.preferredPrinterListEntry;
+      return typeof pick==='function'?pick(available,''):available[0]||'';
     }
     return choices[0]||'';
   }

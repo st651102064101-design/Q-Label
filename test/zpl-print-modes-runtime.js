@@ -40,7 +40,7 @@ app.on('browser-window-created',(_,win)=>{
         id('nwMethodZpl').click();
         check(!id('nwZplPanel').hidden&&id('nwPrinter').closest('.nw-printer-picker').hidden,'ZPL panel replaces the Windows list');
         check(id('nwZplWidth').value==='76'&&id('nwZplHeight').value==='125'&&id('nwZplDpi').value===''&&id('nwZplDpi').readOnly,'preset size, dpi only from the printer');
-        check(id('nwNext').disabled,'Next waits for a valid IP address');
+        check(id('nwNext').disabled||id('nwNext').getAttribute('aria-disabled')==='true','Next waits for a valid IP address');
         id('nwZplIp').value='127.0.0.1';id('nwZplIp').dispatchEvent(new Event('input',{bubbles:true}));id('nwZplIp').dispatchEvent(new Event('change',{bubbles:true}));
         await wait(()=>id('nwZplStatus').dataset.state==='ok','printer read '+id('nwZplStatus').textContent);
         check(id('nwZplWidth').value==='75.99'&&id('nwZplHeight').value==='125.65','printer values filled');`);
@@ -48,7 +48,7 @@ app.on('browser-window-created',(_,win)=>{
       // Finish straight from the printer page must still use the printer's page size.
       const direct=await run(`const dialog=id('newLabelWizard');console.log('ZPL direct start');const done=dialog.querySelector('form').onsubmit({preventDefault(){}});document.querySelector('[data-close-discard]')?.click();await done;console.log('ZPL direct done '+id('nwError').textContent);check(!dialog.open,'direct finish: '+id('nwError').textContent);const size={width:editing.width_mm,height:editing.height_mm,dpi:editing.dpi};const opening=window.openNewLabelWizard();await new Promise(r=>setTimeout(r,300));console.log('ZPL reopen '+!!document.querySelector('[data-close-discard]')+' '+dialog.open);document.querySelector('[data-close-discard]')?.click();await opening;console.log('ZPL reopened '+dialog.open);await wait(()=>dialog.open,'wizard reopen');id('nwNext').click();id('nwMethodZpl').click();await wait(()=>id('nwZplStatus').dataset.state==='ok','second read');return size;`);
       assert.deepEqual(direct,{width:75.99,height:125.65,dpi:600});
-      const created=await run(`for(let n=0;n<14&&!id('nwFinishedPage').offsetParent;n++){check(!id('nwNext').disabled,'Next disabled: '+id('nwError').textContent);id('nwNext').click();await new Promise(r=>setTimeout(r,60));}
+      const created=await run(`for(let n=0;n<14&&!id('nwFinishedPage').offsetParent;n++){check(!id('nwNext').disabled&&id('nwNext').getAttribute('aria-disabled')!=='true','Next disabled: '+id('nwError').textContent);id('nwNext').click();await new Promise(r=>setTimeout(r,60));}
         const dialog=id('newLabelWizard');const done=dialog.querySelector('form').onsubmit({preventDefault(){}});document.querySelector('[data-close-discard]')?.click();await done;
         check(!dialog.open,'wizard did not close: '+id('nwError').textContent);
         return {dpi:editing.dpi,width:editing.width_mm,height:editing.height_mm,page:editing.page,connection:getConnection()};`);

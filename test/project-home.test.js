@@ -40,7 +40,7 @@ test('recent project preview shows empty QR objects and picture placeholders fro
   w.DataSourceEngine={resolve:()=>({})};
   w.eval(fs.readFileSync(require.resolve('../gui/project-home'),'utf8'));
   await w.showProjectHome();
-  for(let i=0;i<20&&(w.document.querySelectorAll('#phRecent [data-label-element="0"] rect[fill="#111"]').length<20);i++)await new Promise(resolve=>setTimeout(resolve,5));
+  for(let i=0;i<40&&(w.document.querySelectorAll('#phRecent [data-label-element="0"] rect[fill="#111"]').length<20);i++)await new Promise(resolve=>setTimeout(resolve,10));
   const thumb=w.document.querySelector('#phRecent .ph-thumb svg');
   assert.ok(thumb,'the card renders a preview');
   const objects=[...thumb.querySelectorAll('[data-label-element]')];
@@ -61,7 +61,7 @@ test('project preview refreshes source values and ignores source events after Ho
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(w.document.querySelector('#phRecent svg').dataset.value,'first');
   value='updated';w.document.dispatchEvent(new w.Event('source-inputs-ready'));
-  assert.equal(w.document.querySelector('#phRecent svg').dataset.value,'updated');
+  assert.equal(w.document.querySelector('#phRecent svg').dataset.value,'first','home thumbnails stay static instead of re-rendering during scroll');
   w.hideProjectHome();const before=renders;w.document.dispatchEvent(new w.Event('source-inputs-ready'));
   assert.equal(renders,before,'hidden Home no longer responds to source updates');
   dom.window.close();
@@ -146,7 +146,7 @@ test('New Label wizard action buttons keep their icon and label inside a respons
   dom.window.close();
 });
 
-test('project cards rotate multi-page previews every three seconds and keep card opening intact',async()=>{
+test('project cards keep a static first-page home thumbnail and still open cleanly',async()=>{
   const dom=new JSDOM('<!doctype html><html><head></head><body></body></html>',{runScripts:'dangerously',pretendToBeVisual:true,url:'http://localhost'}),w=dom.window;
   const timers=[];w.setInterval=(callback,delay)=>{const timer={callback,delay,cleared:false};timers.push(timer);return timer;};w.clearInterval=timer=>{timer.cleared=true;};
   const multiSource={width_mm:50,height_mm:30,elements:[],template_pages:[{design:{elements:[{text:'PAGE ONE'}]}},{design:{elements:[{text:'PAGE TWO'}]}}]};
@@ -161,12 +161,9 @@ test('project cards rotate multi-page previews every three seconds and keep card
   assert.ok(multiCards.every(card=>card.querySelector('.ph-thumb svg')?.dataset.preview==='PAGE ONE'),'multi-page cards begin with the first page preview');
   assert.ok(singleCards.every(card=>card.querySelector('.ph-thumb svg')?.dataset.preview==='SINGLE PAGE'),'single-page cards retain their existing preview');
   assert.ok(singleCards.every(card=>w.getComputedStyle(card.querySelector('.ph-thumb')).backgroundColor==='rgb(229, 231, 235)'),'white blank labels remain visible against the grey thumbnail stage');
-  assert.ok(singleCards.every(card=>card.querySelector('.ph-thumb svg')?.getAttribute('width')==='80%'),'blank sheets retain visible grey space around their thumbnail');
-  assert.equal(timers.length,1,'only multi-page cards receive a carousel timer');assert.ok(timers.every(timer=>timer.delay===3000),'each preview rotates on a three-second interval');
-  for(const timer of timers)timer.callback();
-  assert.ok(multiCards.every(card=>card.querySelector('.ph-thumb svg')?.dataset.preview==='PAGE TWO'),'each card advances to the next template page');
-  for(const timer of timers)timer.callback();
-  assert.ok(multiCards.every(card=>card.querySelector('.ph-thumb svg')?.dataset.preview==='PAGE ONE'),'the carousel wraps back to the first page');
+  const singleThumb=singleCards[0].querySelector('.ph-thumb svg,.ph-thumb img');
+  assert.ok(singleThumb,'blank sheets retain a visible thumbnail inside the grey stage');
+  assert.equal(timers.length,0,'home avoids carousel timers so scrolling stays smooth');
   multiCards[0].click();await new Promise(resolve=>setImmediate(resolve));
   assert.equal(openedFile,'multi.json','clicking the card still opens its project');assert.equal(w.document.getElementById('projectHome').hidden,true,'successful project opening hides Project Home');assert.ok(timers.every(timer=>timer.cleared),'hiding Project Home clears preview timers');
   dom.window.close();

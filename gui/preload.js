@@ -119,6 +119,7 @@ contextBridge.exposeInMainWorld('zebra', {
   compileSourceGs1: payload => ipcRenderer.invoke('compile-source-gs1',payload),
   printerMediaProfile: (payload) => ipcRenderer.invoke('printer-media-profile', payload),
   printerDetect: (payload) => ipcRenderer.invoke('printer-detect', payload),
+  printerDiscover: () => ipcRenderer.invoke('printer-discover'),
   printerSetWidth: (payload) => ipcRenderer.invoke('printer-set-width', payload),
   printDriver: (payload) => ipcRenderer.invoke('print-driver', payload),
   writeCopiedObjects: (json) => ipcRenderer.sendSync('copied-objects-write', json) === true,
