@@ -7535,6 +7535,26 @@ async function init() {
     if (!mod && inEditor && !textEntry && (editorSelection.size || editorSel >= 0) && (e.key === 'Delete' || e.key === 'Backspace')) {
       e.preventDefault(); deleteSelectedElement(); return;
     }
+    // Arrow keys nudge the selected objects by one screen pixel (Shift: ten pixels).
+    if (!mod && !e.altKey && inEditor && !textEntry && editorSelection.size && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)
+      && !e.target?.closest?.('button, select, [role="slider"], [role="menu"], dialog:not(.modal-window-hidden)')) {
+      const indices = [...editorSelection].filter(i => editing.elements[i] && !editing.elements[i].locked);
+      const ctm = liveOverlay()?.getScreenCTM();
+      const unit = ctm && ctm.a > 0 ? 1 / ctm.a : 0.1;
+      const step = unit * (e.shiftKey ? 10 : 1);
+      const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+      const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+      e.preventDefault();
+      if (!indices.length) return;
+      if (!e.repeat) pushSnapshot();
+      for (const i of indices) {
+        const item = editing.elements[i];
+        if (item.type === 'line') Object.assign(item, window.LineGeometry.fromEndpoints(...window.LineGeometry.translate(window.LineGeometry.endpoints(item), dx, dy), item.thickness_mm));
+        else { item.x_mm = (Number(item.x_mm) || 0) + dx; item.y_mm = (Number(item.y_mm) || 0) + dy; }
+      }
+      drawEditorCanvas(); touchEditor();
+      return;
+    }
     if (e.key === 'F12') {
       e.preventDefault(); if (inEditor) await saveEditor(true); return;
     }
