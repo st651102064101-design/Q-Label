@@ -475,6 +475,8 @@
     else{category.value='';list.replaceChildren();selectedStock=null;}
   }
   function validate() {
+    // ZPL sizes come from the printer (e.g. 12.556 cm), so they never follow the 0.1 step of manual entry.
+    if(zplActive())for(const id of TEMPLATE_DIM_IDS)q(id).step='any';
     for(const id of [...dimensions,...(multipleItems()?['Rows','Columns']:[]),...(mode()==='sheet'?['PaperW','PaperH']:[]),...(sideEdgesEnabled?['EdgeLeft','EdgeRight']:[])]) if(!q(id).checkValidity()) { q('Error').textContent='Enter valid dimensions and counts.'; return false; }
     if(step===4&&!updateSideTemplateWidth())return false;
     const g=geometry();
