@@ -27,6 +27,12 @@
     }
     input.dataset.spinnerHoldBound = 'true';
     // Keyboard Up/Down goes through the same step, so the browser's own step (1 for step="any") never applies.
+    // The browser also steps the box on mousedown in the arrow area (by 1 when step="any"). Stop that, so only the step above applies.
+    input.addEventListener('mousedown', event => {
+      if (event.button !== 0) return;
+      const rect = input.getBoundingClientRect();
+      if (event.clientX >= rect.right - spinnerInset(input)) event.preventDefault();
+    });
     input.addEventListener('keydown', event => {
       if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
       if (event.altKey || event.ctrlKey || event.metaKey) return;
