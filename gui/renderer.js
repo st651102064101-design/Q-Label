@@ -1619,6 +1619,7 @@ function syncTemplateSizeFields(p){
 }
 // The label size was edited in a single sheet: the paper is the label plus the page margins, so the Page tab follows.
 function applySingleSheetPaper(){
+  return false; // The paper size is fixed: template size and margins are limited to the paper, they never move it.
   const paper=window.PrintGeometry.sheetPaperSize(editing);
   if(!paper)return false;
   editing.page={...editing.page,width_mm:paper.width_mm,height_mm:paper.height_mm};
@@ -1630,6 +1631,21 @@ function applySingleSheetPaper(){
 window.applySingleSheetPaper=applySingleSheetPaper;
 // True while a Width/Height edit of the label is being read back, so the paper follows it before the page fields are read.
 let templateSizeEditing=false;
+// The layout (margins, gaps, label size) must fit the paper. Returns the problem text, or '' when it fits.
+function pageLayoutProblem(page=editing?.page,labelW=editing?.width_mm,labelH=editing?.height_mm){
+  if(!page?.enabled)return '';
+  const cols=Math.max(1,Number(page.columns)||1),rows=Math.max(1,Number(page.rows)||1),num=v=>Number(v)||0;
+  const usedW=num(page.left_mm)+num(page.right_mm)+(cols-1)*num(page.gap_x_mm),usedH=num(page.top_mm)+num(page.bottom_mm)+(rows-1)*num(page.gap_y_mm);
+  if(usedW>=num(page.width_mm)-.001||usedH>=num(page.height_mm)-.001)return 'Margins and gaps are larger than the paper. The paper size is not changed, so reduce the margin or gap.';
+  if(page.manual_template!==false&&(usedW+cols*num(labelW)>num(page.width_mm)+.001||usedH+rows*num(labelH)>num(page.height_mm)+.001))return 'The label size and margins do not fit on the paper. The paper size is not changed, so reduce the label size or margins.';
+  return '';
+}
+function rejectLayoutEdit(snapshot,message){
+  editing.page=snapshot.page;editing.width_mm=snapshot.width_mm;editing.height_mm=snapshot.height_mm;
+  measurementUnitChanging=true;try{refreshPageSetup();}finally{measurementUnitChanging=false;}
+  for(const id of ['edW','edH'])if(el(id))el(id).value=mmToUnit(id==='edW'?editing.width_mm:editing.height_mm,(settings&&settings.unit)||'mm',editing.dpi);
+  setEditorStatus('err',message);void window.alertAction?.({title:'Does not fit the paper',message});
+}
 let measurementUnitChanging=false; // true while the unit selector rewrites page fields; read by pageSetupFocusedFieldId
 function refreshPageSetup() {
   const p=editing.page || {};el('pageEnabled').checked=!!p.enabled; const pageUnit=(settings&&settings.unit)||'mm';
@@ -4656,6 +4672,8 @@ function renderPaperCornerControl(wrap, svg) {
   paperCornerStyle.textContent=paperCornerControlCss;
   const selectedImage=editorSelection.size===1?[...editorSelection][0]:editorSelection.size===0?editorSel:-1;
   const image=editing.elements?.[selectedImage];
+  // Object corner rounding (pictures, rectangles, barcodes) was removed; only the paper corner control remains.
+  if(image&&(window.isReplaceablePicture?.(image)||image.type==='box'||window.isBarcodeElement?.(image)))return;
   if(window.isReplaceablePicture?.(image)){
     const selection=svg.querySelector(`[data-editor-overlay="${selectedImage}"] .sel`),screen=selection?.getBoundingClientRect(),wrapRect=wrap.getBoundingClientRect();
     if(!screen||!wrapRect.width)return;
@@ -7583,9 +7601,9 @@ async function init() {
   // Proprietà editor → anteprima live
   el('edName').addEventListener('input', () => { syncEdTitleText(); syncWindowDocumentTitle(); });
   ['edName', 'edDesc', 'edW', 'edH', 'edDpi', 'edTear', 'stockName', 'stockType', 'stockLeft', 'stockRight'].forEach((id) =>
-    el(id).addEventListener('input', debounce(() => { templateSizeEditing = id === 'edW' || id === 'edH'; try { readEditorIntoDraft(); } finally { templateSizeEditing = false; } touchEditor(); updateEditorPreview(); })));
+    el(id).addEventListener('input', debounce(() => { const snapshot={page:editing.page&&{...editing.page},width_mm:editing.width_mm,height_mm:editing.height_mm}; templateSizeEditing = id === 'edW' || id === 'edH'; try { readEditorIntoDraft(); } finally { templateSizeEditing = false; } if((id==='edW'||id==='edH')){const problem=pageLayoutProblem();if(problem){rejectLayoutEdit(snapshot,problem);touchEditor();updateEditorPreview();return;}} touchEditor(); updateEditorPreview(); })));
   ['pageEnabled', 'pageW', 'pageH', 'pageRows', 'pageCols', 'pageTop', 'pageBottom', 'pageLeft', 'pageRight', 'pageGapX', 'pageGapY', 'pageTemplateManual']
-    .forEach((id) => el(id).addEventListener('input', () => {if(!editing)return;if(el(id).type==='number'&&(el(id).value===''||!el(id).checkValidity()))return;if((id==='pageRows'||id==='pageCols')&&Number(el(id).value)>1)el('pageEnabled').checked=true;if(readPageSetup({paperEdited:id==='pageW'||id==='pageH'?id:null})===false){if((id==='pageRows'||id==='pageCols')&&commitLayoutCountsWithUsableGaps()){touchEditor();updateEditorPreview();}return;}touchEditor();updateEditorPreview();}));
+    .forEach((id) => el(id).addEventListener('input', () => {if(!editing)return;if(el(id).type==='number'&&(el(id).value===''||!el(id).checkValidity()))return;if((id==='pageRows'||id==='pageCols')&&Number(el(id).value)>1)el('pageEnabled').checked=true;const snapshot={page:editing.page&&{...editing.page},width_mm:editing.width_mm,height_mm:editing.height_mm},marginEdit=['pageTop','pageBottom','pageLeft','pageRight','pageGapX','pageGapY'].includes(id);if(readPageSetup({paperEdited:id==='pageW'||id==='pageH'?id:null})===false){if(marginEdit){rejectLayoutEdit(snapshot,'Margins and gaps are larger than the paper. The paper size is not changed, so reduce the margin or gap.');touchEditor();updateEditorPreview();return;}if((id==='pageRows'||id==='pageCols')&&commitLayoutCountsWithUsableGaps()){touchEditor();updateEditorPreview();}return;}if(marginEdit){const problem=pageLayoutProblem();if(problem){rejectLayoutEdit(snapshot,problem);touchEditor();updateEditorPreview();return;}}touchEditor();updateEditorPreview();}));
   el('pagePreset').addEventListener('click', () => {
     readEditorIntoDraft();
     editing.width_mm = 2.36 * 25.4;
