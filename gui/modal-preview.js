@@ -344,9 +344,11 @@
       const leftMm=Math.max(0,Number(guides.liner_left_mm)||0),rightMm=Math.max(0,Number(guides.liner_right_mm)||0);
       const yWidth=Math.min(258,lower+sliver+16);
       let overlay='';
-      if(wanted('left')&&leftMm>0)overlay+=`<g data-dim="liner-left">${horiz(yWidth,pageX,pageX+linerLeft,fmt(leftMm))}</g>`;
+      // A margin is drawn in its own band: a line across it at the middle of the sticker, with its value centred on it.
+      const marginDim=(a,b,caption)=>{const midY=y+h/2,cx=(a+b)/2,lo=Math.min(a,b,cx-7),hi=Math.max(a,b,cx+7);return `<line ${dim} x1="${lo}" y1="${midY}" x2="${hi}" y2="${midY}"/><line ${dim} x1="${a}" y1="${midY-5}" x2="${a}" y2="${midY+5}"/><line ${dim} x1="${b}" y1="${midY-5}" x2="${b}" y2="${midY+5}"/><text x="${cx}" y="${midY-4}" text-anchor="middle" fill="#1f4b7a" font-size="8" font-weight="700" paint-order="stroke" stroke="#f8fafc" stroke-width="2.5">${esc(caption)}</text>`;};
+      if(wanted('left')&&leftMm>0)overlay+=`<g data-dim="liner-left">${marginDim(pageX,pageX+linerLeft,fmt(leftMm))}</g>`;
       if(wanted('width'))overlay+=`<g data-dim="label-width">${horiz(yWidth,x,x+w,fmt(guides.width_mm))}</g>`;
-      if(wanted('right')&&rightMm>0)overlay+=`<g data-dim="liner-right">${horiz(yWidth,x+w,x+w+linerRight,fmt(rightMm))}</g>`;
+      if(wanted('right')&&rightMm>0)overlay+=`<g data-dim="liner-right">${marginDim(x+w,x+w+linerRight,fmt(rightMm))}</g>`;
       const xHeight=x+w+linerRight+12;
       if(wanted('height'))overlay+=`<g data-dim="label-height">${vert(xHeight,y,y+h,fmt(guides.height_mm))}</g>`;
       if(wanted('gap')){overlay+=gapBand(y-gap,y,'right');overlay+=gapBand(y+h,y+h+gap,'right');}
