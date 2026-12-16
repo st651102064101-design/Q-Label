@@ -336,7 +336,7 @@
       const dim='stroke="#1f4b7a" stroke-width="1" fill="none" stroke-dasharray="3 2"';
       // guides.show lists which measurements to draw; without it every guide is drawn.
       const wanted=key=>!Array.isArray(guides.show)||guides.show.includes(key);
-      const horiz=(y,a,b,caption)=>`<line ${dim} x1="${a}" y1="${y}" x2="${b}" y2="${y}"/><line ${dim} x1="${a}" y1="${y-4}" x2="${a}" y2="${y}"/><line ${dim} x1="${b}" y1="${y-4}" x2="${b}" y2="${y}"/>${caption?`<text x="${(a+b)/2}" y="${y-3}" text-anchor="middle" fill="#1f4b7a" font-size="8" font-weight="700" paint-order="stroke" stroke="#f8fafc" stroke-width="2">${esc(caption)}</text>`:''}`;
+      const horiz=(y,a,b,caption)=>`<line ${dim} x1="${a}" y1="${y}" x2="${b}" y2="${y}"/><line ${dim} x1="${a}" y1="${y-4}" x2="${a}" y2="${y}"/><line ${dim} x1="${b}" y1="${y-4}" x2="${b}" y2="${y}"/>${caption?`<text x="${(a+b)/2}" y="${y}" dominant-baseline="central" text-anchor="middle" fill="#1f4b7a" font-size="8" font-weight="700" paint-order="stroke" stroke="#f8fafc" stroke-width="2">${esc(caption)}</text>`:''}`;
       const vert=(x,a,b,caption)=>{const top=Math.min(a,b),bottom=Math.max(a,b);return `<line ${dim} x1="${x}" y1="${top}" x2="${x}" y2="${bottom}"/><line ${dim} x1="${x-4}" y1="${top}" x2="${x}" y2="${top}"/><line ${dim} x1="${x-4}" y1="${bottom}" x2="${x}" y2="${bottom}"/>${caption?`<text x="${x+3}" y="${(top+bottom)/2}" dominant-baseline="middle" fill="#1f4b7a" font-size="8" font-weight="700" paint-order="stroke" stroke="#f8fafc" stroke-width="2">${esc(caption)}</text>`:''}`;};
       const gapMm=guideGapMm;
       const gapCaption=fmt(gapMm);
@@ -345,7 +345,7 @@
       const yWidth=Math.min(258,lower+sliver+16);
       let overlay='';
       // A margin is drawn in its own band: a line across it at the middle of the sticker, with its value centred on it.
-      const marginDim=(a,b,caption)=>{const midY=y+h/2,cx=(a+b)/2,lo=Math.min(a,b,cx-7),hi=Math.max(a,b,cx+7);return `<line ${dim} x1="${lo}" y1="${midY}" x2="${hi}" y2="${midY}"/><line ${dim} x1="${a}" y1="${midY-5}" x2="${a}" y2="${midY+5}"/><line ${dim} x1="${b}" y1="${midY-5}" x2="${b}" y2="${midY+5}"/><text x="${cx}" y="${midY-4}" text-anchor="middle" fill="#1f4b7a" font-size="8" font-weight="700" paint-order="stroke" stroke="#f8fafc" stroke-width="2.5">${esc(caption)}</text>`;};
+      const marginDim=(a,b,caption)=>{const midY=y+h/2,cx=(a+b)/2,lo=Math.min(a,b,cx-7),hi=Math.max(a,b,cx+7);return `<line ${dim} x1="${lo}" y1="${midY}" x2="${hi}" y2="${midY}"/><line ${dim} x1="${a}" y1="${midY-5}" x2="${a}" y2="${midY+5}"/><line ${dim} x1="${b}" y1="${midY-5}" x2="${b}" y2="${midY+5}"/><text x="${cx}" y="${midY}" dominant-baseline="central" text-anchor="middle" fill="#1f4b7a" font-size="8" font-weight="700" paint-order="stroke" stroke="#f8fafc" stroke-width="2.5">${esc(caption)}</text>`;};
       if(wanted('left')&&leftMm>0)overlay+=`<g data-dim="liner-left">${marginDim(pageX,pageX+linerLeft,fmt(leftMm))}</g>`;
       if(wanted('width'))overlay+=`<g data-dim="label-width">${horiz(yWidth,x,x+w,fmt(guides.width_mm))}</g>`;
       if(wanted('right')&&rightMm>0)overlay+=`<g data-dim="liner-right">${marginDim(x+w,x+w+linerRight,fmt(rightMm))}</g>`;
