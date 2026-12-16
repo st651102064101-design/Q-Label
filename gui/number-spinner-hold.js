@@ -1,10 +1,13 @@
 (function () {
   'use strict';
 
-  function spinnerInset(input) {
-    const chrome = input.offsetWidth - input.clientWidth;
-    return Math.max(16, chrome > 0 ? chrome : 18);
+  // The arrows sit at the end of the content box, so padding on the right moves them left of the box edge.
+  function spinnerLeft(input) {
+    const style = getComputedStyle(input);
+    const edge = (parseFloat(style.paddingRight) || 0) + (parseFloat(style.borderRightWidth) || 0);
+    return input.getBoundingClientRect().right - edge - 19;
   }
+  const inSpinner = (input, event) => event.clientX >= spinnerLeft(input);
 
   // step="any" makes stepUp()/stepDown() throw, so move by one step of the typed precision and respect min/max.
   function stepBy(input, direction) {
@@ -30,8 +33,7 @@
     // The browser also steps the box on mousedown in the arrow area (by 1 when step="any"). Stop that, so only the step above applies.
     input.addEventListener('mousedown', event => {
       if (event.button !== 0) return;
-      const rect = input.getBoundingClientRect();
-      if (event.clientX >= rect.right - spinnerInset(input)) event.preventDefault();
+      if (inSpinner(input, event)) event.preventDefault();
     });
     input.addEventListener('keydown', event => {
       if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
@@ -44,8 +46,7 @@
     input.addEventListener('pointerdown', event => {
       if (event.button !== 0 || event.pointerType === 'touch') return;
       const rect = input.getBoundingClientRect();
-      const inset = spinnerInset(input);
-      if (event.clientX < rect.right - inset) return;
+      if (!inSpinner(input, event)) return;
       event.preventDefault();
       // preventDefault also stops the box taking focus, so do it here: focus is what other parts of the page react to.
       if (document.activeElement !== input) input.focus({ preventScroll: true });
@@ -96,5 +97,5 @@
     )
   ).observe(document.documentElement, { childList: true, subtree: true });
 
-  window.NumberSpinnerHold = { bind, scan, spinnerInset };
+  window.NumberSpinnerHold = { bind, scan, spinnerLeft };
 })();
