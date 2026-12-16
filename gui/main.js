@@ -401,6 +401,8 @@ function extractLaunchLabelPath(argv) {
 function focusMainWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   if(mainWindow.__awaitingDocument)return;
+  // While the startup splash is up the window is still loading its first screen: it is shown by revealMainWindow, which closes the splash.
+  if(!mainWindow.isVisible()&&splashWindow&&!splashWindow.isDestroyed())return;
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
