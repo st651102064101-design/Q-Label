@@ -189,3 +189,32 @@ test('print dialog, preload and main process expose separate ZPL and driver path
   assert.match(read('gui/print-ipc.js'),/ipcMain\.handle\('printer-detect'/);
   assert.match(read('gui/document-launch-defer.js'),/'zpl-wizard\.js',\s*'new-label-wizard\.js'/);
 });
+test('a Windows printer does not leave the hidden ZPL width required, so Finish can submit the wizard',async()=>{
+  const {JSDOM}=require('jsdom');
+  const dom=new JSDOM('<!doctype html><html><head></head><body><select id="printerSelect"><option value="OneNote (Desktop)">OneNote (Desktop)</option></select><div id="previewFrame"></div></body></html>',{runScripts:'dangerously',pretendToBeVisual:true,url:'http://localhost'}),w=dom.window;
+  try{
+    w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
+    w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};
+    w.settings={};w.editing=null;w.current=null;w.rawTemplate=null;
+    w.measureUnit=()=>'mm';w.mmPerUnit=(unit,dpi)=>({mm:1,cm:10,in:25.4,mil:0.0254,pt:25.4/72,dots:25.4/(dpi||203)})[unit]||1;w.setMeasurementUnit=()=>{};
+    w.readEditorIntoDraft=()=>{};w.prepareEditorNavigation=async()=>true;w.rememberPrintPage=()=>{};w.blankTemplate=()=>({});w.openEditor=()=>{};w.updateConnSummary=()=>{};w.hideProjectHome=()=>{};
+    w.el=id=>w.document.getElementById(id);
+    w.eval(read('gui/stock-catalog.js'));w.QLabelStockCatalog={...w.QLabelStockCatalog};
+    w.reloadTemplates=async()=>{};w.rememberRecentTemplate=()=>{};w.rememberProjectPrinter=async()=>{};w.openTemplateBrowser=async()=>({mode:'cancel',item:null});
+    w.zebra={getPrinterResolution:async()=>({dpi:300}),listPrinters:async()=>['OneNote (Desktop)'],saveSettings:async value=>value,createTemplate:async template=>({ok:true,file:template.name+'.json',name:template.name})};
+    for(const file of ['gui/windows-printer-list.js','gui/stock-catalog-ui.js','gui/new-label-stock-mode.js','gui/zpl-wizard.js','gui/new-label-wizard.js'])w.eval(read(file));
+    w.openNewLabelWizard();await new Promise(resolve=>setImmediate(resolve));
+    const width=w.document.getElementById('nwZplWidth'),form=w.document.querySelector('#newLabelWizard form');
+    const pick=id=>{const radio=w.document.getElementById(id);radio.checked=true;radio.dispatchEvent(new w.Event('change',{bubbles:true}));};
+    assert.ok(width&&form,'the ZPL panel is mounted in the wizard form');
+    assert.equal(w.document.getElementById('nwMethodDriver').checked,true);
+    assert.equal(width.required,false,'the hidden ZPL width is not required for a Windows printer');
+    assert.equal(form.checkValidity(),true,'no hidden box blocks Finish');
+    pick('nwMethodZpl');
+    assert.equal(width.required,true,'ZPL over LAN needs the width');
+    assert.equal(width.getAttribute('aria-required'),'true');
+    pick('nwMethodDriver');
+    assert.equal(width.required,false);
+    assert.equal(form.checkValidity(),true);
+  }finally{dom.window.close();}
+});

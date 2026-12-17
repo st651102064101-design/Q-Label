@@ -1,3 +1,15 @@
+## CLI print server security, wizard Finish and position boxes v0.2042 (2026-12-17)
+
+- [x] `test/zpl-print-modes.test.js`: เครื่องพิมพ์ Windows ไม่ทำให้ช่อง Width ของ ZPL ที่ซ่อนอยู่เป็นช่องบังคับ ฟอร์ม wizard ผ่าน checkValidity() และกลับเป็นช่องบังคับเมื่อเลือก ZPL over LAN (เคสนี้ล้มถ้าไม่มีการแก้)
+- [x] `test/number-spinner-hold.test.js`: ช่องที่มีปุ่มลูกศรของตัวเอง (.op-position-spin ใน Object Properties) คลิกตรงไหนค่าก็ไม่เปลี่ยนและวางเคอร์เซอร์ได้ ArrowUp เพิ่มครั้งเดียว (เคสนี้ล้มถ้าไม่มีการแก้)
+- [x] `test/cli-print-server-security.test.js` (ใหม่ 5 เคส): ชื่อพอร์ต USB/share ที่มีอักขระของ cmd.exe ถูกปฏิเสธก่อนรัน cmd.exe, device บน Linux/Mac ต้องเป็น /dev/..., คำขอจากหน้าเว็บ (Origin) และ Host ที่ไม่ใช่ localhost ถูกปฏิเสธ, --allow-origin ได้ CORS เฉพาะของตัวเอง (ไม่สนตัวพิมพ์เล็กใหญ่และ / ท้าย), ตรวจ token และ host ที่ไม่ใช่ localhost ต้องมี token, หน้าเว็บที่มี token เรียกได้ (preflight ได้ 200, ไม่มี token ได้ 401), จำกัด 100,000 ป้ายต่อคำขอ
+- [x] `test/printer-resolution.test.js`: ปิดหน้าต่าง wizard ทั้งหมดเมื่อจบไฟล์ ไฟล์จบใน 17 วินาที (เดิมค้างไม่จบเมื่อมีเทสต์ล้มกลางทาง) ยังล้ม 5 เคสเดิมที่ล้าสมัย (Side Edges และ printer startup)
+- [x] เพิ่ม `test/zpl-calibrate.test.js` ซึ่งยังไม่อยู่ในเอกสาร
+- [x] Runtime ในแอปแยกตัว (CDP, userData/Documents แยก): Finish สร้างเอกสารได้ในการกดครั้งแรกกับ Default (currently OneNote (Desktop)) โดยไม่มีข้อความ invalid form control; คลิกกลางและขอบขวาของช่อง X ค่าไม่เปลี่ยน, ArrowUp 30 → 30.1, ปุ่ม Increase ของช่อง 30.1 → 30.2; ปุ่มลูกศรของ Page Setup Rows ยังเพิ่ม 1 → 2
+- [x] ทดสอบ print server จริงบน 127.0.0.1 ด้วยคำขอโจมตีเดิม: หน้าเว็บได้ 403, Host ปลอมได้ 403, ชื่อ usb ที่ฉีดคำสั่งได้ 400 และไม่มีไฟล์ที่คำสั่งแฝงสร้าง; Node fetch ไม่ส่ง Origin จึงยังใช้ได้ (ไม่ได้ส่งงานไปเครื่องพิมพ์)
+- [x] `npm run test:basic` รันจบใน 270 วินาที: 2282 เทสต์ ผ่าน 2221 ไม่ผ่าน 60 ข้าม 1; ไม่มีรายการไม่ผ่านใหม่ (เดิม 61 แก้ได้ 1 คือรายการไฟล์ใน basic-test-policy)
+- [ ] ใช้ CLI serve กับโปรแกรมภายนอกและเครื่องพิมพ์ USB จริง
+
 ## Full-page print is not squeezed v0.2039 (2026-12-02)
 
 - [x] `test/print-job-sweep.test.js` ผ่าน: ภาพทั้งหน้าถูกส่ง 1:1 ไม่ว่าเครื่องพิมพ์จะรายงานความยาว/ความกว้างเท่าใด

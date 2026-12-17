@@ -19,7 +19,8 @@ From the CLI:
 
 ```bash
 node cli.js serve --port 9110 --printer "Zebra"     # or --ip 192.168.1.50 / --usb USB001
-# optional: --token SECRET   --host 0.0.0.0 (expose on LAN — use a token!)
+# optional: --token SECRET   --host 0.0.0.0 (expose on LAN — needs --token)
+#           --allow-origin https://app.example   (web pages that may call it without the token)
 ```
 
 By default it listens on **`127.0.0.1`** (localhost only).
@@ -32,11 +33,21 @@ By default it listens on **`127.0.0.1`** (localhost only).
 | GET  | `/templates` | `{ ok, templates: ["product-51x25", ...] }` |
 | POST | `/print`     | Print one or more labels. Body = a **job** (JSON). Returns `{ ok, count }` or `{ ok:false, error }`. |
 
-CORS is enabled (`Access-Control-Allow-Origin: *`).
+### Calls from web pages (CORS)
 
-### Authentication (optional)
+Programs (curl, Python, PowerShell, C#, Node) call the server directly. A browser adds an `Origin`
+header to a web page's request, and the server refuses it (403) unless:
 
-If a token is set, send it as either header:
+- a token is set and the page sends it (any page that knows the token may call), or
+- the CLI was started with `--allow-origin https://app.example` (comma-separated; `null` for a local `file://` page).
+
+There is no `Access-Control-Allow-Origin: *`: without this, any web site you open could print through the server.
+On `127.0.0.1` a request whose `Host` is not `localhost`/`127.0.0.1`/`[::1]` is refused (DNS rebinding).
+
+### Authentication
+
+Optional on `127.0.0.1`; required for `--host` other than `127.0.0.1` and for web pages not listed with
+`--allow-origin`. If a token is set, send it as either header:
 
 ```
 Authorization: Bearer SECRET
@@ -71,6 +82,7 @@ Invoke-RestMethod -Uri http://localhost:9110/print -Method Post -ContentType app
 
 **Node / JavaScript (fetch)**
 ```js
+// From a web page, also send the token: headers: { ..., Authorization: "Bearer SECRET" }
 await fetch("http://localhost:9110/print", {
   method: "POST",
   headers: { "Content-Type": "application/json" },
@@ -170,4 +182,6 @@ If the connection is omitted, the HTTP server / watch folder use the app's saved
 - Layout (positions, alignment, sizes) lives in the template, not in the job: a field aligned
   `center` in the template stays centered whatever value you send (e.g. variable‑length codes).
   See the *Templates* section of the README for `align` / `box_width_mm`.
-- For LAN exposure use `--host 0.0.0.0` **with** a `--token`, and restrict access at the firewall level.
+- For LAN exposure use `--host 0.0.0.0` **with** a `--token` (the server refuses to start without one), and restrict access at the firewall level.
+- `usb` must be a port or a shared printer (`USB001`, `LPT1`, `\\PC\Zebra`); names with `& | < > ^ % ! "` and similar characters are refused.
+- One request prints at most 100,000 labels.

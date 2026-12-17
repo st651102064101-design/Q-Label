@@ -25,8 +25,10 @@ Uso:
   node cli.js test (--ip <indirizzo> | --printer <NOME> | --usb <PORTA>) [--template <nome>]
 
   node cli.js serve [--port 9110] [--host 127.0.0.1] [--token SEGRETO]
+                    [--allow-origin https://app.example[,https://...]]
                     [--printer <NOME> | --ip <indirizzo> | --usb <PORTA>]
       Avvia un print server HTTP: altri programmi stampano con POST /print.
+      Web pages need --token (sent in the request) or --allow-origin; --host other than 127.0.0.1 needs --token.
   node cli.js watch [--dir ./inbox] [--printer <NOME> | --ip <indirizzo> | --usb <PORTA>]
       Sorveglia una cartella: ogni file .json depositato viene stampato.
 
@@ -212,13 +214,16 @@ function cmdServe(args) {
   const port = args.port ? Number(args.port) : 9110;
   const host = args.host || '127.0.0.1';
   const conn = defaultConnectionFromArgs(args);
-  startServer({ port, host, templatesDir: TEMPLATES_DIR, serialStore: require('./lib/source-host-job').defaultStore(), token: args.token, defaults: conn ? { connection: conn } : {} });
+  const allowOrigins = args['allow-origin'] ? String(args['allow-origin']).split(',').map((origin) => origin.trim()).filter(Boolean) : [];
+  startServer({ port, host, templatesDir: TEMPLATES_DIR, serialStore: require('./lib/source-host-job').defaultStore(), token: args.token, allowOrigins, defaults: conn ? { connection: conn } : {} });
   console.log(`Print server LabelForge in ascolto su http://${host}:${port}`);
   console.log(`  GET  /health        stato del server`);
   console.log(`  GET  /templates     elenco modelli`);
   console.log(`  POST /print         { "template":"...", "data":{...}, "printer|ip|usb":"..." }`);
   if (conn) console.log(`  Connessione predefinita: ${JSON.stringify(conn)}`);
   if (args.token) console.log(`  Autenticazione: header "Authorization: Bearer ${args.token}" oppure "X-Api-Key: ${args.token}"`);
+  if (allowOrigins.length) console.log(`  Web pages allowed from: ${allowOrigins.join(', ')}`);
+  console.log(args.token ? '  Other web pages must send the token.' : allowOrigins.length ? '  Other web pages are refused.' : '  Requests from web pages are refused (add --token or --allow-origin).');
   console.log('Premi Ctrl+C per fermare.');
 }
 

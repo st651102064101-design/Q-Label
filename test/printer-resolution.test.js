@@ -44,8 +44,14 @@ test('Windows driver resolution rejects missing, invalid, or non-square DPI',()=
   }
 });
 
+// A test that fails before its own dom.window.close() would leave the wizard's printer refresh timer running, and the
+// test process would never exit. Every wizard window is therefore also closed when this file ends.
+const wizardDoms=new Set();
+test.after(()=>{for(const dom of wizardDoms)dom.window.close();});
+
 function wizardHarness(readResolution){
   const dom=new JSDOM('<!doctype html><html><head></head><body><select id="printerSelect"><option value="Zebra ZT610 (600 dpi)">Zebra ZT610 (600 dpi)</option><option value="Zebra ZT411 (600 dpi)">Zebra ZT411 (600 dpi)</option></select><div id="previewFrame"></div></body></html>',{runScripts:'dangerously',pretendToBeVisual:true,url:'http://localhost'}),w=dom.window;
+  wizardDoms.add(dom);
   w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
   w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};
   w.settings={};w.editing={dpi:300};w.current={file:'old.json'};w.rawTemplate={name:'Old'};

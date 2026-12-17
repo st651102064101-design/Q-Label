@@ -8,6 +8,9 @@
     return input.getBoundingClientRect().right - edge - 19;
   }
   const inSpinner = (input, event) => event.clientX >= spinnerLeft(input);
+  // Some boxes hide the browser arrows and draw their own buttons and Up/Down keys (Object Properties X/Y/W/H).
+  // There is no arrow to hit, so a click must only place the caret, and the box's own keys must not step twice.
+  const hasOwnSpinner = input => !!input.closest('.op-position-spin') || input.dataset.spinnerHold === 'off';
 
   // step="any" makes stepUp()/stepDown() throw, so move by one step of the typed precision and respect min/max.
   function stepBy(input, direction) {
@@ -32,19 +35,19 @@
     // Keyboard Up/Down goes through the same step, so the browser's own step (1 for step="any") never applies.
     // The browser also steps the box on mousedown in the arrow area (by 1 when step="any"). Stop that, so only the step above applies.
     input.addEventListener('mousedown', event => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 || hasOwnSpinner(input)) return;
       if (inSpinner(input, event)) event.preventDefault();
     });
     input.addEventListener('keydown', event => {
       if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.altKey || event.ctrlKey || event.metaKey || hasOwnSpinner(input)) return;
       event.preventDefault();
       stepBy(input, event.key === 'ArrowUp' ? 1 : -1);
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
     });
     input.addEventListener('pointerdown', event => {
-      if (event.button !== 0 || event.pointerType === 'touch') return;
+      if (event.button !== 0 || event.pointerType === 'touch' || hasOwnSpinner(input)) return;
       const rect = input.getBoundingClientRect();
       if (!inSpinner(input, event)) return;
       event.preventDefault();
