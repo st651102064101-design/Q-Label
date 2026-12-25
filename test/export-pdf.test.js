@@ -32,6 +32,6 @@ test('SVG pages with active content are rejected',()=>{
 test('Chromium page size is given in inches without margins',()=>{
   const options=pdfOptions({width_mm:25.4,height_mm:50.8});
   assert.deepEqual(options.pageSize,{width:1,height:2});
-  assert.deepEqual(options.margins,{marginType:'none'});
+  assert.deepEqual(options.margins,{top:0,bottom:0,left:0,right:0});
   assert.equal(options.printBackground,true);
 });

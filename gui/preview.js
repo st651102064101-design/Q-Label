@@ -53,7 +53,8 @@
 
   function barcodeText(el, data) {
     const t = ObjectData.resolve(el, data);
-    if (t) return t;
+    // Spaces alone are no EAN-13 data: shown like empty data (printing skips both).
+    if (t && (el.type !== 'ean13' || String(t).trim())) return t;
     return el.type === 'ean13' ? '000000000000' : '000';
   }
 
@@ -69,7 +70,8 @@
       let r = null;
       if (el.type === 'ean13') {
         r = B.ean13SVG(text, 0, 0, hMm, moduleMm);
-        if (!r) r = B.code128SVG(text, 0, 0, hMm, moduleMm);
+        // Data that is not an EAN-13 keeps the size of one (95 modules); the barcode itself shows the problem.
+        if (!r) r = { width: 95 * moduleMm };
       }
       else if (el.type === 'code93') r = B.code93SVG(text, 0, 0, hMm, moduleMm);
       else if (el.type === 'code39') r = B.code39SVG(text, 0, 0, hMm, moduleMm);
@@ -438,6 +440,16 @@
   const editorBarcodeRasterCache=new Map(),EDITOR_BARCODE_RASTER_CACHE_MAX=160;
   function editorDesignSheet(options){return !!(options?.designSheet||options?.editorPlaceholders);}
   function editorBarcodeRasterKey(parts){return parts.join('|');}
+  // Only drawings on the screen lose dots to stay fast. What leaves the program (print, driver, PDF, exported image) keeps the dots
+  // of the printer, or of the export: a barcode reduced to 96 dpi cannot be scanned.
+  function designSheetBitmapDpi(options,dpi,widthMm,heightMm){
+    if(options?.editorPlaceholders||options?.templateThumbnail)return Math.min(Number(dpi)||96,96);
+    const wanted=Number(options?.exportDpi)||Number(dpi)||203,dots=mmToDots(widthMm,wanted)*mmToDots(heightMm,wanted);
+    // A picture larger than the bitmap limit is drawn with the most dots that fit instead of failing.
+    return dots>15e6?wanted*Math.sqrt(15e6/dots):wanted;
+  }
+  // The dots themselves identify a picture: two records give one object the same id, size and design text, but not the same bars.
+  function bitmapInkKey(bytes){let key='';for(let i=0;i<bytes.length;i+=8192)key+=String.fromCharCode.apply(null,bytes.subarray(i,i+8192));return key;}
   function rememberEditorBarcodeRaster(key,href){
     if(editorBarcodeRasterCache.size>=EDITOR_BARCODE_RASTER_CACHE_MAX){
       const oldest=editorBarcodeRasterCache.keys().next().value;
@@ -445,18 +457,23 @@
     }
     editorBarcodeRasterCache.set(key,href);
   }
-  function bitmapRunsToEditorImage(b,x,y,wMm,hMm,fill,cacheKey){
+  function bitmapRunsToEditorImage(b,x,y,wMm,hMm,fill,remember){
     if(typeof document==='undefined')return null;
-    let href=editorBarcodeRasterCache.get(cacheKey);
+    const cacheKey=remember?editorBarcodeRasterKey(['bitmap',b.width,b.height,fill,bitmapInkKey(b.bytes)]):'';
+    let href=remember?editorBarcodeRasterCache.get(cacheKey):null;
     if(!href){
       const canvas=document.createElement('canvas');
       canvas.width=Math.max(1,b.width);canvas.height=Math.max(1,b.height);
       const ctx=canvas.getContext('2d');
       if(!ctx||typeof ctx.fillRect!=='function'||typeof canvas.toDataURL!=='function')return null;
       ctx.fillStyle=fill;
-      window.LabelBitmap.runs(b,(px,py,w)=>ctx.fillRect(px,py,w,1));
+      // A photo over a whole label has hundreds of thousands of runs: they go into one picture, not into one drawing call each.
+      if(ctx.createImageData&&ctx.getImageData&&ctx.putImageData){
+        ctx.fillRect(0,0,1,1);const ink=new Uint32Array(ctx.getImageData(0,0,1,1).data.buffer)[0],image=ctx.createImageData(canvas.width,canvas.height),dots=new Uint32Array(image.data.buffer);
+        window.LabelBitmap.runs(b,(px,py,w)=>dots.fill(ink,py*canvas.width+px,py*canvas.width+px+w));ctx.putImageData(image,0,0);
+      }else window.LabelBitmap.runs(b,(px,py,w)=>ctx.fillRect(px,py,w,1));
       href=canvas.toDataURL('image/png');
-      rememberEditorBarcodeRaster(cacheKey,href);
+      if(remember)rememberEditorBarcodeRaster(cacheKey,href);
     }
     return `<image x="${x}" y="${y}" width="${wMm}" height="${hMm}" href="${href}" preserveAspectRatio="none" style="image-rendering:pixelated"/>`;
   }
@@ -552,14 +569,19 @@
     const moduleMm = size.moduleMm;
     let out = '', w = size.w, label = size.label;
     const inkFill=el.text_inverse?'#fff':'#111';
-    if (typeof window !== 'undefined' && window.Barcode) {
+    // Data the symbology cannot encode: the design area marks the barcode (the reason shows on hover). Anything that
+    // prints or exports (print, driver print, PDF, preview) stops with the reason instead of drawing other bars.
+    const problem=(typeof window !== 'undefined' && window.Barcode?.objectDataProblem?.(el, text))||'';
+    if (problem && !(options?.editorPlaceholders && options?.mode !== 'print')) throw new Error(problem);
+    if (problem) {
+      out=`<g data-barcode-error="true"><title>${esc(problem)}</title><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff5f5" stroke="#dc2626" stroke-width="0.3"/><path d="M${x} ${y}L${x+w} ${y+h}M${x+w} ${y}L${x} ${y+h}" fill="none" stroke="#dc2626" stroke-width="0.25"/></g>`;
+    } else if (typeof window !== 'undefined' && window.Barcode) {
       let r,widths=null;
       if (el.type === 'ean13') {
         const enc=window.Barcode.encodeEAN13?.(text);
         // EAN bits are a 0/1 module string; convert to alternating bar/space run lengths.
         if(enc?.bits)widths=String(enc.bits).match(/1+|0+/g)?.map(run=>run.length)||null;
         r = window.Barcode.ean13SVG(text, x, y, h, moduleMm);
-        if (!r) r = window.Barcode.code128SVG(text, x, y, h, moduleMm);
       }
       else if (el.type === 'code93'){widths=window.Barcode.encode93(text);r=window.Barcode.code93SVG(text, x, y, h, moduleMm);}
       else if (el.type === 'code39'){widths=window.Barcode.encode39(text);r=window.Barcode.code39SVG(text, x, y, h, moduleMm);}
@@ -676,15 +698,24 @@
     else return v==='white'?'#ffffff':'#000000';
     return (0.299*r+0.587*g+0.114*b)>=128?'#ffffff':'#000000';
   }
-  function monoElement(el){
+  function prepareArtwork(el,exportColors){
     if(!el||typeof el!=='object')return el;
     if(window.FontPolicy)el=window.FontPolicy.sanitize(el);
     let copy=null;
-    for(const key of MONO_FIELDS){const v=el[key];if(typeof v==='string'){const mono=monoColor(v);if(mono!==v){copy||={...el};copy[key]=mono;}}}
+    // Image export converts the final pixels after rasterization. Keep authored
+    // colour values here, while Zebra and the editor retain their two-tone policy.
+    for(const key of MONO_FIELDS){
+      const value=el[key];
+      if(typeof value!=='string')continue;
+      if(exportColors && /^\s*(?:#[0-9a-f]{3,8}|[a-z]+|rgba?\([\d.,%\s/]+\))\s*$/i.test(value))continue;
+      const mono=monoColor(value);
+      if(mono!==value){copy||={...el};copy[key]=mono;}
+    }
     return copy||el;
   }
   function renderElement(el, dpi, data, qrCache, options) {
-    el=monoElement(ObjectData.artwork?ObjectData.artwork(el,data):el);
+    const onScreen=!!(options?.editorPlaceholders||options?.templateThumbnail)&&options?.mode!=='print';
+    el=prepareArtwork(ObjectData.artwork?ObjectData.artwork(el,data,false,onScreen):el,options?.exportColors);
     const x = Number(el.x_mm) || 0;
     const y = Number(el.y_mm) || 0;
     switch (el.type) {
@@ -709,7 +740,7 @@
         const useColorPicture=options?.mode!=='print'&&!styledBarcode&&!el.shape_preset&&!el.table_model&&el.source_format!=='svg'&&el.picture_ink_preview!==true&&window.PictureColor;
         if(useColorPicture){const color=window.PictureColor.markup(el,x,y,Number(el.width_mm)||1,Number(el.height_mm)||1);if(color)return color;}
         if(options?.mode!=='print'&&!styledBarcode&&!el.barcode_spec&&!el.text_inverse&&!el.shape_preset&&!el.table_model&&window.PictureColor?.inkMarkup){const ink=window.PictureColor.inkMarkup(el,x,y,Number(el.width_mm)||1,Number(el.height_mm)||1);if(ink)return ink;}
-        const rasterDpi=editorDesignSheet(options)?Math.min(Number(dpi)||96,96):dpi;
+        const rasterDpi=editorDesignSheet(options)?designSheetBitmapDpi(options,dpi,el.width_mm,barHeight):dpi;
         const b = window.LabelBitmap.raster(source, mmToDots(el.width_mm, rasterDpi), mmToDots(barHeight, rasterDpi));
         const d = rasterDpi / 25.4;
         const transparentBackground=el.transparent_background===true||el.source_format==='svg'||(!el.barcode_spec&&el.transparent_background!==false)||/^TIS Mark\s/.test(String(el.label||''))||!!el.color_image_data;
@@ -719,7 +750,7 @@
         let rects=background==='none'?'':`<rect data-barcode-background="true" data-fill-scope="${el.barcode_fill_scope==='text'?'text':'all'}" x="${x}" y="${backgroundY}" width="${b.width/d}" height="${backgroundHeight}" fill="${esc(background)}"/>`;
         const barFill=el.text_inverse?'#fff':String(el.barcode_spec?.bar_color||'#000');
         const barInk=editorDesignSheet(options)
-          ?bitmapRunsToEditorImage(b,x,y,b.width/d,barHeight,barFill,editorBarcodeRasterKey(['catalog',el.id||'',el.barcode_spec?.bcid||'',el.barcode_spec?.text||'',b.width,b.height,barFill,el.barcode_bars?.bitmap_hex?.length||el.bitmap_hex?.length||0]))
+          ?bitmapRunsToEditorImage(b,x,y,b.width/d,barHeight,barFill,!!(options?.editorPlaceholders||options?.templateThumbnail))
           :null;
         if(barInk)rects+=barInk;
         else window.LabelBitmap.runs(b, (px, py, w) => { rects += `<rect x="${x + px / d}" y="${y + py / d}" width="${w / d}" height="${1 / d}" fill="${barFill}"/>`; });
@@ -885,6 +916,7 @@ return `${bg!=='none'&&textShowsBackground(text)?`<rect data-text-background="tr
     // Design shows one continuous sheet from the paper origin. Layout offsets
     // remain available to the layout/print preview, rather than adding a UI inset.
     const designSheet=!!extras?.designSheet;
+    const exportColors=!!extras?.exportViewport && extras.mode!=='print';
     const originX=paper?-(Number(paper.left_mm)||0):0,originY=paper?-(Number(paper.top_mm)||0):0;
     const enabledSet = Array.isArray(enabledIndices) ? new Set(enabledIndices) : null;
     const B = typeof window !== 'undefined' ? window.Barcode : null;
@@ -895,7 +927,7 @@ return `${bg!=='none'&&textShowsBackground(text)?`<rect data-text-background="tr
     const inverseKey=Math.random().toString(36).slice(2,10);
     if (template.background) {
       const bg = { ...template.background, type: 'image', x_mm: 0, y_mm: 0, width_mm: templateW, height_mm: templateH };
-      body += `<g opacity="${Math.max(0.1, Math.min(1, Number(template.background.opacity) || 0.5))}">${renderElement(bg, dpi, data, qrCache,{editorPlaceholders:!!extras?.editorPlaceholders,mode:extras?.mode||'design'})}</g>`;
+      body += `<g opacity="${Math.max(0.1, Math.min(1, Number(template.background.opacity) || 0.5))}">${renderElement(bg, dpi, data, qrCache,{exportColors,editorPlaceholders:!!extras?.editorPlaceholders,mode:extras?.mode||'design'})}</g>`;
     }
     if (extras?.editorPlaceholders && template.design_guide_image && !template.design_guide_hidden && /^data:image\//.test(template.design_guide_image)) {
       body += `<image data-design-guide="true" x="0" y="0" width="${templateW}" height="${templateH}" href="${esc(template.design_guide_image)}" preserveAspectRatio="none" opacity=".5" style="pointer-events:none"/>`;
@@ -914,7 +946,7 @@ return `${bg!=='none'&&textShowsBackground(text)?`<rect data-text-background="tr
         const y = (Number(el.y_mm) || 0) + (Number(template.margin_mm?.top) || 0);
         const markup = el.placeholder&&extras?.editorPlaceholders
           ? renderEditorPicturePlaceholder(x,y,Number(el.width_mm)||24,Number(el.height_mm)||18,el.corner_radius_mm)
-          : renderElement({ ...el, x_mm: x, y_mm: y }, dpi, data, qrCache,{editorPlaceholders:!!extras?.editorPlaceholders,designSheet,mode:extras?.mode||'design'});
+          : renderElement({ ...el, x_mm: x, y_mm: y }, dpi, data, qrCache,{exportColors,editorPlaceholders:!!extras?.editorPlaceholders,templateThumbnail:!!extras?.templateThumbnail,exportDpi:extras?.exportViewport?extras.exportDpi:0,designSheet,mode:extras?.mode||'design'});
         const cornerClip=rawBox&&(el.type==='image'||(typeof window!=='undefined'&&window.isBarcodeElement?.(el)));
         const clipHeight=cornerClip?cornerBarHeight(el,dpi,data,rawBox):0;
         const cornerRadius=cornerClip?Math.max(0,Math.min(rawBox.w/2,clipHeight/2,Number(el.corner_radius_mm)||0)):0;
@@ -1076,6 +1108,9 @@ return `${bg!=='none'&&textShowsBackground(text)?`<rect data-text-background="tr
       case 'code93':
       case 'ean13': {
         const raw = ObjectData.resolve(el, data) || (el.type === 'ean13' ? '000000000000' : '000');
+        // This canvas is only printed: data the symbology cannot encode stops the job with the reason.
+        const problem = typeof window !== 'undefined' && window.Barcode?.objectDataProblem?.(el, raw);
+        if (problem) throw new Error(problem);
         const h = el.bar_height_dots || mmToDots(el.bar_height_mm || 10, dpi);
         const modulePx = zebraModuleDots(el);
         let barW = 0;
@@ -1090,8 +1125,6 @@ return `${bg!=='none'&&textShowsBackground(text)?`<rect data-text-background="tr
                 if (enc.bits[i] === '1') ctx.fillRect(x + i * modulePx, y, modulePx, h);
               }
               barW = enc.bits.length * modulePx;
-            } else {
-              barW = drawBarsFromWidths(ctx, window.Barcode.encode128B(raw), x, y, h, modulePx);
             }
           } else {
             const widths = el.type === 'code39' ? window.Barcode.encode39(raw)
@@ -1200,8 +1233,9 @@ return `${bg!=='none'&&textShowsBackground(text)?`<rect data-text-background="tr
 
   function rasterizeCanvas(template, data, enabledIndices, qrCache, extras={mode:'print'}) {
     const dpi = template.dpi || 203;
-    const W = Math.max(1, mmToDots(template.width_mm || 50, dpi));
-    const H = Math.max(1, mmToDots(template.height_mm || 25, dpi));
+    // let: the print border below draws inside its inset, so W and H shrink there.
+    let W = Math.max(1, mmToDots(template.width_mm || 50, dpi));
+    let H = Math.max(1, mmToDots(template.height_mm || 25, dpi));
     const canvas = document.createElement('canvas');
     canvas.width = W;
     canvas.height = H;

@@ -4,20 +4,22 @@
   // references keeps undo capture off the gesture hot path without losing undo.
   const SHARED_STRING_KEYS=new Set(['bitmap_hex','rendered_bitmap','cached_preview']);
   // Gesture undo only mutates element geometry. Keep database rows / sources shared.
-  const SHARED_TEMPLATE_KEYS=new Set(['database_connection','data_sources','field_meta','values','background','print_background']);
+  const SHARED_TEMPLATE_KEYS=new Set(['database_connection','database_connections','data_sources','field_meta','values','background','print_background']);
 
-  function cloneForUndo(value,seen=new WeakMap()){
-    if(value===null||typeof value!=='object')return value;
+  const recordStorage=()=>root.DatabaseImport?.connections?.storage||(typeof module!=='undefined'&&typeof require==='function'?require('../lib/database/record-storage'):null);
+  // The records of a connected label are one frozen list (lib/database/record-storage.js): every undo step points to it.
+  function cloneForUndo(value,seen=new WeakMap(),storage=recordStorage()){
+    if(value===null||typeof value!=='object'||storage?.isShared(value))return value;
     if(seen.has(value))return seen.get(value);
     if(Array.isArray(value)){
       const copy=[];seen.set(value,copy);
-      for(const item of value)copy.push(cloneForUndo(item,seen));
+      for(const item of value)copy.push(cloneForUndo(item,seen,storage));
       return copy;
     }
     const copy={};seen.set(value,copy);
     for(const key of Object.keys(value)){
       const item=value[key];
-      copy[key]=SHARED_STRING_KEYS.has(key)&&typeof item==='string'?item:cloneForUndo(item,seen);
+      copy[key]=SHARED_STRING_KEYS.has(key)&&typeof item==='string'?item:cloneForUndo(item,seen,storage);
     }
     return copy;
   }
@@ -65,26 +67,86 @@
     return JSON.stringify(entry);
   }
 
+  // Share immutable artwork across snapshots before IPC and gzip. Only the
+  // history sidecar uses this encoding. Ordinary project files are unchanged.
+  const artworkFields = ['bitmap_hex','color_image_data','svg_data','rendered_bitmap','cached_preview'];
+  function mapArtwork(state, mapValue) {
+    if (!state || typeof state !== 'object') return state;
+    function picture(item) {
+      if (!item || typeof item !== 'object') return item;
+      let copy = item;
+      for (const key of artworkFields) {
+        if (typeof item[key] !== 'string') continue;
+        const next = mapValue(item[key]);
+        if (next === item[key]) continue;
+        if (copy === item) copy = {...item};
+        copy[key] = next;
+      }
+      return copy;
+    }
+    const copy = {...state};
+    if (state.background) copy.background = picture(state.background);
+    if (Array.isArray(state.elements)) copy.elements = state.elements.map(picture);
+    if (Array.isArray(state.template_pages)) copy.template_pages = state.template_pages.map(page =>
+      page?.design ? {...page, design:mapArtwork(page.design, mapValue)} : page);
+    return copy;
+  }
+
   function serializeHistoryPayload(revisions,undoStack,redoStack,maxRevisions=5){
-    return {
+    const assets = [], indices = new Map(),sets=[];
+    const storage=recordStorage();
+    const compress=doc=>storage?.packProject(doc,sets)??doc;
+    function pack(value) {
+      if (value.length < 8192 && !value.startsWith('@image:')) return value;
+      if (!indices.has(value)) {
+        indices.set(value, assets.length);
+        assets.push(value);
+      }
+      return '@image:' + indices.get(value);
+    }
+    // Legacy string snapshots are already serialized. Leave them unmarked
+    // so even a literal reference-like string in an old document stays intact.
+    const entry = state => {
+      if (!state || typeof state !== 'object') return state;
+      const packed = compress(mapArtwork(state, pack));
+      return assets.length||sets.length ? { packedStateV1: packed } : serializeUndoEntry(state);
+    };
+    const payload = {
       revisions:(revisions||[]).slice(-maxRevisions).map(revision=>{
         if(!revision||typeof revision!=='object')return revision;
         const state=revision.state;
         return {
           ...revision,
-          state:typeof state==='string'?JSON.parse(state):state,
+          state:compress(mapArtwork(typeof state==='string'?JSON.parse(state):state, pack)),
           serialized:undefined,
         };
       }),
-      undoStack:(undoStack||[]).slice(-50).map(serializeUndoEntry),
-      redoStack:(redoStack||[]).slice(-50).map(serializeUndoEntry),
+      undoStack:(undoStack||[]).slice(-50).map(entry),
+      redoStack:(redoStack||[]).slice(-50).map(entry),
     };
+    if (sets.length) payload.recordSetsV1=sets;
+    if (assets.length) payload.artworkV1 = assets;
+    return payload;
   }
 
   function restoreStacks(saved){
-    const asEntries=list=>Array.isArray(list)?list.filter(entry=>entry!=null&&(typeof entry==='string'||typeof entry==='object')).slice(-50):[];
+    const assets = Array.isArray(saved?.artworkV1) ? saved.artworkV1 : null;
+    function expand(value) {
+      if (!/^@image:\d+$/.test(value)) return value;
+      const asset = assets[Number(value.slice(7))];
+      if (typeof asset !== 'string') throw Error('Missing edit history artwork');
+      return asset;
+    }
+    const sets=saved?.recordSetsV1;
+    const restore=doc=>{
+      const data=assets?mapArtwork(doc,expand):doc;
+      return sets?recordStorage().unpackProject(data,sets):data;
+    };
+    const asEntries=list=>Array.isArray(list)?list.filter(entry=>entry!=null&&(typeof entry==='string'||typeof entry==='object')).slice(-50)
+      .map(entry=>(assets||sets) && entry.packedStateV1 ? restore(entry.packedStateV1) : entry):[];
+    const revisions=Array.isArray(saved?.revisions)?saved.revisions.filter(revision=>revision&&revision.state&&typeof revision.state==='object'):[];
     return {
-      revisions:Array.isArray(saved?.revisions)?saved.revisions.filter(revision=>revision&&revision.state&&typeof revision.state==='object'):[],
+      revisions:assets||sets ? revisions.map(revision=>({...revision,state:restore(revision.state)})) : revisions,
       undoStack:asEntries(saved?.undoStack),
       redoStack:asEntries(saved?.redoStack),
     };

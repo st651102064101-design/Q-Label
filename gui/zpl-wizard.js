@@ -43,7 +43,7 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = { PRESET, LABEL_SIZES, UNITS, validIp, checkValues, toUnit, toMm, rememberPrinter, knownPrinters };
   if (typeof document === 'undefined') return;
 
-  function mount(section, { onChange: notifyChange, savedIp = () => '', knownPrinters = () => [], rememberPrinter = () => {}, savedUnit = () => 'mm', savedZpl = () => false, onUnitChange = () => {}, wizardStep = () => -1, labelSizeOnSideEdges = false, sideEdgesMm = () => 0 } = {}) {
+  function mount(section, { onChange: notifyChange, savedIp = () => '', knownPrinters = () => [], rememberPrinter = () => {}, savedUnit = () => 'mm', savedZpl = () => false, onUnitChange = () => {}, wizardStep = () => -1, labelSizeOnSideEdges = false, sideEdgesMm = () => 0, unusedVerticalMm = () => ({ top: 0, bottom: 0 }) } = {}) {
     const printerLabel = section.querySelector('label[for="nwPrinter"]'), picker = section.querySelector('.nw-printer-picker');
     const modes = document.createElement('div');
     modes.className = 'nw-print-method';
@@ -51,7 +51,7 @@
     const panel = document.createElement('div');
     panel.id = 'nwZplPanel';
     panel.hidden = true;
-    panel.innerHTML = '<div class="nw-zpl-row"><label for="nwZplIp">Printer</label><span class="nw-zpl-ip"><input id="nwZplIp" type="text" placeholder="Type an IP" autocomplete="off"><button type="button" id="nwZplPick" aria-label="Show printers on this network" title="Show printers on this network">▾</button><div id="nwZplPrinterList" class="nw-zpl-menu" hidden></div></span><button type="button" id="nwZplRefresh" data-q-action-styled="true" title="Reconnect and read this printer" aria-label="Reconnect">Reconnect</button></div><div class="nw-zpl-row"><button type="button" id="nwZplRead" data-q-action-styled="true">Read from printer</button><select id="nwZplMedia" aria-label="Label type" title="How the printer finds the next label. Gap / notch is for stickers on a liner; black mark is for stock with a printed mark."><option value="gap">Gap / notch labels</option><option value="mark">Black mark</option></select><button type="button" id="nwZplCalibrate" data-q-action-styled="true">Calibrate</button></div><div class="nw-zpl-row"><label for="nwZplDpi">dpi</label><input id="nwZplDpi" type="text" readonly tabindex="-1" placeholder="—" title="Read from the printer"><label for="nwZplWidth">Width</label><input id="nwZplWidth" type="number" min="0" step="any" aria-required="false" title="Label width on the liner (sticker only, not the gap)"><label for="nwZplHeight">Height</label><input id="nwZplHeight" type="number" min="0" step="any" readonly tabindex="-1" placeholder="—" title="Sticker height from the printer. The gap is not included."><label for="nwZplGap">Gap</label><input id="nwZplGap" type="number" min="0" step="any" title="Clear liner between stickers. The printer cannot measure this."></div><div class="nw-zpl-row"><button type="button" id="nwZplSaveWidth" data-q-action-styled="true">Save width to printer</button></div><p id="nwZplStatus" role="status" aria-live="polite"></p>';
+    panel.innerHTML = '<div class="nw-zpl-row"><label for="nwZplIp">Printer</label><span class="nw-zpl-ip"><input id="nwZplIp" type="text" placeholder="Type an IP" autocomplete="off"><button type="button" id="nwZplPick" aria-label="Show printers on this network" title="Show printers on this network">▾</button><div id="nwZplPrinterList" class="nw-zpl-menu" hidden></div></span><button type="button" id="nwZplRefresh" data-q-action-styled="true" title="Reconnect and read this printer" aria-label="Reconnect">Reconnect</button></div><div class="nw-zpl-row"><button type="button" id="nwZplRead" data-q-action-styled="true">Read from printer</button><button type="button" id="nwZplCalibrate" data-q-action-styled="true">Calibrate</button></div><div class="nw-zpl-row"><label for="nwZplDpi">dpi</label><input id="nwZplDpi" type="text" readonly tabindex="-1" placeholder="—" title="Read from the printer"><label for="nwZplWidth">Width</label><input id="nwZplWidth" type="number" min="0" step="any" aria-required="false" title="Label width on the liner (sticker only, not the gap)"><label for="nwZplHeight">Height</label><input id="nwZplHeight" type="number" min="0" step="any" readonly tabindex="-1" placeholder="—" title="Liner step height: sticker plus margin top and bottom."></div><div class="nw-zpl-row"><button type="button" id="nwZplSaveWidth" data-q-action-styled="true">Save width to printer</button></div><p id="nwZplStatus" role="status" aria-live="polite"></p>';
     printerLabel.before(modes);
     picker.after(panel);
     const style = document.createElement('style');
@@ -117,7 +117,6 @@
       #newLabelWizard .nw-size-field .unit-number{box-sizing:border-box;width:100%;border-radius:0;border-color:#9aa5b1}
       #newLabelWizard .nw-size-field .unit-number input[type=number]{box-sizing:border-box;height:22px;padding:2px 4px;text-align:right;border:0!important}
       #newLabelWizard .nw-size-field #nwZplDpi{box-sizing:border-box;width:100%;height:22px;padding:2px 4px;border:1px solid #ccd3e8;border-radius:0}
-      #newLabelWizard .nw-size-field #nwZplGapPreset{margin-top:4px}
       #newLabelWizard .nw-size-field{display:grid;gap:3px;min-width:0}
       #newLabelWizard .nw-size-field label{justify-content:start;margin:0}
       #newLabelWizard .nw-size-field :is(input,select){box-sizing:border-box;width:100%!important;min-width:0}
@@ -143,7 +142,6 @@
       #newLabelWizard .nw-size-left{display:grid;gap:8px;align-content:start}
       #newLabelWizard .nw-size-diagram svg{display:block;width:100%;height:auto;max-height:64px}
       #newLabelWizard .nw-size-field small{color:#5a6585;font-size:10.5px;line-height:1.2}
-      #newLabelWizard #nwZplGapPreset{box-sizing:border-box;width:100%;min-width:0;padding-inline-start:5px;border:1px solid #ccd3e8;border-radius:6px;background:#fff;font-size:12px}
       #newLabelWizard .nw-printer-card [aria-invalid="true"]{border-color:#d93025!important;box-shadow:0 0 0 2px #d9302526}
       #newLabelWizard .nw-printer-grid[hidden],#newLabelWizard .nw-zpl-connection[hidden],#newLabelWizard #nwZplPanel[hidden],#newLabelWizard #nwZplReady[hidden],#newLabelWizard #nwZplIpConnected[hidden],#newLabelWizard #nwZplPrinterName[hidden]{display:none}
       @container(min-width:551px){#newLabelWizard .nw-zpl-connection,#newLabelWizard .nw-size-fields{border-inline-start:1px solid #d6daed;padding-inline-start:10px}}
@@ -174,8 +172,8 @@
     sizeDock.hidden = true;
 
     const fields = block('nw-size-fields');
-    const hints = { Width: 'liner: sticker + side edges', Height: 'liner: sticker + gap', Gap: 'top + bottom' };
-    for (const id of ['Width', 'Height', 'Gap', 'Dpi']) {
+    const hints = { Width: 'liner: sticker + side edges', Height: 'liner step: gap + sticker (from printer)' };
+    for (const id of ['Width', 'Height', 'Dpi']) {
       const field = block('nw-size-field');
       const input = q(id);
       if (id !== 'Dpi') input.dataset.measureUnit = 'system';
@@ -189,16 +187,7 @@
     panel.append(sizeDock);
     const statusBar = block('nw-printer-status', '<p id="nwZplDiscovery" role="status" hidden></p><p id="nwZplReady" hidden>✓ Label size is ready to use</p>');
     panel.append(statusBar);
-    q('Gap').title = 'The clear liner between two stickers: the space below one sticker plus the space above the next (for example 0.1 + 0.1 = 0.2 cm). Left and right margins are asked on a later page. Leave it at 0 if the stickers touch.';
-    q('Gap').placeholder = '0';
     q('Width').title = 'Width of the whole liner: the sticker plus the unused edge on the left and right. The sticker width is worked out from it.';
-    // Common gaps in a dropdown beside the Gap box. Values are kept in mm and labelled in the current unit.
-    const GAP_PRESETS = [0, 1, 2, 3, 5], DEFAULT_GAP_MM = 2;
-    const gapSelect = document.createElement('select');
-    gapSelect.id = 'nwZplGapPreset';
-    gapSelect.setAttribute('aria-label', 'Common gap values');
-    gapSelect.title = 'Pick a common gap. Choose Other to type your own value.';
-    q('Gap').closest('.nw-size-field')?.append(gapSelect);
 
     let ticket = 0, reading = false, unit = 'mm', lastMedia = null, ruler = null, widthToSave = false, widthTyped = false;
     let heightMode = 'printer';
@@ -207,7 +196,7 @@
       // The Height box is always editable. A value from the printer is only a starting point.
       q('Height').readOnly = false;
       q('Height').tabIndex = mode === 'custom' ? 0 : -1;
-      q('Height').title = heightMode === 'printer' ? 'Height of one liner step: the sticker height measured by the printer plus the gap.' : 'Height of one liner step: the sticker height plus the gap.';
+      q('Height').title = heightMode === 'printer' ? 'Liner step from the printer (zpl.label_length): measured gap plus sticker. Margin top and bottom split that step; they are not added on top.' : 'Liner step height: gap plus sticker, including margin top and bottom.';
     }
     setSizeMode('printer');
     // Keeps the exact mm behind each box, so switching units back and forth never rounds the size away.
@@ -215,28 +204,6 @@
     const sizeMm = id => exact[id]?.text === q(id).value ? exact[id].mm : toMm(q(id).value, unit, q('Dpi').value);
     const showSize = (id, mm) => { q(id).value = Number.isFinite(mm) ? toUnit(mm, unit, q('Dpi').value) : q(id).value; exact[id] = { text: q(id).value, mm }; };
     const clearSize = id => { q(id).value = ''; delete exact[id]; };
-    // 0.2 cm (0.1 top + 0.1 bottom) is the usual gap, so it is the default.
-    function syncGapPresets() {
-      const current = sizeMm('Gap');
-      const shown = Number.isFinite(current) ? current : 0;
-      const dpi = q('Dpi').value;
-      const options = GAP_PRESETS.map(mm => {
-        const option = document.createElement('option');
-        option.value = String(mm);
-        option.textContent = mm === 0 ? '0 (touching)' : `${toUnit(mm, unit, dpi)} ${UNITS[unit].label}${mm === DEFAULT_GAP_MM ? ' · usual' : ''}`;
-        return option;
-      });
-      const other = document.createElement('option');
-      other.value = 'other';
-      other.textContent = 'Other…';
-      gapSelect.replaceChildren(...options, other);
-      gapSelect.value = GAP_PRESETS.includes(shown) ? String(shown) : 'other';
-    }
-    gapSelect.onchange = () => {
-      if (gapSelect.value === 'other') { q('Gap').focus(); q('Gap').select(); return; }
-      showSize('Gap', Number(gapSelect.value));
-      onChange();
-    };
     let foundPrinters = [], connectedIp = '';
     const ipConnectedBadge = document.createElement('span');
     ipConnectedBadge.id = 'nwZplIpConnected';
@@ -440,21 +407,24 @@
       if (!Number.isInteger(dpi) || dpi < 72 || dpi > 2400) return { ok: false, incomplete: true, error: 'Read the printer to get its resolution (dpi)' };
       return { ok: true, ip, dpi };
     };
-    // The Width and Height boxes hold the whole liner. The sticker is the liner minus the side edges (width) or minus the gap (height).
+    // Width is the whole liner. Height is the printer pitch (gap + sticker); margins top/bottom split that pitch.
     const edgesMm = () => { const edges = Number(sideEdgesMm()); return Number.isFinite(edges) && edges > 0 ? edges : 0; };
-    const gapOrZero = () => { const gap = sizeMm('Gap'); return Number.isFinite(gap) ? gap : 0; };
+    const marginTopMm = () => Math.max(0, Number(unusedVerticalMm()?.top) || 0);
+    const marginBottomMm = () => Math.max(0, Number(unusedVerticalMm()?.bottom) || 0);
+    const gapOrZero = () => marginTopMm() + marginBottomMm();
     const stickerWidth = () => sizeMm('Width') - edgesMm();
     const stickerHeight = () => sizeMm('Height') - gapOrZero();
     // The margins and the gap are cut out of the liner, so they can never be as large as the liner itself.
     const showLength = mm => `${toUnit(mm, unit, q('Dpi').value)} ${UNITS[unit].label}`;
     function relationError() {
-      const liner = sizeMm('Width'), height = sizeMm('Height'), gap = sizeMm('Gap'), edges = edgesMm();
+      const liner = sizeMm('Width'), height = sizeMm('Height'), edges = edgesMm();
       if (Number.isFinite(liner) && edges > 0 && edges >= liner) return { ok: false, field: 'Width', error: `The left and right margins (${showLength(edges)} together) are not smaller than the width (${showLength(liner)}). Reduce the margins or increase the width.` };
-      if (Number.isFinite(height) && Number.isFinite(gap) && gap > 0 && gap >= height) return { ok: false, field: 'Gap', error: `The gap (${showLength(gap)}) is not smaller than the height (${showLength(height)}). Reduce the gap or increase the height.` };
+      const vert = gapOrZero();
+      if (Number.isFinite(height) && vert > 0 && vert >= height) return { ok: false, field: 'MarginTop', error: `Margin top and bottom together (${showLength(vert)}) are not smaller than the height (${showLength(height)}). Reduce the margins or increase the height.` };
       return null;
     }
-    const values = () => relationError() || checkValues({ ip: q('Ip').value, dpi: q('Dpi').value, width_mm: stickerWidth(), height_mm: stickerHeight(), gap_mm: sizeMm('Gap') });
-    const partialDims = () => ({ width_mm: stickerWidth(), height_mm: stickerHeight(), gap_mm: sizeMm('Gap'), dpi: Number(q('Dpi').value) });
+    const values = () => relationError() || checkValues({ ip: q('Ip').value, dpi: q('Dpi').value, width_mm: stickerWidth(), height_mm: stickerHeight(), gap_mm: gapOrZero() });
+    const partialDims = () => ({ width_mm: stickerWidth(), height_mm: stickerHeight(), gap_mm: gapOrZero(), margin_top_mm: marginTopMm(), margin_bottom_mm: marginBottomMm(), dpi: Number(q('Dpi').value) });
     const onSizeStep = () => !labelSizeOnSideEdges || wizardStep() === 4;
     const READY_AUTO_MS = 6500;
     let readyDismissed = false, readyTimer = 0;
@@ -484,14 +454,17 @@
       }
     }
     const onChange = () => {
-      syncGapPresets();
-      // The printer measures the sticker; the Height box shows the liner step, so it follows the gap.
-      if (heightMode === 'printer' && lastMedia?.fromPrinter && Number.isFinite(Number(lastMedia.height_mm)) && Number.isFinite(sizeMm('Gap'))) showSize('Height', Number(lastMedia.height_mm) + sizeMm('Gap'));
+      if (heightMode === 'printer' && lastMedia?.fromPrinter && Number.isFinite(Number(lastMedia.height_mm))) showSize('Height', Number(lastMedia.height_mm));
       const conn = connectionValues(), v = values();
       updateReadyBanner(onSizeStep() && v.ok);
       if (active() && !reading) {
         if (onSizeStep()) {
-          if (!v.ok && !v.incomplete) { status(v.error); problem = true; if (v.field) markInvalid(q(v.field)); }
+          if (!v.ok && !v.incomplete) {
+            status(v.error); problem = true;
+            if (v.field === 'MarginTop') markInvalid(document.getElementById('nwEdgeTop'));
+            else if (v.field === 'MarginBottom') markInvalid(document.getElementById('nwEdgeBottom'));
+            else if (v.field) markInvalid(q(v.field));
+          }
           else if (!v.ok) { status(`Still needed: ${v.error}`, 'info'); hinted = true; }
           else if (problem || hinted) status('');
         } else if (!conn.ok && !conn.incomplete) { status(conn.error); problem = true; }
@@ -526,7 +499,7 @@
       const v = values();
       // A box that is only empty keeps the red outline set by Next until it is typed in, so it is not cleared here.
       if (v.incomplete) return;
-      for (const id of ['Width', 'Height', 'Gap']) q(id).removeAttribute('aria-invalid');
+      for (const id of ['Width', 'Height']) q(id).removeAttribute('aria-invalid');
       if (!v.ok) { status(v.error); problem = true; if (v.field) markInvalid(q(v.field)); }
       else if (problem) status('');
     }
@@ -536,45 +509,42 @@
       if (v.ok) return;
       status(v.error, onPrinter && v.incomplete ? 'info' : 'warn');
       problem = true;
+      const edgeInput = v.field === 'MarginTop' ? document.getElementById('nwEdgeTop') : v.field === 'MarginBottom' ? document.getElementById('nwEdgeBottom') : null;
       const target = onPrinter
         ? (!validIp(q('Ip').value.trim()) ? q('Ip') : q('Dpi').value === '' ? q('Refresh') : q('Ip'))
-        : (v.field ? q(v.field) : Number.isNaN(sizeMm('Width')) ? q('Width')
+        : (edgeInput || (v.field ? q(v.field) : null) || (Number.isNaN(sizeMm('Width')) ? q('Width')
           : Number.isNaN(sizeMm('Height')) ? q('Height')
-            : Number.isNaN(sizeMm('Gap')) ? q('Gap')
-              : q('Dpi').value === '' ? q('Refresh') : q('Width'));
+              : q('Dpi').value === '' ? q('Refresh') : q('Width')));
       markInvalid(target);
       target.focus?.();
       target.scrollIntoView?.({ block: 'nearest' });
     }
     function fill(media) {
-      const width = sizeMm('Width'), height = sizeMm('Height'), gap = sizeMm('Gap');
+      const width = sizeMm('Width'), height = sizeMm('Height');
       // The dpi box only ever shows what a printer reported.
       q('Dpi').value = media.fromPrinter ? String(media.dpi) : '';
       // The width is never filled in: the printer only stores a setting, so the user measures it. A typed width stays.
       if (!widthTyped) clearSize('Width');
       else if (Number.isFinite(width)) showSize('Width', width);
       if (heightMode === 'printer') {
-        if (media.fromPrinter) showSize('Height', Number(media.height_mm) + (Number.isFinite(gap) ? gap : 0)); else clearSize('Height');
+        if (media.fromPrinter) showSize('Height', Number(media.height_mm)); else clearSize('Height');
       } else if (Number.isFinite(height)) showSize('Height', height);
-      if (Number.isFinite(gap)) showSize('Gap', gap);
     }
     // The printer can measure only the label length. Its width is a stored setting that does not follow a new roll.
     const showMedia = () => {
       const show = mm => toUnit(mm, unit, lastMedia.dpi), size = mm => `${show(mm)} ${UNITS[unit].label}`;
       if (lastMedia.calibrated) status(ruler?.ok ? `Calibrated: height ${size(lastMedia.height_mm)}. Read the ruler label that was printed and type the width.` : `Calibrated: height ${size(lastMedia.height_mm)}. The ruler did not print (${ruler?.error || 'unknown error'}); measure the width yourself.`, !!ruler?.ok);
       else {
-        const heightNote = `${lastMedia.dpi} dpi · sticker height ${size(lastMedia.height_mm)}`;
-        // The printer page only confirms the connection; the label height is explained on the size page.
-        status(labelSizeOnSideEdges && !onSizeStep() ? `${lastMedia.dpi} dpi · sticker height ${size(lastMedia.height_mm)}` : `${lastMedia.model} · ${heightNote}`, true);
+        const heightNote = `${lastMedia.dpi} dpi · label length ${size(lastMedia.height_mm)}`;
+        // The printer page only confirms the connection; the label length is explained on the size page.
+        status(labelSizeOnSideEdges && !onSizeStep() ? `${lastMedia.dpi} dpi · label length ${size(lastMedia.height_mm)}` : `${lastMedia.model} · ${heightNote}`, true);
       }
     };
     function changeUnit(next) {
-      const width = sizeMm('Width'), height = sizeMm('Height'), gap = sizeMm('Gap');
+      const width = sizeMm('Width'), height = sizeMm('Height');
       unit = UNITS[next] ? next : 'mm';
       showSize('Width', width);
       showSize('Height', height);
-      if (Number.isFinite(gap)) showSize('Gap', gap);
-      syncGapPresets();
       if (lastMedia) showMedia();
     }
     function sync() {
@@ -600,7 +570,7 @@
       status(calibrate ? 'Calibrating and reading…' : 'Reading from the printer…');
       onChange();
       let result;
-      try { result = await window.zebra.printerDetect({ ip, port: 9100, calibrate, mediaType: q('Media').value }); }
+      try { result = await window.zebra.printerDetect({ ip, port: 9100, calibrate, mediaType: 'gap' }); }
       catch (error) { result = { ok: false, error: error.message }; }
       if (current !== ticket) return;
       reading = false; q('Read').disabled = q('Calibrate').disabled = q('SaveWidth').disabled = q('Refresh').disabled = false;
@@ -669,7 +639,7 @@
       widthToSave = false;
       return { ok: true };
     }
-    for (const id of ['Ip', 'Width', 'Gap']) q(id).addEventListener('input', disarmSave);
+    for (const id of ['Ip', 'Width']) q(id).addEventListener('input', disarmSave);
     modes.addEventListener('change', () => {
       sync();
       if (active() && validIp(q('Ip').value)) void read(false);
@@ -679,15 +649,13 @@
     // Typing in Height keeps the typed value: a later read from the printer must not overwrite it.
     q('Height').addEventListener('input', () => { if (heightMode === 'printer') setSizeMode('custom'); });
     q('Calibrate').onclick = () => read(true);
-    q('Media').onchange = disarmSave;
     q('Ip').addEventListener('change', () => { const ip = q('Ip').value.trim(); if (!validIp(ip)) return; keepAddress(ip); void read(false); });
     q('Ip').addEventListener('blur', () => { const ip = q('Ip').value.trim(); if (validIp(ip)) keepAddress(ip); });
-    for (const id of ['Ip', 'Width', 'Height', 'Gap']) q(id).addEventListener('input', onChange);
-    for (const id of ['Width', 'Height', 'Gap']) {
+    for (const id of ['Ip', 'Width', 'Height']) q(id).addEventListener('input', onChange);
+    for (const id of ['Width', 'Height']) {
       q(id).addEventListener('input', dismissReadyBanner);
       q(id).addEventListener('change', dismissReadyBanner);
     }
-    gapSelect.addEventListener('change', dismissReadyBanner);
     // A finished address connects by itself. Pausing avoids connecting to each octet while the address is still being typed.
     let connectTimer = 0;
     q('Ip').addEventListener('keydown', event => { if (event.key === 'Escape') menuOpen(false); });
@@ -733,14 +701,11 @@
       lastMedia = null;
       widthToSave = false;
       setSizeMode('printer');
-      showSize('Gap', DEFAULT_GAP_MM);
       fill(PRESET);
       status('The printer has not been read yet');
       sync();
       if (startZpl) void read(false);
     }
-    showSize('Gap', DEFAULT_GAP_MM);
-    syncGapPresets();
     queueMicrotask(() => document.dispatchEvent(new Event('change')));
     return { active, syncValidity, values, connectionValues, partialDims, placeLabelSize, reset, commitWidth, reportProblem, busy: () => reading };
   }

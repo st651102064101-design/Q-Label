@@ -12,10 +12,10 @@ test('XML nested scalar groups retain singleton values in document order',()=>{
 test('XML all-empty nested groups retain each authored record',()=>{
  const xml='<orders><order><tags><tag/><tag/></tags></order><order><tags><tag/></tags></order></orders>';const table=api.xmlTables(xml).find(t=>t.name==='orders.order.tags.tag');assert.ok(table);assert.deepEqual(table.rows.map(r=>r['#text']),['','','']);
 });
-test('XML scalar records respect the 10000-row limit before normalization',()=>{
+test('XML scalar records preserve rows beyond 10000 before normalization',()=>{
  const valid='<rows>'+('<row>x</row>'.repeat(10000))+'</rows>';assert.equal(api.xmlTables(valid).find(t=>t.name==='rows.row').rows.length,10000);
- assert.throws(()=>api.xmlTables('<rows>'+('<row>x</row>'.repeat(10001))+'</rows>'),/10,000/);
- assert.throws(()=>api.xmlTables('<rows><row><value>x</value></row>'+('<row/>'.repeat(10000))+'</rows>'),/10,000/);
+ assert.equal(api.xmlTables('<rows>'+('<row>x</row>'.repeat(10001))+'</rows>').find(t=>t.name==='rows.row').rows.length,10001);
+ assert.equal(api.xmlTables('<rows><row><value>x</value></row>'+('<row/>'.repeat(10000))+'</rows>').find(t=>t.name==='rows.row').rows.length,10001);
 });
 test('XML scalar table preserves the original default read',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'qlabel-xml-scalar-')),file=path.join(dir,'data.xml');let resource;

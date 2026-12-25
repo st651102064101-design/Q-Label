@@ -8,3 +8,8 @@ test('headless shared canvas renders border into a real print bitmap without cha
 test('headless canvas preserves actual compound gaps and rejects oversized images',()=>{
  const template=fixture();template.elements[0].border.line.compound='double';const image=Raster.compileTemplate(template,{}).elements[0];assert.equal(black(image,40,75),true);assert.equal(black(image,50,75),false);assert.equal(black(image,60,75),true);assert.throws(()=>Raster.compileTemplate({...template,width_mm:10000},{}),/limit/i);
 });
+test('the print border draws inside its inset instead of failing the whole raster',()=>{
+ const template={...fixture(),print_border:true,border_width_mm:.5},out=Raster.compileTemplate(template,{}),image=out.elements[0];
+ assert.equal(out.print_border,false,'the border is in the bitmap, so it is not drawn twice');assert.equal(image.bitmap_width,300);assert.equal(image.bitmap_height,200);
+ assert.equal(black(image,17,100),true,'the border line runs 1.5 mm inside the left edge');assert.equal(black(image,5,100),false,'nothing is drawn outside the inset');assert.equal(black(image,50,75),true,'the objects are still drawn');
+});

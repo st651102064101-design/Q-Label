@@ -6,6 +6,24 @@
   else root.ObjectOverflowWarning=api;
 })(typeof window!=='undefined'?window:globalThis,function(){
   const MAX_LISTED=8;
+  const SUPPRESS_SETTING_KEY='objectOverflowWarningMutedDate';
+  const SUPPRESS_CHECKBOX_LABEL='Do not display this warning again for the remainder of today.';
+
+  function localDateKey(date=new Date()){
+    const year=date.getFullYear(),month=date.getMonth()+1,day=date.getDate();
+    return year+'-'+String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0');
+  }
+
+  function isOverflowWarningSuppressedForToday(scope=globalThis){
+    const stored=scope.settings?.[SUPPRESS_SETTING_KEY];
+    return stored===localDateKey();
+  }
+
+  function suppressOverflowWarningForToday(scope=globalThis){
+    const dateKey=localDateKey();
+    if(scope.settings)scope.settings[SUPPRESS_SETTING_KEY]=dateKey;
+    if(typeof scope.zebra?.saveSettings==='function')void scope.zebra.saveSettings({[SUPPRESS_SETTING_KEY]:dateKey});
+  }
 
   function objectName(element,index){
     const label=String(element?.label||element?.name||'').trim();
@@ -50,6 +68,7 @@
   function confirmObjectsPastPaper(actionLabel='Save',scope=globalThis){
     const names=findObjectsPastPaper(scope);
     if(!names.length)return Promise.resolve(true);
+    if(isOverflowWarningSuppressedForToday(scope))return Promise.resolve(true);
     const doc=scope.document,info=describe(names,actionLabel);
     if(!doc?.body||typeof doc.createElement!=='function')return Promise.resolve(true);
     return new Promise(resolve=>{
@@ -62,7 +81,11 @@
       const list=doc.createElement('ul');list.style.cssText='margin:0 0 6px;padding-left:20px';
       for(const name of info.names){const item=doc.createElement('li');item.textContent=name;list.appendChild(item);}
       if(info.more){const item=doc.createElement('li');item.textContent=info.more;item.style.listStyle='none';item.style.marginLeft='-4px';item.style.color='#6b7280';list.appendChild(item);}
-      body.append(title,text,list);
+      const suppress=doc.createElement('label');suppress.style.cssText='display:flex;align-items:flex-start;gap:8px;margin:10px 0 4px;cursor:pointer;color:#374151';
+      const suppressCheck=doc.createElement('input');suppressCheck.type='checkbox';suppressCheck.style.cssText='margin:2px 0 0';
+      const suppressText=doc.createElement('span');suppressText.textContent=SUPPRESS_CHECKBOX_LABEL;
+      suppress.append(suppressCheck,suppressText);
+      body.append(title,text,list,suppress);
       const bar=doc.createElement('div');bar.style.cssText='display:flex;justify-content:flex-end;gap:8px;padding:10px 20px 16px';
       const back=doc.createElement('button');back.type='button';back.textContent=info.cancelLabel;back.className='primary';
       const go=doc.createElement('button');go.type='button';go.textContent=info.confirmLabel;
@@ -71,7 +94,8 @@
       bar.append(go,back);dialog.append(body,bar);
       let settled=false;
       const finish=value=>{if(settled)return;settled=true;try{dialog.close();}catch(error){}dialog.remove();resolve(value);};
-      back.addEventListener('click',()=>finish(false));go.addEventListener('click',()=>finish(true));
+      back.addEventListener('click',()=>finish(false));
+      go.addEventListener('click',()=>{if(suppressCheck.checked)suppressOverflowWarningForToday(scope);finish(true);});
       dialog.addEventListener('cancel',event=>{event.preventDefault();finish(false);});
       doc.body.appendChild(dialog);
       if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
@@ -79,5 +103,9 @@
     });
   }
 
-  return {findObjectsPastPaper,confirmObjectsPastPaper,describe};
+  return {
+    findObjectsPastPaper,confirmObjectsPastPaper,describe,
+    localDateKey,isOverflowWarningSuppressedForToday,suppressOverflowWarningForToday,
+    SUPPRESS_CHECKBOX_LABEL,SUPPRESS_SETTING_KEY,
+  };
 });

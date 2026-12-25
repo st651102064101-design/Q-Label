@@ -1,6 +1,6 @@
 (function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory(require('./source-model'));else root.ObjectPropertiesDocument=factory(root.SourceModel);})(typeof globalThis!=='undefined'?globalThis:this,function(Model){
  'use strict';
- const clone=value=>structuredClone(value);
+ const clone=value=>(globalThis.DatabaseImport?.connections?.storage?.clone||structuredClone)(value);
  function createDocumentDraft(template){
   let baseline=clone(template),draft=Model.migrate(template);
   const indexOf=id=>{const index=draft.elements.findIndex(object=>object.id===id);if(index<0)throw Error('Object no longer exists.');return index;};

@@ -108,17 +108,24 @@
   ];
 
   const CRITICAL_SCRIPTS = ['data-source-engine.js','page-setup-capabilities.js','template-scaling.js','stock-antenna-catalog.js','stock-guides.js','page-setup.js','page-setup-wizard.js','stock-guides-ui.js','ruler-visibility.js','ruler-coordinates.js','workspace-modals.js','save-as-flow.js','ribbon-help-icons.js','label-action-icons.js','file-menu-hover.js','ribbon-tab-behavior.js','undo-dropdown.js','ribbon.js','formatting-capabilities.js','editor-word-hotkeys.js','text-paragraph-layout.js','formatting-toolbar.js','number-spinner-hold.js','table-design.js','object-properties-document.js','object-position.js','object-properties-position.js','object-properties-border.js','object-properties-line.js','print-condition-dialog.js','object-properties-pages.js','object-properties-symbology.js','object-properties.js','modal-windows.js','object-context-menu.js','shape-definitions.js','shape-tools.js','floating-menu-top-layer.js','template-pages.js','page-add-hover.js'];
-  function loadSequential(index, done, files=DEFERRED_SCRIPTS) {
-    if (index >= files.length) {
-      done();
-      return;
+  function loadOrdered(files, done) {
+    let remaining = files.length;
+    if (!remaining) return done();
+    const settled = () => { if (--remaining === 0) done(); };
+    for (const file of files) {
+      const script = document.createElement('script');
+      // Classic dynamic scripts with async=false fetch in parallel but execute
+      // in insertion order. Keep the document's second batch behind first paint.
+      script.async = false;
+      script.src = file;
+      script.onload = settled;
+      script.onerror = () => {
+        console.error('Required editor script could not load:', script.src);
+        window.zebra?.documentReady?.({error:'A required editor component could not load.'});
+        settled();
+      };
+      document.body.appendChild(script);
     }
-    const script = document.createElement('script');
-    script.src = files[index];
-    script.async = false;
-    script.onload = () => loadSequential(index + 1, done, files);
-    script.onerror = () => {console.error('Required editor script could not load:',script.src);window.zebra?.documentReady?.({error:'A required editor component could not load.'});loadSequential(index + 1, done, files);};
-    document.body.appendChild(script);
   }
 
   async function finishStartup() {
@@ -128,17 +135,17 @@
   }
 
   if (!window.__QLABEL_OPENING_DOCUMENT__) {
-    loadSequential(0, finishStartup);
+    loadOrdered(DEFERRED_SCRIPTS, finishStartup);
     return;
   }
 
-  loadSequential(0,async()=>{
+  loadOrdered(CRITICAL_SCRIPTS,async()=>{
     window.QLabelStartup?.mark('critical-tools-ready');
     await window.__qlabelRunDocumentLaunchCore?.();
     requestAnimationFrame(()=>requestAnimationFrame(()=>{
       window.QLabelStartup?.mark('document-first-paint');
       const optional=DEFERRED_SCRIPTS.filter(file=>!CRITICAL_SCRIPTS.includes(file)&&!['word-symbols.js','own-template-library.js'].includes(file));
-      loadSequential(0,finishStartup,optional);
+      loadOrdered(optional,finishStartup);
     }));
-  },CRITICAL_SCRIPTS);
+  });
 })();

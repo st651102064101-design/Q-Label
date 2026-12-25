@@ -43,3 +43,24 @@ test('actual preview SVG removes only paper fill for transparent export and excl
 test('dialog defaults, Help, Cancel, keyboard shortcut and disabled selection work',()=>{const w=harness([]);w.document.dispatchEvent(new w.KeyboardEvent('keydown',{key:'e',ctrlKey:true,cancelable:true}));const d=w.document.querySelector('dialog');assert.equal(d.open,true);assert.equal(d.querySelector('[value=selected]').disabled,true);assert.equal(d.querySelector('[name=dpi]').disabled,true);d.querySelector('[data-help]').click();assert.equal(d.querySelector('.export-help').hidden,false);d.querySelector('[data-cancel]').click();assert.equal(d.open,false);});
 for(const destination of ['file','clipboard'])for(const transparent of [true,false])test(`dialog exports ${destination} transparent=${transparent}`,async()=>{const w=harness();w.openImageExport();const d=w.document.querySelector('dialog'),f=d.querySelector('form');f.elements.scope.value='selected';f.elements.destination.value=destination;f.elements.transparent.checked=transparent;f.elements.colors.value='grayscale';f.elements.resolution.value='custom';f.elements.resolution.dispatchEvent(new w.Event('change'));assert.equal(f.elements.dpi.disabled,false);f.elements.dpi.value='600';f.dispatchEvent(new w.Event('submit',{cancelable:true}));await tick();assert.equal(d.open,false);assert.equal(w.rendered.e.transparentBackground,transparent);assert.equal(w.rendered.t.dpi,300);assert.equal(w.rendered.e.exportDpi,600);assert.deepEqual(Array.from(w.rendered.i),[0]);assert.ok(w.pixels);assert.ok(destination==='file'?w.saved:w.copied);});
 test('dialog stays open on cancellation and exposes destination errors',async()=>{const w=harness();w.zebra.savePng=async()=>({canceled:true});w.openImageExport();const d=w.document.querySelector('dialog'),f=d.querySelector('form');f.dispatchEvent(new w.Event('submit',{cancelable:true}));await tick();assert.equal(d.open,true);w.zebra.savePng=async()=>({error:'Permission denied'});f.dispatchEvent(new w.Event('submit',{cancelable:true}));await tick();assert.match(d.querySelector('[role=alert]').textContent,/Permission denied/);assert.equal(f.querySelector('[type=submit]').disabled,false);});
+
+test('image export keeps original artwork colours before pixel conversion while Zebra preview stays monochrome',t=>{
+  const dom=new JSDOM('',{runScripts:'outside-only'}),w=dom.window;
+  t.after(()=>w.close());
+  w.ObjectData=require('../gui/object-data');
+  w.LabelBitmap=require('../gui/bitmap');
+  w.eval(fs.readFileSync(require.resolve('../gui/preview'),'utf8'));
+  const label={width_mm:20,height_mm:10,dpi:300,elements:[{type:'box',x_mm:1,y_mm:1,width_mm:8,height_mm:6,fill_color:'#ff0000',stroke_color:'#00ff00'}]};
+  const plan=api.plan(label,[],{dpi:600});
+  function colours(extras){
+    const svg=w.LabelPreview.renderPreviewSVG(plan.template,{},plan.indices,{},extras);
+    const box=new w.DOMParser().parseFromString(svg,'image/svg+xml').querySelector('[data-label-element="0"] rect');
+    return [box.getAttribute('fill'),box.getAttribute('stroke')];
+  }
+  const exported={designSheet:true,exportViewport:plan.viewport,exportDpi:600};
+  assert.deepEqual(colours(exported),['#ff0000','#00ff00']);
+  assert.deepEqual(colours({mode:'print'}),['#000000','#ffffff']);
+  assert.deepEqual(colours({...exported,mode:'print'}),['#000000','#ffffff']);
+  assert.deepEqual(colours({designSheet:true}),['#000000','#ffffff']);
+  assert.deepEqual(plan.template,label);
+});

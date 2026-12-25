@@ -110,6 +110,13 @@ contextBridge.exposeInMainWorld('zebra', {
   serverStop: () => ipcRenderer.invoke('server-stop'),
   serverStatus: () => ipcRenderer.invoke('server-status'),
   print: (payload) => ipcRenderer.invoke('print', payload),
+  printPages: (payload) => ipcRenderer.invoke('print-pages',payload),
+  onPrintPart: callback => {
+    ipcRenderer.on('print-part',async(_event,{id,part})=>{
+      try{ipcRenderer.send('print-part-result',id,await callback(part));}
+      catch(error){ipcRenderer.send('print-part-result',id,{ok:false,error:error.message});}
+    });
+  },
   preparePrintJob: (payload) => ipcRenderer.invoke('prepare-print-job', payload),
   resetSourceSerialization: payload => ipcRenderer.invoke('reset-source-serialization', payload),
   prepareSourceInputs: async payload => {try{return await ipcRenderer.invoke('prepare-source-inputs',payload);}catch(error){return {ok:false,error:String(error.message).includes('No handler registered')?'Save your work and restart Q-Label to enable external data sources.':error.message};}},

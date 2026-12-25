@@ -33,7 +33,7 @@ test('Text correctness: header validation and malformed quoting remain errors',(
 });
 test('Text correctness: explicit empty records still count toward the existing row limit',()=>{
  assert.equal(api.parseText('code\n'+'""\n'.repeat(10000)).rows.length,10000);
- assert.throws(()=>api.parseText('code\n'+'""\n'.repeat(10001)),/10,000/);
+ assert.equal(api.parseText('code\n'+'""\n'.repeat(10001)).rows.length,10001);
 });
 test('Text correctness: BOM and explicit legacy encodings retain authored strings',async()=>{
  assert.deepEqual(api.parseText('\uFEFF\ncode;name\n0001;ชา').rows,[{code:'0001',name:'ชา'}]);

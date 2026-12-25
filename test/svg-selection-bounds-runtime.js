@@ -8,7 +8,13 @@ app.on('browser-window-created', (_event, win) => {
   win.webContents.setBackgroundThrottling(false);
   win.webContents.once('did-finish-load', async () => {
     try {
-      await new Promise(resolve => setTimeout(resolve, 1800));
+      await win.webContents.executeJavaScript(`(async()=>{
+        const deadline=performance.now()+15000;
+        while(appInitializing||!window.SvgSelectionHandles){
+          if(performance.now()>deadline) throw Error('Editor did not finish loading');
+          await new Promise(resolve=>setTimeout(resolve,25));
+        }
+      })()`);
       const result = await win.webContents.executeJavaScript(`(async() => { try {
         window.hideProjectHome();
         const width=100,height=80,stride=Math.ceil(width/8),bytes=new Uint8Array(stride*height);
@@ -47,7 +53,7 @@ app.on('browser-window-created', (_event, win) => {
         const committedStroke=shapeStroke();if(Math.abs(Number(committedStroke.getAttribute('stroke-width'))-originalStrokeWidth)>.001||committedStroke.hasAttribute('vector-effect'))throw Error('Resize stroke compensation remained after committing the geometry');
         editing={name:'Barcode handle test',width_mm:100,height_mm:60,dpi:203,margin_mm:{left:0,top:0},elements:[{type:'barcode128',text:'12345678',x_mm:30,y_mm:15,width_mm:40,height_mm:20,bar_height_mm:14,show_text:true}],values:{}};editorSel=0;editorSelection=new Set([0]);drawEditorCanvas();barcode=editing.elements[0];
         const bottomHandle=()=>document.querySelector('#previewFrame [data-editor-overlay="0"] .handle-hit[data-anchor="s"]'),bottomBefore=Number(barcode.bar_height_mm),offsetBeforeBottom=Number(barcode.hri_offset_mm)||0;
-        const barcodeArt=()=>document.querySelector('#previewFrame [data-label-element="0"]'),hriText=()=>barcodeArt()?.querySelector('text'),visualMetrics=()=>{const art=barcodeArt(),text=hriText(),bars=[...art.querySelectorAll('path,rect')].filter(node=>!node.hasAttribute('data-barcode-background')&&!node.hasAttribute('data-text-background')&&!node.closest('[data-barcode-hri]')).map(node=>node.getBoundingClientRect()).filter(rect=>rect.width>0&&rect.height>0);if(!text||!bars.length)throw Error('Barcode bars or HRI text are missing from the preview');const ink=text.getBoundingClientRect(),barBottom=Math.max(...bars.map(rect=>rect.bottom));return{hriHeight:ink.height,hriGap:ink.top-barBottom};};
+        const barcodeArt=()=>document.querySelector('#previewFrame [data-label-element="0"]'),hriText=()=>barcodeArt()?.querySelector('text'),visualMetrics=()=>{const art=barcodeArt(),text=hriText(),bars=[...art.querySelectorAll('path,rect,image[href^="data:image/png;base64,"]')].filter(node=>!node.hasAttribute('data-barcode-background')&&!node.hasAttribute('data-text-background')&&!node.closest('defs,clipPath,[data-barcode-hri]')).map(node=>node.getBoundingClientRect()).filter(rect=>rect.width>0&&rect.height>0);if(!text||text.textContent!=='12345678'||!bars.length)throw Error('Barcode bars or HRI text are missing from the preview');const ink=text.getBoundingClientRect(),barBottom=Math.max(...bars.map(rect=>rect.bottom));return{hriHeight:ink.height,hriGap:ink.top-barBottom};};
         const originalHriMetrics=visualMetrics(),resizeHandle=bottomHandle(),resizePoint=center(resizeHandle),resizeOptions={bubbles:true,cancelable:true,button:0,buttons:1,pointerId:24};
         resizeHandle.dispatchEvent(new PointerEvent('pointerdown',{...resizeOptions,clientX:resizePoint.x,clientY:resizePoint.y}));window.dispatchEvent(new PointerEvent('pointermove',{...resizeOptions,clientX:resizePoint.x,clientY:resizePoint.y+24}));await new Promise(resolve=>setTimeout(resolve,140));
         const previewHriMetrics=visualMetrics();if(!(Number(barcode.bar_height_mm)>bottomBefore))throw Error('Dragging the white bottom resize handle did not extend the barcode bars: '+JSON.stringify({before:bottomBefore,current:barcode.bar_height_mm,boxHeight:barcode.height_mm,handle:bounds(resizeHandle),point:resizePoint}));if(Math.abs(previewHriMetrics.hriHeight-originalHriMetrics.hriHeight)>1)throw Error('HRI text height changed during Y resize: '+JSON.stringify({before:originalHriMetrics,preview:previewHriMetrics}));if(Math.abs(previewHriMetrics.hriGap-originalHriMetrics.hriGap)>2)throw Error('HRI text did not follow the resized bar bottom during preview: '+JSON.stringify({before:originalHriMetrics,preview:previewHriMetrics}));
@@ -72,14 +78,21 @@ app.on('browser-window-created', (_event, win) => {
         if(spill.getAttribute('display')!=='none')throw Error('Barcode starts inside the paper but its overflow highlight is visible: '+JSON.stringify({box:document.querySelector('#previewFrame svg')._editorBoxes?.[0],element:editing.elements[0],path:spillShape.getAttribute('d')}));
         barcode=editing.elements[0];
         const initialSpillPath=spillShape.getAttribute('d'),rotationPoint=center(rotationHandle),rotateOptions={bubbles:true,cancelable:true,button:0,buttons:1,pointerId:22};
+        // Rotate the real handle by 15 degrees about the live selection.
+        // A fixed horizontal mouse delta misses the snap window at some scales.
+        const pivot=center(document.querySelector('#previewFrame .sel'));
+        const radiusX=rotationPoint.x-pivot.x,radiusY=rotationPoint.y-pivot.y;
+        const target=15*Math.PI/180;
+        const snapPoint={x:pivot.x+Math.cos(target)*radiusX-Math.sin(target)*radiusY,
+                         y:pivot.y+Math.sin(target)*radiusX+Math.cos(target)*radiusY};
         rotationHandle.dispatchEvent(new PointerEvent('pointerdown',{...rotateOptions,clientX:rotationPoint.x,clientY:rotationPoint.y}));
-        window.dispatchEvent(new PointerEvent('pointermove',{...rotateOptions,clientX:rotationPoint.x+25,clientY:rotationPoint.y}));await new Promise(resolve=>setTimeout(resolve,50));
+        window.dispatchEvent(new PointerEvent('pointermove',{...rotateOptions,clientX:snapPoint.x,clientY:snapPoint.y}));await new Promise(resolve=>setTimeout(resolve,50));
         const liveAngleLabel=()=>document.querySelector('#previewFrame .rotation-snap-label');
         if(!liveAngleLabel())throw Error('Rotation angle label is missing during a snapped rotation preview');
         if(liveAngleLabel().textContent!==String(Math.round(Number(barcode.rotation_deg)||0))+'°')throw Error('Live angle label '+liveAngleLabel().textContent+' does not match current angle '+barcode.rotation_deg);
         if(!document.querySelector('#previewFrame .rotation-snap-guide'))throw Error('Existing magnetic angle snap guide is missing');
         const overflowPreview={angle:Number(editing.elements[0].rotation_deg)||0,path:spillShape.getAttribute('d'),display:spill.getAttribute('display')};
-        if(Math.abs(overflowPreview.angle)<1)throw Error('Barcode did not rotate during live preview');
+        if(overflowPreview.angle!==15)throw Error('Expected 15° snap, got '+overflowPreview.angle);
         if(overflowPreview.path===initialSpillPath)throw Error('Red barcode highlight path did not follow the live rotation');
         if(overflowPreview.display==='none')throw Error('Red barcode highlight stayed hidden after rotation moved it beyond the paper');
         if(liveAngleLabel().textContent!==String(Math.round(overflowPreview.angle))+'°')throw Error('Live angle label '+liveAngleLabel().textContent+' does not match the current rotation '+overflowPreview.angle);

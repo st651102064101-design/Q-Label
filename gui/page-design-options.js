@@ -12,7 +12,7 @@
     if(target!=='page')t.design_side=target;
   }
   function forPrint(source){
-    const t=clone(source),active=t.design_active||'front',side=active==='page'?(t.design_side||'front'):active;
+    const t=(root.DatabaseImport?.connections?.storage?.clone||clone)(source),active=t.design_active||'front',side=active==='page'?(t.design_side||'front'):active;
     const item=active==='page'?t.designs?.[side]:capture(t);
     if(item)for(const key of keys){delete t[key];if(item[key]!==undefined)t[key]=clone(item[key]);}
     if(side==='back'&&t.back_rotate_180)t.print_orientation=t.print_orientation==='inverted'?'normal':'inverted';

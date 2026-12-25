@@ -27,7 +27,8 @@ test('SQL Server and Azure SQL use the BarTender-style server page without persi
   assert.equal(d.querySelector('[name=dsn]'),null,'SQL Server no longer uses the ODBC DSN list on this page');
   const main=d.querySelector('main');
   assert.match(main.textContent,/Windows Authentication/i);
-  assert.match(main.textContent,/Store the credentials with the document/i);
+  assert.match(main.querySelector('[value=store]').parentElement.textContent,/Remember only the user name with the document/i);
+  assert.doesNotMatch(main.textContent,/Store the credentials with the document/i);
   assert.equal(flow.isValid(),false);
   d.querySelector('[name=server]').value='localhost';
   await flow.refreshDatabases();
@@ -68,3 +69,15 @@ test('OLE DB UDL selection uses the file path without serializing credentials',a
 });
 
 test('SQL advanced transport options are explicit and passwords are never described as stored',()=>{const dom=new JSDOM('<main></main>'),d=dom.window.document;try{const flow=require('../gui/database-native-flow').mount(d.querySelector('main'),{typeId:'sqlserver',availability:{drivers:['ODBC Driver 18 for SQL Server']}});assert.match(d.querySelector('main').textContent,/password.*requested again/i);const encrypt=d.querySelector('[name=encrypt]'),trust=d.querySelector('[name=trustServerCertificate]');assert.ok(encrypt);assert.ok(trust);assert.equal(encrypt.value,'driver-default');assert.equal(trust.checked,false);encrypt.value='yes';trust.checked=true;assert.equal(flow.readConfig().encrypt,'yes');assert.equal(flow.publicConfig().trustServerCertificate,true);assert.equal(flow.publicConfig().password,undefined);}finally{dom.window.close();}});
+
+test('Azure SQL starts with database login and keeps the previously chosen Windows mode',()=>{
+ const {mount}=require('../gui/database-native-flow');
+ for(const [initial,expected] of [[{},false],[{integratedSecurity:true},true],[{integratedSecurity:false},false]]){
+  const dom=new JSDOM('<main></main>'),d=dom.window.document;
+  const flow=mount(d.querySelector('main'),{typeId:'azure-sql',initial,availability:{drivers:['SQL Server']}});
+  assert.equal(flow.readConfig().integratedSecurity,expected);
+  assert.equal(d.querySelector('[name=userName]').disabled,expected);
+  assert.equal(d.querySelector('[name=password]').disabled,expected);
+  dom.window.close();
+ }
+});

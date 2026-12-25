@@ -24,6 +24,22 @@ test('nothing is reported (and no dialog is built) when every object is inside',
   assert.equal(await Warning.confirmObjectsPastPaper('Print', scope), true);
 });
 
+test('when suppressed for today the overflow warning is skipped', async () => {
+  const scope = fakeScope(
+    [{ type: 'text', label: 'Text 1' }],
+    [{ index: 0, x: 50, y: 5, w: 20, h: 8 }],
+  );
+  scope.settings = { [Warning.SUPPRESS_SETTING_KEY]: Warning.localDateKey() };
+  let dialogShown = false;
+  scope.document = {
+    body: { appendChild() { dialogShown = true; } },
+    createElement: () => ({}),
+  };
+  assert.equal(await Warning.confirmObjectsPastPaper('Save', scope), true);
+  assert.equal(dialogShown, false);
+  assert.equal(Warning.SUPPRESS_CHECKBOX_LABEL, 'Do not display this warning again for the remainder of today.');
+});
+
 test('the wording is plain English for one or many objects and for print or save', () => {
   const one = Warning.describe(['Text 1'], 'Print');
   assert.equal(one.title, 'An object runs past the label edge');
@@ -42,5 +58,7 @@ test('Print, Save and Save As ask first, and the script is loaded with the app',
   assert.match(read('gui/renderer.js'), /confirmObjectsPastPaper\('Save'\)\)\)return;\s*autoSavePolicy\.cancel\(\);/);
   assert.match(read('gui/ribbon.js'), /async function saveAs\(\)\{if\(window\.ObjectOverflowWarning&&!\(await window\.ObjectOverflowWarning\.confirmObjectsPastPaper\('Save'\)\)\)return;/);
   assert.match(read('gui/document-launch-defer.js'), /'object-overflow-warning\.js'/);
+  assert.match(read('gui/object-overflow-warning.js'), /objectOverflowWarningMutedDate/);
+  assert.match(read('gui/object-overflow-warning.js'), /Do not display this warning again for the remainder of today/);
   assert.match(read('gui/renderer.js'), /window\.getEditingTemplate=\(\)=>editing/);
 });

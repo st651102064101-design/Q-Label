@@ -11,7 +11,7 @@ app.on('browser-window-created',(_event,win)=>{
         while(appInitializing)await new Promise(resolve=>setTimeout(resolve,50));
         hideProjectHome();autoSaveEnabled=false;document.body.classList.add('ruler-fixed');Object.defineProperty(window,'devicePixelRatio',{configurable:true,value:2});
         editing={name:'Ruler check',width_mm:100,height_mm:80,dpi:203,unit:'in',margin_mm:{left:0,top:0},elements:[],values:{}};drawEditorCanvas();
-        const samples=[],verticalLabels=[],originalH=RulerLabels.horizontal,originalV=RulerLabels.vertical,dpr=devicePixelRatio||1;
+        const samples=[],verticalLabels=[],outsideBands={x:[],y:[]},originalH=RulerLabels.horizontal,originalV=RulerLabels.vertical,dpr=devicePixelRatio||1;
         const check=(context,x,y,axis)=>{
           const pixel=[...context.getImageData(Math.floor(x*dpr),Math.floor(y*dpr),1,1).data];
           if(pixel.join(',')!=='243,244,246,255')throw Error(axis+' label exposes dark/transparent background: '+pixel);
@@ -21,20 +21,21 @@ app.on('browser-window-created',(_event,win)=>{
         const checkOutsideNumber=(context,entry,axis,top,pad)=>{
           const span=context.measureText(entry.label).width+6,left=axis==='x'?Math.max(0,entry.pos-span/2):0,right=axis==='x'?Math.min(context.canvas.clientWidth||context.canvas.width/dpr,entry.pos+span/2):pad;
           const y=axis==='x'?top:Math.max(0,entry.pos-span/2),bottom=axis==='x'?top+pad:Math.min(context.canvas.height/dpr,entry.pos+span/2);
+          outsideBands[axis].push(axis==='x'?[left,right]:[y,bottom]);
           const pixels=context.getImageData(Math.floor(left*dpr),Math.floor(y*dpr),Math.max(1,Math.ceil((right-left)*dpr)),Math.max(1,Math.ceil((bottom-y)*dpr))).data;
           let green=false;for(let i=0;i<pixels.length;i+=4)if(pixels[i+1]>80&&pixels[i+1]>pixels[i]*1.35&&pixels[i+1]>pixels[i+2]*1.15){green=true;break;}
           if(!green)throw Error(axis+' off-paper integer label was not painted: '+entry.label);
           if(axis==='y')for(let i=0;i<pixels.length;i+=4)if(pixels[i+3]>40&&pixels[i]<100&&pixels[i+1]<100&&pixels[i+2]<100)throw Error(axis+' off-paper coordinate '+entry.label+' has a dark tick crossing its digits');
           samples.push({axis,offPaper:true,label:entry.label});
         };
-        RulerLabels.horizontal=(context,entry,top,pad)=>{originalH(context,entry,top,pad);if(entry.onPaper===false)checkOutsideNumber(context,entry,'x',top,pad);else check(context,entry.pos,top+1,'x');};
+        RulerLabels.horizontal=(context,entry,top,pad)=>{originalH(context,entry,top,pad);if(entry.onPaper===false)checkOutsideNumber(context,entry,'x',top,pad);else check(context,entry.pos,top+(pad-RulerLabels.horizontalLabelBandHeight(pad))/2+1,'x');};
         RulerLabels.vertical=(context,entry,pad)=>{verticalLabels.push(entry.label);originalV(context,entry,pad);if(entry.onPaper===false)checkOutsideNumber(context,entry,'y',0,pad);else check(context,1,entry.pos,'y');};
         drawPreviewRuler();
         const frameForZero=document.getElementById('previewFrame');
         const runtimeWrap=frameForZero.querySelector('.canvaswrap'),savedRulerTransform=runtimeWrap.style.transform,initialFrame=frameForZero.getBoundingClientRect(),initialSvg=runtimeWrap.querySelector('svg').getBoundingClientRect(),visibleOriginTop=Math.max(0,(Number(document.getElementById('previewRuler').dataset.pointerTop)||0)-frameForZero.clientTop),initialOrigin=RulerLabels.verticalOrigin(initialSvg.top,initialFrame.top,frameForZero.clientTop);
         if(initialOrigin<visibleOriginTop)runtimeWrap.style.transform='translate(0px, '+(visibleOriginTop-initialOrigin+5)+'px)';drawPreviewRuler();
         for(const unit of ['in','mm','dots']){settings.unit=unit;editing.unit=unit;drawPreviewRuler();}
-        runtimeWrap.style.transform=savedRulerTransform;drawPreviewRuler();
+        runtimeWrap.style.transform=savedRulerTransform;outsideBands.x.length=outsideBands.y.length=0;drawPreviewRuler();
         RulerLabels.horizontal=originalH;RulerLabels.vertical=originalV;
         if(!samples.some(sample=>sample.axis==='x')||!samples.some(sample=>sample.axis==='y'))throw Error('Both ruler axes must have labels');
         const ruler=document.getElementById('previewRuler'),leftRuler=document.getElementById('previewLeftRuler'),frame=document.getElementById('previewFrame'),svg=frame.querySelector('.canvaswrap > svg'),fr=frame.getBoundingClientRect(),sr=svg.getBoundingClientRect(),pad=RulerLabels.THICKNESS,w=frame.clientWidth,h=frame.clientHeight,rulerTop=Number(ruler.dataset.pointerTop)||0,ox=sr.left-fr.left-frame.clientLeft,oy=RulerLabels.verticalOrigin(sr.top,fr.top,frame.clientTop);
@@ -43,16 +44,26 @@ app.on('browser-window-created',(_event,win)=>{
         if(clipValues.length<3||Math.abs(clipValues[0]-expectedSpan.start)>.5||Math.abs(clipValues[2]-(leftHeight-expectedSpan.end))>.5)throw Error('Vertical ruler does not span the visible viewport below the navbar: '+leftRuler.style.clipPath);
         if(Math.abs(leftRuler.getBoundingClientRect().height-parseFloat(leftRuler.style.height))>.5)throw Error('Vertical ruler CSS height must match its clipped drawing height independently from device pixel ratio');
         const alpha=(canvas,x,y)=>canvas.getContext('2d').getImageData(Math.floor(x*dpr),Math.floor(y*dpr),1,1).data[3];
-        const paperLeft=Math.max(pad,ox),paperRight=Math.min(w,ox+sr.width),outsideX=paperRight<w-8?paperRight+5:paperLeft>pad+8?paperLeft-5:null;
+        // Off-paper number labels deliberately clear their own tick band.
+        // Measure the exposed strip between labels, outside corners and scrollbars.
+        const inset=Number(ruler.dataset.pointerLeft)-pad;
+        const outsidePoint=(axis,lo,hi,start,end)=>{
+          for(let p=Math.ceil(lo+3);p<hi-3;p++){
+            if(p>=start-2&&p<=end+2)continue;
+            if(!outsideBands[axis].some(([a,b])=>p>=a-1&&p<=b+1))return p;
+          }
+          return null;
+        };
+        const paperLeft=Math.max(inset+pad,ox),paperRight=Math.min(w,ox+sr.width),outsideX=outsidePoint('x',inset+pad,w-17-pad,paperLeft,paperRight);
         const sample=(canvas,x,y)=>[...canvas.getContext('2d').getImageData(Math.floor(x*dpr),Math.floor(y*dpr),1,1).data];
         if(outsideX===null||alpha(ruler,outsideX,rulerTop+pad-1)!==255)throw Error('Horizontal ruler strip stays opaque outside the paper');
         if(sample(ruler,outsideX,rulerTop+pad-1).slice(0,3).join(',')!=='209,213,219')throw Error('Horizontal ruler outside paper uses workspace strip tone: '+sample(ruler,outsideX,rulerTop+pad-1));
         if(alpha(ruler,(paperLeft+paperRight)/2,rulerTop+pad-1)!==255)throw Error('Horizontal ruler over the paper lost its background');
         if(sample(ruler,(paperLeft+paperRight)/2,rulerTop+pad-1).slice(0,3).join(',')!=='243,244,246')throw Error('Horizontal ruler over paper keeps light paper tone');
-        const cornerTone='209,213,219',cornerX=Math.max(1,pad/2),cornerY=rulerTop+Math.max(1,pad/2);
+        const cornerTone='209,213,219',cornerX=inset+pad/2,cornerY=rulerTop+Math.max(1,pad/2);
         if(sample(ruler,cornerX,cornerY).slice(0,3).join(',')!==cornerTone)throw Error('Ruler intersection corner must stay a plain strip without unit badge or ticks: '+sample(ruler,cornerX,cornerY));
-        for(let dx=0;dx<pad;dx+=2){const tick=sample(ruler,dx,rulerTop+pad/2);if(tick[0]<120&&tick[1]<120&&tick[2]<120)throw Error('Horizontal ruler ticks must not cross the intersection corner');}
-        const pageTop=Math.max(rulerTop+pad,oy),pageBottom=Math.min(h,oy+sr.height),outsideY=pageBottom<h-8?pageBottom+5:pageTop>rulerTop+pad+8?pageTop-5:null;
+        for(let dx=0;dx<pad;dx+=2){const tick=sample(ruler,inset+dx,rulerTop+pad/2);if(tick[0]<120&&tick[1]<120&&tick[2]<120)throw Error('Horizontal ruler ticks must not cross the intersection corner');}
+        const pageTop=Math.max(rulerTop+pad,oy),pageBottom=Math.min(h,oy+sr.height),outsideY=outsidePoint('y',rulerTop+pad,h-17-pad,pageTop,pageBottom);
         if(outsideY===null||alpha(leftRuler,pad-1,outsideY)!==255)throw Error('Vertical ruler strip stays opaque outside the paper');
         if(sample(leftRuler,pad-1,outsideY).slice(0,3).join(',')!=='209,213,219')throw Error('Vertical ruler outside paper uses workspace strip tone');
         if(alpha(leftRuler,1,(pageTop+pageBottom)/2)!==255)throw Error('Vertical ruler over the paper lost its background');

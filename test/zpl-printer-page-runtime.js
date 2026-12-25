@@ -27,7 +27,8 @@ app.whenReady().then(async () => {
       const wizard = window.ZplWizard.mount(document.querySelector('section'), {
         onChange() {}, savedIp: () => '192.168.254.254', savedZpl: () => true, savedUnit: () => 'cm',
         knownPrinters: () => [{ip:'192.168.1.100',name:'ZT410-old'},{ip:'192.168.254.254',name:'ZT410'}],
-        wizardStep: () => 4, labelSizeOnSideEdges: true
+        wizardStep: () => 4, labelSizeOnSideEdges: true,
+        unusedVerticalMm: () => ({ top: 1, bottom: 1 })
       });
       wizard.placeLabelSize(host);
       wizard.reset();
@@ -67,7 +68,6 @@ app.whenReady().then(async () => {
       menu.querySelector('.nw-zpl-menu-item[data-ip="192.168.9.9"]').click();
       await new Promise(resolve => setTimeout(resolve, 50));
       const chosen = {ip:get('nwZplIp').value,menuHidden:menu.hidden};
-      const gapOptions = [...get('nwZplGapPreset').options].map(option => option.textContent);
       get('nwZplWidth').value = '';
       get('nwZplWidth').dispatchEvent(new Event('input'));
       const quiet = get('nwZplStatus').dataset.state === 'warn' && /label width/.test(get('nwZplStatus').textContent);
@@ -79,13 +79,12 @@ app.whenReady().then(async () => {
         invalid: get('nwZplWidth').getAttribute('aria-invalid')
       };
       const layout = {hints: document.querySelectorAll('.nw-size-field small').length, diagram: !!document.querySelector('.nw-size-diagram svg')};
-      return {measured,ready,preset,display,custom,writes,loadingBeforeSearch,recentsOnly,loading,items,current,header,footer,menuShown,closedAfterToggle,chosen,quiet,problem,layout,gapOptions,gapDefault:get('nwZplGap').value};
+      return {measured,ready,preset,display,custom,writes,loadingBeforeSearch,recentsOnly,loading,items,current,header,footer,menuShown,closedAfterToggle,chosen,quiet,problem,layout};
     })()`);
     assert.deepEqual(result, {
       measured: '7.485', ready: true,
-      preset: {ok:true,ip:'192.168.254.254',dpi:300,width_mm:30,height_mm:20,gap_mm:2},
-      gapOptions: ['0 (touching)','0.1 cm','0.2 cm \u00b7 usual','0.3 cm','0.5 cm','Other\u2026'], gapDefault: '0.2',
-      display: ['3','2'], custom: 25, writes: 0, loadingBeforeSearch: undefined, loading: 'Loading\u2026',
+      preset: {ok:true,ip:'192.168.254.254',dpi:300,width_mm:30,height_mm:18,gap_mm:2},
+      display: ['3','2'], custom: 23, writes: 0, loadingBeforeSearch: undefined, loading: 'Loading\u2026',
       recentsOnly: ['192.168.1.100','192.168.254.254'],
       items: ['192.168.1.100','192.168.254.254','192.168.9.9'],
       current: ['192.168.254.254'],

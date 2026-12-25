@@ -5,8 +5,10 @@ test('turning on ruler numbers while rulers are hidden shows both rulers and num
  const start=source.indexOf("  const numbersToggle=button(g,'Rulers without numbers'");
  const end=source.indexOf("\n  numbersToggle.classList.add",start);assert.ok(start>=0&&end>start);
  let rulers=false,numbers=true,handler;
- const ctx={g:{},button(_g,_label,click){handler=click;return{};},window:{RulerVisibility:{isRulerVisible:()=>rulers,applyRulerVisibility:value=>{rulers=value;}},RulerCoordinates:{toggleRulerCoordinates:()=>{numbers=!numbers;}}}};
+ const ctx={g:{},button(_g,_label,click){handler=click;return{};},window:{RulerVisibility:{isRulerVisible:()=>rulers,applyRulerVisibility:value=>{rulers=value;}},RulerCoordinates:{applyRulerCoordinates:value=>{numbers=value;},toggleRulerCoordinates:()=>{numbers=!numbers;}}}};
  vm.runInNewContext(source.slice(start,end),ctx);handler();assert.equal(rulers,true);assert.equal(numbers,true,'the advertised action must display pointer numbers');
+ handler();assert.equal(numbers,false,'a second click hides numbers without hiding rulers');assert.equal(rulers,true);
+ rulers=false;handler();assert.equal(rulers,true);assert.equal(numbers,true,'both were previously hidden');
 });
 for(const [name,startMarker,endMarker] of [
  ['rulers','  const syncRuler=','\n  document.addEventListener(\'ruler-visibility-changed\''],

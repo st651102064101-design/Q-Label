@@ -1,11 +1,14 @@
 (function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory();else root.DatabaseTableSelection=factory();})(typeof window==='undefined'?globalThis:window,function(){
- 'use strict';const clone=value=>JSON.parse(JSON.stringify(value));
+ 'use strict';const clone=typeof module==='object'&&module.exports?require('../lib/database/record-storage').clone:window.DatabaseImport?.connections?.storage?.clone||structuredClone;
  const displayName=table=>[table.schema,table.name].filter(Boolean).join('.');
  function resolveSavedSelection(connection,tables){
   const saved=connection.providerOptions;
   if(saved?.contractVersion===2){const ids=saved.selection?.tableIds;if(!Array.isArray(ids)||!ids.length||new Set(ids).size!==ids.length||ids.some(id=>!tables.some(t=>t.id===id)))throw Error('Please select the source tables again. The saved selection is unavailable.');return [...ids];}
   const old=connection.tables||[];if(!old.length)throw Error('Please select the source tables again.');
-  return old.map(previous=>{const matches=tables.filter(table=>previous.id===table.id||previous.tableId===table.id||previous.name===displayName(table)||previous.name===table.name);if(matches.length!==1)throw Error('Please select the source tables again. A saved table is missing or ambiguous.');return matches[0].id;});
+  return old.map(previous=>{let matches=tables.filter(table=>previous.id===table.id||previous.tableId===table.id||previous.name===displayName(table)||previous.name===table.name);
+   // Views were not listed for servers when such a label was saved: with several matches the saved one is the table.
+   if(matches.length>1&&matches.some(t=>t.kind==='table'))matches=matches.filter(t=>t.kind==='table');
+   if(matches.length!==1)throw Error('Please select the source tables again. A saved table is missing or ambiguous.');return matches[0].id;});
  }
  function createSelection({database}){
   let request=null,tables=[],selected=[],epoch=0,closed=false,snapshot=null;

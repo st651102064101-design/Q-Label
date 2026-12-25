@@ -128,26 +128,26 @@ test('wizard retains the ABSS identity and Zebra header artwork on every setup s
   assert.equal(art.alt,'','decorative artwork does not repeat the heading to screen readers');
   assert.equal(brand.alt,'ABSS');
   const headings=[];
-  for(let step=0;step<9;step++){
+  for(let step=0;step<8;step++){
     headings.push(dialog.querySelector('.nw-heading strong').textContent);
     assert.equal(dialog.querySelector('.nw-heading-art'),art,'changing steps retains the same banner');
-    if(step<8)field('Next').click();
+    if(step<7)field('Next').click();
   }
-  assert.deepEqual(headings,['Starting Point','Select the Printer','Stock Selection','Items Per Page','Side Edges','Printed Item Shape','Template Size','Template Background','Finished!']);
+  assert.deepEqual(headings,['Starting Point','Select the Printer','Stock Selection','Items Per Page','Side Edges','Printed Item Shape','Template Size','Finished!']);
   assert.equal(dialog.querySelector('#nwLabelLayout'),null,'the layout page and orientation controls are absent');
   dom.window.close();
 });
 
-test('Finished wizard step hides scrollbars and matches Template Background preview size',()=>{
+test('Finished wizard step keeps the single-sheet preview at 270px without scrollbars',()=>{
   const src=require('node:fs').readFileSync(require.resolve('../gui/new-label-wizard'),'utf8');
-  assert.match(src,/#newLabelWizard \.nw-body:is\(\[data-step="7"\],\[data-step="8"\]\) aside>svg\{[^}]*height:270px[^}]*background:transparent/);
+  assert.match(src,/#newLabelWizard \.nw-body\[data-step="7"\] aside>svg\{[^}]*height:270px[^}]*background:transparent/);
   assert.doesNotMatch(src,/nw-finished-review\{[^}]*height:240px/);
 });
 
-test('Template Background preview focuses on one label sheet without roll gaps',()=>{
+test('Finished preview focuses on one label sheet without roll gaps',()=>{
   const src=require('node:fs').readFileSync(require.resolve('../gui/new-label-wizard'),'utf8');
   const previewBlock=src.slice(src.indexOf('function preview()'),src.indexOf('style.textContent+="#newLabelWizard .nw-body[data-preview=hidden]"'));
-  assert.ok(previewBlock.includes('step===7||step===8')&&previewBlock.includes('renderSingleSheet')&&previewBlock.includes('{finished:true}'));
+  assert.ok(previewBlock.includes('if(step===7)')&&previewBlock.includes('renderSingleSheet')&&previewBlock.includes('{finished:true}'));
 });
 
 test('selecting multi-column stock after switching to inches keeps integer counts and millimetre page dimensions',async()=>{
@@ -346,25 +346,11 @@ test('New Label wizard skips Label Layout and reaches Template Size after Printe
   assert.match(dialog.querySelector('.nw-template-note').textContent,/Do not include any of the unused area surrounding the item/i);
   assert.equal(field('Finish').disabled,true,'Finish remains disabled on Template Size');
   field('Next').click();
-  assert.equal(dialog.querySelector('.nw-heading strong').textContent,'Template Background');
-  assert.equal(field('Finish').disabled,true);
-  assert.equal(field('BackgroundColor').disabled,true);
-  assert.equal(w.getComputedStyle(field('BackgroundColor')).display,'none');
-  assert.equal(w.getComputedStyle(field('BackgroundPicture')).display,'none');
-  assert.equal(w.getComputedStyle(field('BackgroundGuide')).display,'none');
-  assert.match(dialog.querySelector('.nw-template-background').textContent,/scanned image of a sample printed item/i);
-  // v1.238: ticking only selects a feature; each ticked feature gets its own page after this one.
-  const chooserClicks={BackgroundColor:0,BackgroundPicture:0,BackgroundGuide:0};
-  for(const id of Object.keys(chooserClicks))field(id).click=()=>{chooserClicks[id]++;};
-  for(const id of ['BackgroundColorEnabled','BackgroundPictureEnabled','BackgroundGuideEnabled'])field(id).click();
-  for(const id of ['BackgroundColorEnabled','BackgroundPictureEnabled','BackgroundGuideEnabled'])assert.equal(field(id).checked,true);
-  assert.deepEqual(chooserClicks,{BackgroundColor:0,BackgroundPicture:0,BackgroundGuide:0},'ticking does not open a native chooser');
-  for(const id of ['BackgroundColor','BackgroundPicture','BackgroundGuide']){assert.equal(w.getComputedStyle(field(id)).display,'none');}
-  for(const id of ['BackgroundColorEnabled','BackgroundPictureEnabled','BackgroundGuideEnabled'])dialog.querySelector('#nw'+id).parentElement.querySelector('span').click();
-  for(const id of ['BackgroundColorEnabled','BackgroundPictureEnabled','BackgroundGuideEnabled'])assert.equal(field(id).checked,false,'clicking an option name toggles it like any label and opens nothing');
-  assert.deepEqual(chooserClicks,{BackgroundColor:0,BackgroundPicture:0,BackgroundGuide:0});
-  assert.equal(dialog.querySelector('#nwPreview [data-paper-continuation]'),null,'background preview shows one sheet');
-  field('Next').click();
+  assert.equal(field('Finish').disabled,false);
+  for(const id of ['BackgroundColor','BackgroundPicture','BackgroundGuide','BackgroundColorEnabled','BackgroundPictureEnabled','BackgroundGuideEnabled']) {
+    assert.equal(field(id),null, 'The retired background step must not leave hidden inputs behind: '+id);
+  }
+  assert.equal(field('Next').disabled,true);
   assert.equal(dialog.querySelector('.nw-heading strong').textContent,'Finished!');
   assert.match(field('FinishedSize').textContent,/4 x 4 in/i);
   assert.equal(dialog.querySelector('#nwPreview [data-paper-continuation]'),null,'finished preview shows one sheet');
@@ -470,7 +456,7 @@ test('wizard tuning preview keeps caption outside the gradient pane and hides th
   dom.window.close();
 });
 
-test('Side Edges matches the native yes/no states, previews the stock edges, and saves them separately from page margins',async()=>{
+test('Side Edges converts the 2 mm liner in the preview and clears both margins when disabled',async()=>{
   const {dom,w,dialog,field}=wizardHarness(async()=>({dpi:600})),previews=[];
   w.PaperPreview={render(target,template,unit,_artwork,_workspace,section){previews.push({template:JSON.parse(JSON.stringify(template)),unit,section});target.innerHTML='<svg></svg><small></small>';}};
   w.openNewLabelWizard();await tick();field('StockCustom').checked=true;field('StockCustom').dispatchEvent(new w.Event('change'));for(let i=0;i<4;i++)field('Next').click();
@@ -481,13 +467,13 @@ test('Side Edges matches the native yes/no states, previews the stock edges, and
   assert.equal(field('SideEdgesYes').checked,true,'Yes is the default Side Edges state');
   assert.equal(field('EdgeWidths').disabled,false);assert.equal(field('EdgeLeft').matches(':disabled'),false);assert.equal(field('EdgeRight').matches(':disabled'),false);
   assert.equal(field('Unit').value,'in','the wizard defaults to inches like BarTender');
-  assert.ok(Math.abs(Number(field('EdgeLeft').value)-0.05)<1e-9,'the default left edge is 0.05 in');
-  assert.ok(Math.abs(Number(field('EdgeRight').value)-0.05)<1e-9,'the default right edge is 0.05 in');
+  assert.ok(Math.abs(Number(field('EdgeLeft').value)*25.4-2)<.0001,'the default left edge is 2 mm shown in inches');
+  assert.ok(Math.abs(Number(field('EdgeRight').value)*25.4-2)<.0001,'the default right edge is 2 mm shown in inches');
   assert.match(dialog.querySelector('.nw-edge-unit')?.textContent||'',/in/i);
   assert.equal(previews.at(-1).section,'Stock','the preview renders the material edges on the Side Edges page');
-  assert.ok(Math.abs(previews.at(-1).template.stock.liner_left_mm-1.27)<1e-9);
+  assert.ok(Math.abs(previews.at(-1).template.stock.liner_left_mm-2)<.0001);
   field('Unit').value='mm';field('Unit').dispatchEvent(new w.Event('change'));
-  assert.ok(Math.abs(Number(field('EdgeLeft').value)-1.27)<1e-6,'side-edge dimensions convert with the selected unit');
+  assert.ok(Math.abs(Number(field('EdgeLeft').value)-2)<1e-6,'side-edge dimensions convert with the selected unit');
   field('SideEdgesNo').checked=true;field('SideEdgesNo').dispatchEvent(new w.Event('change'));
   assert.equal(field('EdgeWidths').disabled,true);assert.equal(field('EdgeLeft').matches(':disabled'),true);assert.equal(field('EdgeLeft').value,'0');
   field('Next').click();
@@ -500,7 +486,7 @@ test('Side Edges matches the native yes/no states, previews the stock edges, and
   dom.window.close();
 });
 
-test('enabled Side Edges persist measured left/right widths without changing the label margins',async()=>{
+test('enabled Side Edges place the sticker inside its measured liner without double counting margins',async()=>{
   const {dom,w,dialog,field}=wizardHarness(async()=>({dpi:600}));
   w.openNewLabelWizard();await tick();field('StockCustom').checked=true;field('StockCustom').dispatchEvent(new w.Event('change'));for(let i=0;i<4;i++)field('Next').click();
   field('SideEdgesYes').checked=true;field('SideEdgesYes').dispatchEvent(new w.Event('change'));
@@ -512,8 +498,11 @@ test('enabled Side Edges persist measured left/right widths without changing the
   assert.ok(w.createdTemplate,`Finish should create the label; error: ${field('Error').textContent}`);
   assert.ok(Math.abs(w.createdTemplate.stock.liner_left_mm-1.27)<1e-9);
   assert.ok(Math.abs(w.createdTemplate.stock.liner_right_mm-2.032)<1e-9);
-  assert.equal(w.createdTemplate.page.left_mm,0);
-  assert.equal(w.createdTemplate.page.right_mm,0);
+  const page=w.createdTemplate.page;
+  assert.equal(page.left_mm,w.createdTemplate.stock.liner_left_mm);
+  assert.equal(page.right_mm,w.createdTemplate.stock.liner_right_mm);
+  assert.ok(Math.abs(page.width_mm-w.createdTemplate.width_mm-page.left_mm-page.right_mm)<.001);
+  assert.ok(Math.abs(page.width_mm-105.6)<.001);
   dom.window.close();
 });
 
@@ -616,12 +605,11 @@ test('Printer startup omits the placeholder and chooses the saved or first avail
   const run=async(saved,printers)=>{
     const dom=new JSDOM('<!doctype html><html><body><select id="printerSelect"></select></body></html>',{runScripts:'dangerously'}),w=dom.window,saves=[];
     w.settings=saved?{printer:saved}:{};w.current=null;w.ProjectPrinterSelection=require('../gui/project-printer-selection');w.el=()=>w.document.getElementById('printerSelect');w.zebra={listPrinters:async()=>printers,saveSettings:async value=>saves.push(value)};w.updateConnSummary=()=>{};
-    const start=source.indexOf("  const sel = el('printerSelect');",source.indexOf('async function init()'));
-    const end=source.indexOf("  if (settings.connType)",start);
-    w.eval(source.slice(start,end));
-    const listStart=source.indexOf('  void window.zebra.listPrinters().then(printers=>{',end);
-    const listEnd=source.indexOf("  el('newTemplateBtn')",listStart);
-    w.eval(`const sel=el('printerSelect');${source.slice(listStart,listEnd)}`);await tick();
+    const start=source.indexOf('async function refreshInstalledPrinterList()');
+    const end=source.indexOf('function startInstalledPrinterWatch()',start);
+    assert.ok(start>=0&&end>start);
+    w.editing=null;
+    await w.eval(source.slice(start,end)+'\nrefreshInstalledPrinterList()');
     const values=[...w.el('printerSelect').options].map(option=>option.value);
     const selected=w.el('printerSelect').value;dom.window.close();return{values,selected,saves};
   };
@@ -783,24 +771,24 @@ test('New Label wizard ignores a late DPI response after the printer selection c
 test('Side Edges updates template width from the original media width and rejects oversize edges',async()=>{
  const {dom,w,field}=wizardHarness(async()=>({dpi:600}));w.openNewLabelWizard();await tick();field('StockCustom').checked=true;field('StockCustom').dispatchEvent(new w.Event('change'));for(let i=0;i<4;i++)field('Next').click();
  const change=(id,value)=>{field(id).value=value;field(id).dispatchEvent(new w.Event('input',{bubbles:true}));};
- assert.equal(Number(field('Width').value),4);change('EdgeLeft','1.05');assert.equal(Number(field('Width').value),3);change('EdgeRight','1.05');assert.equal(Number(field('Width').value),2);assert.match(field('Size').textContent,/2 x 4/);
- change('EdgeRight','4');field('Next').click();assert.match(field('Error').textContent,/side edges|width/i);assert.equal(w.document.querySelector('.nw-heading strong').textContent,'Side Edges');change('EdgeRight','1.05');assert.equal(Number(field('Width').value),2);
- field('Unit').value='mm';field('Unit').dispatchEvent(new w.Event('change'));assert.ok(Math.abs(Number(field('Width').value)-50.8)<.01);field('SideEdgesNo').checked=true;field('SideEdgesNo').dispatchEvent(new w.Event('change'));assert.ok(Math.abs(Number(field('Width').value)-104.14)<.01);field('SideEdgesYes').checked=true;field('SideEdgesYes').dispatchEvent(new w.Event('change'));assert.ok(Math.abs(Number(field('Width').value)-50.8)<.01);
- field('Next').click();await w.document.querySelector('#newLabelWizard form').onsubmit({preventDefault(){}});assert.ok(w.createdTemplate);assert.ok(Math.abs(w.createdTemplate.width_mm-50.8)<.01);assert.ok(Math.abs(w.createdTemplate.stock.liner_left_mm-26.67)<.01);assert.equal(w.createdTemplate.label_shape,'rounded');dom.window.close();
+ assert.equal(Number(field('Width').value),4);change('EdgeLeft',String(1+2/25.4));assert.equal(Number(field('Width').value),3);change('EdgeRight',String(1+2/25.4));assert.equal(Number(field('Width').value),2);assert.match(field('Size').textContent,/2 x 4/);
+ change('EdgeRight','4');field('Next').click();assert.match(field('Error').textContent,/side edges|width/i);assert.equal(w.document.querySelector('.nw-heading strong').textContent,'Side Edges');change('EdgeRight',String(1+2/25.4));assert.equal(Number(field('Width').value),2);
+ field('Unit').value='mm';field('Unit').dispatchEvent(new w.Event('change'));assert.ok(Math.abs(Number(field('Width').value)-50.8)<.01);field('SideEdgesNo').checked=true;field('SideEdgesNo').dispatchEvent(new w.Event('change'));assert.ok(Math.abs(Number(field('Width').value)-105.6)<.01);field('SideEdgesYes').checked=true;field('SideEdgesYes').dispatchEvent(new w.Event('change'));assert.ok(Math.abs(Number(field('Width').value)-50.8)<.01);
+ field('Next').click();await w.document.querySelector('#newLabelWizard form').onsubmit({preventDefault(){}});assert.ok(w.createdTemplate);assert.ok(Math.abs(w.createdTemplate.width_mm-50.8)<.01);assert.ok(Math.abs(w.createdTemplate.stock.liner_left_mm-27.4)<.01);assert.equal(w.createdTemplate.label_shape,'rounded');dom.window.close();
 });
 
 test('side edges distribute width change across multiple columns and preserve media width',async()=>{
  const {dom,w,field}=wizardHarness(async()=>({dpi:600}));w.openNewLabelWizard();await tick();field('StockCustom').checked=true;field('StockCustom').dispatchEvent(new w.Event('change'));for(let i=0;i<3;i++)field('Next').click();field('MultipleItems').checked=true;field('MultipleItems').dispatchEvent(new w.Event('change'));field('Columns').value='2';field('Rows').value='1';field('Next').click();
- for(const id of ['EdgeLeft','EdgeRight']){field(id).value='1.05';field(id).dispatchEvent(new w.Event('input',{bubbles:true}));}assert.ok(Math.abs(Number(field('Width').value)-3)<.001,'two extra inches are shared by two labels');dom.window.close();
+ for(const id of ['EdgeLeft','EdgeRight']){field(id).value=String(1+2/25.4);field(id).dispatchEvent(new w.Event('input',{bubbles:true}));}assert.ok(Math.abs(Number(field('Width').value)-3)<.001,'two extra inches are shared by two labels');dom.window.close();
 });
 
 
 test('invalid side edges immediately block navigation and finish until corrected',async()=>{
  const {dom,w,field}=wizardHarness(async()=>({dpi:600}));w.openNewLabelWizard();await tick();field('StockCustom').checked=true;field('StockCustom').dispatchEvent(new w.Event('change'));for(let i=0;i<4;i++)field('Next').click();
  const input=(id,value)=>{field(id).value=value;field(id).dispatchEvent(new w.Event('input',{bubbles:true}));};
- input('EdgeLeft','5.05');assert.match(field('Error').textContent,/side edges|width/i);assert.equal(field('Next').disabled,true);field('Next').click();assert.equal(w.document.querySelector('.nw-heading strong').textContent,'Side Edges');
+ input('EdgeLeft',String(5+2/25.4));assert.match(field('Error').textContent,/side edges|width/i);assert.equal(field('Next').disabled,true);field('Next').click();assert.equal(w.document.querySelector('.nw-heading strong').textContent,'Side Edges');
  await w.document.querySelector('#newLabelWizard form').onsubmit({preventDefault(){}});assert.equal(w.createdTemplate,undefined);assert.equal(w.document.querySelector('.nw-heading strong').textContent,'Side Edges');
- input('EdgeLeft','0.05');assert.equal(field('Next').disabled,false);assert.equal(field('Error').textContent,'');field('Next').click();assert.equal(w.document.querySelector('.nw-heading strong').textContent,'Printed Item Shape');dom.window.close();
+ input('EdgeLeft',String(2/25.4));assert.equal(field('Next').disabled,false);assert.equal(field('Error').textContent,'');field('Next').click();assert.equal(w.document.querySelector('.nw-heading strong').textContent,'Printed Item Shape');dom.window.close();
 });
 
 

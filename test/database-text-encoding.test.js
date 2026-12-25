@@ -30,9 +30,12 @@ test('Text Auto encoding: rejects UTF32 before its prefix can be mistaken for UT
 test('Text encoding: invalid labels and incomplete encoded characters are classified safely',async()=>{
  for(const [bytes,encoding]of [[Buffer.from('code\nprivate-value'),'private-invalid-encoding'],[Buffer.from([255,254,65]),'auto'],[Buffer.from([239,187,191,99,10,195]),'auto']])await assert.rejects(api.importFile('text',bytes,{encoding}),error=>error.code==='TEXT_DECODING_FAILED'&&!/private-value|private-invalid/.test(error.message));
 });
-test('Text Auto encoding: leaves the default JSON decoder unchanged',async()=>{
+test('JSON accepts a UTF-16 BOM and defaults to UTF-8 without one',async()=>{
  const json='[{"code":"0001"},{"code":"0002"}]';
- await assert.rejects(api.importFile('json',Buffer.concat([Buffer.from([255,254]),Buffer.from(json,'utf16le')])));
+ const bytes=Buffer.from(json,'utf16le');
+ assert.deepEqual((await api.importFile('json',Buffer.concat([Buffer.from([255,254]),bytes])))[0].rows.map(r=>r.code),['0001','0002']);
+ assert.deepEqual((await api.importFile('json',Buffer.concat([Buffer.from([254,255]),Buffer.from(bytes).swap16()])))[0].rows.map(r=>r.code),['0001','0002']);
+ await assert.rejects(api.importFile('json',bytes));
  assert.equal((await api.importFile('json',Buffer.from(json)))[0].rows[0].code,'0001');
 });
 test('Text Auto encoding: renderer bundle and main decoder agree',async()=>{

@@ -4,7 +4,8 @@ const dialog = fs.readFileSync(path.join(__dirname, '../gui/print-dialog.js'), '
 const gap = fs.readFileSync(path.join(__dirname, '../gui/page-gap.js'), 'utf8');
 
 test('the print dialog opens on the printer and the copies only; everything else is behind the More settings menu', () => {
-  assert.ok(dialog.includes('mainView.append(printerFs.querySelector(\'label\'),statusLine,warnLine,q(\'Copies\').closest(\'label\'),moreWrap)'), 'printer, status, warning, copies, menu');
+  assert.ok(dialog.includes('mainView.append(printerFs.querySelector(\'label\'),ipRow,statusLine,warnLine,q(\'Copies\').closest(\'label\'),moreWrap)'), 'printer, status, warning, copies, menu');
+  assert.match(dialog,/ipRow\.id='pdIpRow';ipRow\.hidden=true/,'the LAN IP row starts hidden');
   for (const label of ['Serialization and records', 'Options', 'Print offset', 'Printer details and media', 'Object print method', 'Performance', "Printer's cache"]) assert.ok(dialog.includes(label), label + ' is in the menu');
   assert.ok(dialog.includes("for(const id of ['Test','Pdf','Help'])"), 'Test Print, Save as PDF and Help are in the overflow menu');
   assert.ok(dialog.includes('#printDialog .pd-tabs{display:none!important}'), 'the tab strip is gone');

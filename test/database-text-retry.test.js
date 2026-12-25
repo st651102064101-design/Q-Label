@@ -63,9 +63,12 @@ test('Text format guidance: invalid raw widths remain editable after Back and Ne
 });
 
 test('Text format guidance: settings chosen before a file survive navigation and mode changes',async t=>{
- const h=await harness(t,'code|name\n0001|Tea');h.w.DatabaseSetupUI.open();h.q('[data-type=text]').click();h.q('.db-next').click();
+ const h=await harness(t,'code|name\n0001|Tea');h.w.DatabaseSetupUI.open();
+ // Double-click enters the configuration view directly, Next starts a native picker.
+ h.q('[data-type=text]').dispatchEvent(new h.w.MouseEvent('dblclick',{bubbles:true}));
  await h.change('encoding','windows-874');await h.change('delimiter','|');await h.change('headers',false);await h.change('textFormat','fixed');await h.change('widths','4,x');await h.change('textFormat','delimited');
- assert.equal(h.calls.filter(c=>c[0]==='picker').length,0);h.q('.db-back').click();h.q('.db-next').click();
+ assert.equal(h.calls.filter(c=>c[0]==='picker').length,0);h.q('.db-back').click();h.setPicker(async()=>({canceled:true,filePaths:[]}));h.q('.db-next').click();await h.settled();
+ assert.equal(h.calls.filter(c=>c[0]==='picker').length,1);assert.equal(h.q('.db-next').disabled,true);
  assert.equal(h.q('[name=encoding]').value,'windows-874');assert.equal(h.q('[name=delimiter]').value,'|');assert.equal(h.q('[name=headers]').checked,false);assert.equal(h.q('[name=widths]').value,'4,x');assert.equal(h.q('[name=widths]').closest('label').hidden,true);
  await h.change('textFormat','fixed');assert.equal(h.q('[name=widths]').value,'4,x');assert.equal(h.q('[name=widths]').disabled,false);h.unchanged();
 });

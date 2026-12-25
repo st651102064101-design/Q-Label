@@ -60,3 +60,15 @@ test('the saved per-printer horizontal offset moves the picture the same way for
     assert.deepEqual(dotsOf(saved.zpl.toString('ascii')), dotsOf(plain.zpl.toString('ascii')).map(([x, y]) => [x + shift, y]).filter(([x]) => x < Number(plain.zpl.toString('ascii').match(/\^GFA,\d+,\d+,(\d+)/)[1]) * 8), 'size ' + size.w + ' moves by the saved offset');
   }
 });
+test('already rasterized records still print when the first design object was disabled',async()=>{
+ const template={width_mm:50,height_mm:30,dpi:203,elements:[
+  {type:'text',enabled:false,text:'off',x_mm:0,y_mm:0,height_mm:4},
+  {type:'text',text:'on',x_mm:1,y_mm:1,height_mm:4}
+ ]};
+ const payload={template,connection:{type:'ip',ip:'127.0.0.1'},copies:1,enabledIndices:[1],now:12345};
+ const prepared=await preparePrintJobAsync(payload,{},{serialStore:null});
+ const sheet={...template,elements:[{type:'image',x_mm:0,y_mm:0,width_mm:10,height_mm:5,bitmap_width:8,bitmap_height:1,bitmap_hex:'FF'}]};
+ const result=await preparePrintJobAsync({...payload,recordTemplates:[{data:prepared.dataList[0],template:sheet}]},{},{serialStore:null});
+ assert.match(result.zpl.toString('ascii'),/\^GFA,/);
+ assert.equal(result.previewTemplates[0].elements[0].type,'image');
+});

@@ -49,12 +49,12 @@ test('the provider registry opens, previews and refreshes a SQLite file together
     await resource.dispose();
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
-test('a larger SQLite file (about 18 MB) is read and capped at 10,000 rows per table',async()=>{
+test('a larger SQLite file (about 18 MB) is read including rows after 10,000',async()=>{
   const E=await engine(),db=new E.Database();db.run('CREATE TABLE Big(id INTEGER,payload TEXT)');
   const pad='x'.repeat(2000);db.run('BEGIN');const stmt=db.prepare('INSERT INTO Big VALUES(?,?)');for(let i=0;i<9000;i++)stmt.run([i,pad+i]);stmt.free();db.run('COMMIT');
   const bytes=new Uint8Array(db.export());db.close();
   const tables=await api.importFile('sqlite',bytes);assert.equal(tables[0].rows.length,9000);
   db.close?.();
   const E2=await engine(),over=new E2.Database();over.run('CREATE TABLE T(id INTEGER)');over.run('BEGIN');const s2=over.prepare('INSERT INTO T VALUES(?)');for(let i=0;i<10001;i++)s2.run([i]);s2.free();over.run('COMMIT');
-  await assert.rejects(api.importFile('sqlite',new Uint8Array(over.export())),/10,000 records/);
+  const [big]=await api.importFile('sqlite',new Uint8Array(over.export()));assert.equal(big.rows.length,10001);assert.equal(String(big.rows.at(-1).id),'10000');
 });

@@ -406,7 +406,7 @@ function updateMeasureLabels() {
   for(const id of ['pageTop','pageBottom','pageLeft','pageRight','pageGapX','pageGapY','stockLeft','stockRight','setVerticalOffset','setHorizontalOffset']){const input=el(id),label=input?.previousElementSibling;if(label)label.textContent=label.textContent.replace(/\s*\([^)]*\)\s*$/,'')+` (${suffix})`;}
   const gridLabel=document.querySelector('[data-i18n="set.gridStep"]');if(gridLabel)gridLabel.textContent=`Grid step (${suffix})`;
   for(const id of ['setStep','gridStep']){const select=el(id);if(select)for(const option of select.options)option.textContent=`${mmToUnit(Number(option.value),measureUnit(),measureDpi())} ${suffix}`;}
-  const offset=el('setVerticalOffset');if(offset){offset.step=String(step);const connection=getConnection(),key=connection.printer||`${connection.type}:${connection.ip||connection.usb||''}`;offset.min=String(mmToUnit(-5,measureUnit(),measureDpi()));offset.max=String(mmToUnit(5,measureUnit(),measureDpi()));if(document.activeElement!==offset)offset.value=String(mmToUnit(settings?.printerVerticalOffsets?.[key]??1.2,measureUnit(),measureDpi()));const help=offset.nextElementSibling;if(help)help.textContent=`Positive moves the print down; negative moves it up. Saved separately for each printer. Default: +${mmToUnit(1.2,measureUnit(),measureDpi())} ${suffix}.`;}
+  const offset=el('setVerticalOffset');if(offset){offset.step=String(step);const connection=getConnection(),key=connection.printer||`${connection.type}:${connection.ip||connection.usb||''}`;offset.min=String(mmToUnit(-5,measureUnit(),measureDpi()));offset.max=String(mmToUnit(5,measureUnit(),measureDpi()));if(document.activeElement!==offset)offset.value=String(mmToUnit(settings?.printerVerticalOffsets?.[key]??0,measureUnit(),measureDpi()));const help=offset.nextElementSibling;if(help)help.textContent=`Positive moves the print down; negative moves it up. Saved separately for each printer. Default: ${mmToUnit(0,measureUnit(),measureDpi())} ${suffix}.`;}
 }
 
 // Page Setup, object properties and the new-label wizard share one system
@@ -505,12 +505,16 @@ function placeholderNames(tpl) {
   const seen = new Set();
   const re = /\{\{\s*([\w.\-]+)\s*\}\}/g;
   for (const e of (tpl && tpl.elements) || []) {
-    const texts=typeof e.text==='string'?[e.text]:[];
+    const texts=[e.text,e.barcode_spec?.text].filter(text=>typeof text==='string');
     if(e.table_model)for(const row of e.table_model.values||[])for(const value of row||[])texts.push(String(value??''));
     for(const text of texts){re.lastIndex=0;let m;while((m=re.exec(text))){if(!seen.has(m[1])){seen.add(m[1]);found.push(m[1]);}}}
   }
   return found;
 }
+
+// Texts and all barcodes can show a field. A barcode from "Choose a barcode" is a picture that keeps its data in barcode_spec.
+function canHoldField(element){return !!element&&(!!element.barcode_spec||['text','barcode128','code39','code93','ean13','qrcode','datamatrix'].includes(element.type));}
+function putFieldIn(element,text){if(element.barcode_spec)element.barcode_spec={...element.barcode_spec,text};else element.text=text;}
 
 function seedTemplateValues(tpl, file) {
   if (!tpl.values || typeof tpl.values !== 'object') tpl.values = {};
@@ -569,6 +573,8 @@ function collectData() {
   document.querySelectorAll('#edValues [data-value-name]').forEach((inp) => {
     data[inp.dataset.valueName] = (inp.value || '').trim();
   });
+  // Stored form entries must not override a selected database record during export.
+  for(const name of Object.keys(data))if(['table','database-missing'].includes(src?.data_sources?.[name]?.type))delete data[name];
   return data;
 }
 function collectMulti() {
@@ -799,7 +805,9 @@ function updatePrintPreview() {
   const multi = collectMulti();
   if (multi) { const first = multi.items[0]; data[multi.field] = first ? first.value : (current.fields.find(f => f.name === multi.field)?.options?.[0] || ''); }
   ensureQR(qrValuesOf(rawTemplate, data), updatePrintPreview, dmValuesOf(rawTemplate, data));
-  el('previewFrame').innerHTML = window.LabelPreview.renderPreviewSVG(rawTemplate, data, collectEnabledIndices(), qrCache);
+  // Data a barcode cannot encode stops the preview with the reason (the same message printing gives).
+  try { el('previewFrame').innerHTML = window.LabelPreview.renderPreviewSVG(rawTemplate, data, collectEnabledIndices(), qrCache); }
+  catch (error) { el('previewFrame').textContent = error.message; }
   el('previewNote').textContent = `${rawTemplate.dpi || 203} dpi`;
   rememberPrintPageSoon();
 }
@@ -838,7 +846,7 @@ async function exportTemplate() {
   else tpl = rawTemplate;
   if (!tpl) return;
   const base = (el('edName') && el('edName').value.trim()) || tpl.name || 'template';
-  const r = await window.zebra.saveFile({ defaultName: base + '.json', content: JSON.stringify(tpl, null, 2) });
+  const r = await window.zebra.saveFile({ defaultName: base + '.json', content: JSON.stringify(labelForSave(tpl), null, 2) });
   if (!r.canceled) setEditorStatus('ok', t('dyn.exported', { p: r.path }));
 }
 
@@ -847,11 +855,22 @@ async function exportTemplateSVG() {
   const tpl = editing || rawTemplate;
   if (!tpl) return;
   const base = (el('edName') && el('edName').value.trim()) || tpl.name || 'template';
-  const data = collectData();
-  const svg = window.LabelPreview.renderPreviewSVG(tpl, data, collectEnabledIndices(), qrCache, {
-    paperPage: !!tpl.page?.enabled,
-    designSheet: true,
-  });
+  let svg;
+  // Data a barcode cannot encode stops the export with the reason instead of saving an SVG with wrong bars.
+  try {
+    let data = sampleData(tpl);
+    if (tpl.dataSourceSchemaVersion === 1) {
+      data = await preparedValues(tpl, collectData(), { recordIndex: databasePreviewRecord, index: databasePreviewRecord, design: true });
+      const wrong = data['$qlabel.sources'].diagnostics.find((d) => d.severity === 'error' && (d.code === 'print-when-source' || tpl.elements.find((e) => e.id === d.objectId)?.barcode_spec));
+      if (wrong) throw Error(wrong.message);
+    }
+    // What Print when hides for this record is not exported either.
+    const indices = collectEnabledIndices();
+    svg = window.LabelPreview.renderPreviewSVG(tpl, data, window.ObjectPropertyValues?.printedIndices(tpl, data, indices) || indices, qrCache, {
+      paperPage: !!tpl.page?.enabled,
+      designSheet: true,
+    });
+  } catch (error) { setEditorStatus('err', error.message); return; }
   const result = await window.zebra.saveFile({ defaultName: `${base}.svg`, content: svg });
   if (!result.canceled) setEditorStatus('ok', t('dyn.exported', { p: result.path }));
 }
@@ -867,7 +886,7 @@ async function importTemplate() {
   const r = await window.zebra.pickFile('label');
   if (r.canceled) { if (r.error) setEditorStatus('err', r.error); return; }
   let json;
-  try { json = JSON.parse(r.content); } catch (e) { setEditorStatus('err', t('dyn.badJson', { e: e.message })); return; }
+  try { json = JSON.parse(r.content); json=window.DatabaseImport?.connections?.storage?.unpackProject(json)??json; } catch (e) { setEditorStatus('err', t('dyn.badJson', { e: e.message })); return; }
   const file = r.file || r.name;
   const requested = findTemplateByFile(file);
   const targetFile = requested?.file || file;
@@ -884,9 +903,9 @@ async function importTemplate() {
 function livePrintTemplate() {
   if (el('editorView').style.display !== 'none' && editing) {
     readEditorIntoDraft();
-    return JSON.parse(JSON.stringify(editing));
+    return copyLabelState(editing);
   }
-  return rawTemplate ? JSON.parse(JSON.stringify(rawTemplate)) : null;
+  return rawTemplate ? copyLabelState(rawTemplate) : null;
 }
 
 function setPrintButtonMessage(button, message) {
@@ -1060,7 +1079,7 @@ function renderTemplateList() {
 
 /* ---- Storico stampe ---- */
 function historyPreviewTemplate(payload) {
-  const template = payload?.template;
+  const template = window.DatabaseImport?.connections?.storage?.unpackProject(payload?.template)??payload?.template;
   if (!template) return null;
   const data = payload.data || {};
   return {
@@ -1085,8 +1104,9 @@ async function captureHistoryPreview(payload) {
   const job = historyPreviewTemplate(payload);
   if (!job || !window.LabelPreview) return '';
   try {
+    job.data = await preparedValues(job.template, window.DataSourceEngine.mergeValues(job.data, payload.rows?.[0]), { recordIndex: 0, index: 0 });
     await ensureQR(qrValuesOf(job.template, job.data), null, dmValuesOf(job.template, job.data));
-    const svg = window.LabelPreview.renderPreviewSVG(job.template, job.data, job.enabled, qrCache, { paperPage: true, designSheet: true });
+    const svg = window.LabelPreview.renderPreviewSVG(job.template, job.data, window.ObjectPropertyValues?.printedIndices(job.template, job.data, job.enabled) || job.enabled, qrCache, { paperPage: true, designSheet: true });
     const paper = job.template.page?.enabled ? job.template.page : job.template;
     const widthMm = Number(paper.width_mm) || 50, heightMm = Number(paper.height_mm) || 25;
     const scale = 720 / Math.max(widthMm, heightMm);
@@ -1154,13 +1174,16 @@ const HISTORY_LIMIT = 300, HISTORY_PREVIEWS = 20, HISTORY_ROW_HEIGHT = 34, HISTO
 async function recordHistory(payload, count) {
   const stored = { ...payload };
   delete stored.recordTemplates;
-  if (Array.isArray(stored.rows) && stored.rows.length > 500) stored.rows = stored.rows.slice(0, 500);
+  if(stored.template)stored.template=window.DatabaseImport?.connections?.storage?.packProject(stored.template)??stored.template;
+  // Reprint must include every selected record in its original order.
   const entry = { ts: Date.now(), templateName: current ? current.name : (payload.file || 'Label'), count, payload: stored, preview: '' };
   history.unshift(entry);
   history = history.slice(0, HISTORY_LIMIT);
   history.forEach((item, position) => { if (position >= HISTORY_PREVIEWS && item.preview) item.preview = ''; });
   renderHistory();
-  entry.preview = await captureHistoryPreview(stored);
+  // The first label exactly as it was printed, when the job carries the finished pictures.
+  const printed = payload.recordTemplates?.[0]?.template;
+  entry.preview = await captureHistoryPreview(printed ? { template: printed } : stored);
   window.zebra.saveSettings({ history });
   renderHistory();
 }
@@ -1331,7 +1354,9 @@ function renderHistory() {
 async function reprint(i) {
   const h = history[i]; if (!h) return;
   setStatus('info', t('dyn.sending', { n: h.count || '' }));
-  const res = await window.zebra.print(h.payload);
+  const payload={...h.payload};
+  if(payload.template)payload.template=window.DatabaseImport?.connections?.storage?.unpackProject(payload.template)??payload.template;
+  const res = await window.zebra.print(payload);
   if (res && res.ok) setStatus('ok', t('dyn.reprinted', { n: res.count }));
   else setStatus('err', t('dyn.printErr', { e: res?.error || '?' }));
 }
@@ -1510,6 +1535,11 @@ async function selectTemplate(file, startup = false, preloaded = null) {
     rememberRecentTemplate(targetFile);
     rawTemplate = window.PrintGeometry.normalizeTemplate(loaded, getConnection());
     seedTemplateValues(rawTemplate, targetFile);
+    if (rawTemplate.bartender_library_template?.objects_decomposed) {
+      try { await encodeLibraryDecomposedBarcodes(rawTemplate); }
+      catch (error) { console.warn('Using saved barcode preview:', error); }
+      if (navigationGeneration !== window.__qlabelNavigationGeneration) return false;
+    }
 
     renderTemplateList();
     el('copies').value = defaultCopies || 1;
@@ -1617,26 +1647,35 @@ function syncTemplateSizeFields(p){
   el('edW').readOnly=false;el('edH').readOnly=false;el('edW').disabled=locked;el('edH').disabled=locked;
   el('edW').title=el('edH').title='';
 }
-// The label size was edited in a single sheet: the paper is the label plus the page margins, so the Page tab follows.
+// The label size was edited in a single sheet. The paper never moves: the label stays centred and the margins take the rest
+// (Right follows Left and Bottom follows Top), so the label still fills the sheet inside its margins and keeps the typed size.
+// Returns the problem text when the label is larger than the paper, so the edit is refused instead of snapping back.
 function applySingleSheetPaper(){
-  return false; // The paper size is fixed: template size and margins are limited to the paper, they never move it.
-  const paper=window.PrintGeometry.sheetPaperSize(editing);
-  if(!paper)return false;
-  editing.page={...editing.page,width_mm:paper.width_mm,height_mm:paper.height_mm};
+  const page=editing.page;
+  if(!page?.enabled||page.manual_template===false||!window.PrintGeometry.sheetLabelSize({page}))return '';
+  const next={...page};
+  for(const [size,first,second] of [['width_mm','left_mm','right_mm'],['height_mm','top_mm','bottom_mm']]){
+    const paper=Number(page[size]),label=Number(editing[size]);
+    if(!(paper>0&&label>0)||Math.abs(paper-(Number(page[first])||0)-(Number(page[second])||0)-label)<.001)continue;
+    if(label>paper+.001)return 'The label is larger than the paper. The paper size is not changed, so reduce the label size.';
+    next[first]=next[second]=(paper-label)/2;
+  }
+  editing.page=next;
   const unit=(settings&&settings.unit)||'mm';
-  if(el('pageW')&&document.activeElement!==el('pageW'))el('pageW').value=mmToUnit(paper.width_mm,unit,editing.dpi);
-  if(el('pageH')&&document.activeElement!==el('pageH'))el('pageH').value=mmToUnit(paper.height_mm,unit,editing.dpi);
-  return true;
+  for(const [id,key] of [['pageLeft','left_mm'],['pageRight','right_mm'],['pageTop','top_mm'],['pageBottom','bottom_mm']])if(el(id)&&next[key]!==page[key])el(id).value=formatPageMarginInput(next[key],unit,editing.dpi);
+  return '';
 }
 window.applySingleSheetPaper=applySingleSheetPaper;
-// True while a Width/Height edit of the label is being read back, so the paper follows it before the page fields are read.
+// True while a Width/Height edit of the label is being read back, so the margins follow it before the page fields are read.
 let templateSizeEditing=false;
+// Set while that edit is read back when the label cannot fit the paper; the Width/Height listener refuses the edit with it.
+let templateSizeProblem='';
 // The layout (margins, gaps, label size) must fit the paper. Returns the problem text, or '' when it fits.
 function pageLayoutProblem(page=editing?.page,labelW=editing?.width_mm,labelH=editing?.height_mm){
   if(!page?.enabled)return '';
   const cols=Math.max(1,Number(page.columns)||1),rows=Math.max(1,Number(page.rows)||1),num=v=>Number(v)||0;
   const usedW=num(page.left_mm)+num(page.right_mm)+(cols-1)*num(page.gap_x_mm),usedH=num(page.top_mm)+num(page.bottom_mm)+(rows-1)*num(page.gap_y_mm);
-  if(usedW>=num(page.width_mm)-.001||usedH>=num(page.height_mm)-.001)return 'Margins and gaps are larger than the paper. The paper size is not changed, so reduce the margin or gap.';
+  if(usedW>=num(page.width_mm)-.001||usedH>=num(page.height_mm)-.001)return 'Margins and gaps are larger than the paper and leave no printable label area. Reduce the margin or gap without changing the paper size.';
   if(page.manual_template!==false&&(usedW+cols*num(labelW)>num(page.width_mm)+.001||usedH+rows*num(labelH)>num(page.height_mm)+.001))return 'The label size and margins do not fit on the paper. The paper size is not changed, so reduce the label size or margins.';
   return '';
 }
@@ -1733,6 +1772,7 @@ function refreshEditorUI() {
   el('edH').value = mmToUnit(editing.height_mm, editing.unit, editing.dpi);
   el('stockName').value = editing.stock?.name || '';
   el('stockType').value = editing.stock?.type || ({ N: 'continuous', M: 'black-mark' }[editing.media_tracking] || 'die-cut');
+  for (const id of ['stockLeft', 'stockRight']) if (el(id)) el(id).step = 'any';
   el('stockLeft').value = mmToUnit(editing.stock?.liner_left_mm ?? 1.27, editing.unit, editing.dpi);
   el('stockRight').value = mmToUnit(editing.stock?.liner_right_mm ?? 1.27, editing.unit, editing.dpi);
   editing.language = 'zpl';
@@ -1747,18 +1787,30 @@ function migrateDatabaseFieldAliases(template) {
   const fields=template.database_connection?.fields||{},sources=template.data_sources||{};
   const imported=Object.entries(fields).filter(([name])=>sources[name]?.category==='Database Fields');
   if(!imported.length)return false;
-  const importedNames=new Set(imported.map(([name])=>name)),used=new Set(Object.keys(sources).filter(name=>!importedNames.has(name))),renames={};
+  const importedNames=new Set(imported.map(([name])=>name)),used=new Set([...Object.keys(sources),...Object.values(template.sourceDefinitions||{}).map(source=>source.name)].filter(name=>!importedNames.has(name))),renames={};
   for(const [oldName,column] of imported){
     const base=String(column||'').normalize('NFKC').replace(/[^A-Za-z0-9_.-]/g,'_').replace(/^[^A-Za-z]+/,'field_');
     if(!base)continue;let name=base,suffix=2;while(used.has(name))name=`${base}_${suffix++}`;used.add(name);if(name!==oldName)renames[oldName]=name;
   }
   if(!Object.keys(renames).length)return false;
-  const replaceTokens=value=>typeof value==='string'?value.replace(/\{\{\s*([\w.\-]+)\s*\}\}/g,(match,name)=>renames[name]?'{{'+renames[name]+'}}':match):value;
-  for(const element of template.elements||[])if(typeof element.text==='string')element.text=replaceTokens(element.text);
-  for(const source of Object.values(sources))if(typeof source.value==='string')source.value=replaceTokens(source.value);
-  const nextSources={...sources},nextFields={...fields};
-  for(const [oldName,newName] of Object.entries(renames)){nextSources[newName]=nextSources[oldName];delete nextSources[oldName];nextFields[newName]=nextFields[oldName];delete nextFields[oldName];if(template.values&&Object.hasOwn(template.values,oldName)){template.values[newName]??=template.values[oldName];delete template.values[oldName];}if(template.field_meta&&Object.hasOwn(template.field_meta,oldName)){template.field_meta[newName]=template.field_meta[oldName];delete template.field_meta[oldName];}}
-  template.data_sources=nextSources;template.database_connection.fields=nextFields;return true;
+  window.SourceModel.renameFields(template,renames);return true;
+}
+
+// Already-saved library labels retain their shared data source references.
+async function encodeLibraryDecomposedBarcodes(template) {
+  if (!template?.bartender_library_template?.objects_decomposed || !window.zebra?.barcodeEncode) return;
+  const resolved = window.SourceResolver?.evaluateDocument?.(template);
+  for (const element of template.elements || []) {
+    const spec = element.barcode_spec;
+    const bcid = spec?.bcid || (element.type === 'datamatrix' ? 'datamatrix' : '');
+    if (!bcid) continue;
+    const text = String(resolved?.objects?.[element.id]?.text ?? spec?.text ?? element.text ?? '');
+    if (!text) continue;
+    const result = await window.zebra.barcodeEncode({ ...spec, bcid, text, show_text: false });
+    if (!result?.ok || !result.bitmap_hex) continue;
+    element.barcode_spec ??= { bcid, show_text: false };
+    element.barcode_bars = { bitmap_width: result.bitmap_width, bitmap_height: result.bitmap_height, bitmap_hex: result.bitmap_hex };
+  }
 }
 
 function syncWindowDocumentTitle() {
@@ -2050,7 +2102,7 @@ function openEditor(raw,{markEncodedDirty=true,deferSavedBaseline=false,deferUiR
   dismissNewLabelWizard();
   releaseCanvasDrawBlockers();
   autoSavePolicy.cancel();editorDirty=false;
-  editing = JSON.parse(JSON.stringify(raw));
+  editing = copyLabelState(raw);
   // Multi-page documents keep each page's objects in template_pages[i].design.
   // Apply the active page so the editor shows what its thumbnail and page tab show.
   if (Array.isArray(editing.template_pages) && editing.template_pages.length) {
@@ -2063,7 +2115,8 @@ function openEditor(raw,{markEncodedDirty=true,deferSavedBaseline=false,deferUiR
     }
   }
   const migratedDatabaseFields=migrateDatabaseFieldAliases(editing);
-  databasePreviewRecord = 0;
+  adoptBarcodeFields();
+  databasePreviewRecord = window.databasePreviewRecord = 0;
   factoryEdited = false;
   const page = editing.page || {};
   const near = (a, b) => Math.abs(Number(a) - b) < 0.02;
@@ -2185,11 +2238,11 @@ function openEditHistory(){
     dialog.querySelector('.history-close').onclick=()=>dialog.close();dialog.querySelector('.history-done').onclick=()=>dialog.close();
   }
   const list=dialog.querySelector('nav'),preview=dialog.querySelector('.history-revision-preview'),restore=dialog.querySelector('.history-restore'),stamp=dialog.querySelector('.history-revision-time');
-  const revisions=editRevisions.slice();const currentSnapshot=JSON.parse(JSON.stringify(editing));if(!revisions.length||JSON.stringify(revisions.at(-1).state)!==JSON.stringify(currentSnapshot))revisions.push({id:'current-preview',time:new Date().toISOString(),label:'Current state',state:currentSnapshot,ephemeral:true});
+  const revisions=editRevisions.slice();const currentSnapshot=copyLabelState(editing);if(!revisions.length||!window.DatabaseImport.connections.storage.equal(revisions.at(-1).state,currentSnapshot))revisions.push({id:'current-preview',time:new Date().toISOString(),label:'Current state',state:currentSnapshot,ephemeral:true});
   list.replaceChildren();let selected=-1;
-  const selectRevision=index=>{selected=index;[...list.children].forEach((button,i)=>button.setAttribute('aria-current',String(i===index)));const revision=revisions[index];if(!revision)return;stamp.textContent=new Date(revision.time).toLocaleString();restore.disabled=!!revision.ephemeral||JSON.stringify(revision.state)===JSON.stringify(editing);try{const state=revision.state,svg=window.LabelPreview.renderPreviewSVG(state,sampleData(state),null,qrCache,{paperPage:!!state.page?.enabled,designSheet:true});preview.innerHTML=svg;preview.querySelector('svg')?.setAttribute('aria-label',`Preview of revision ${index+1}`);}catch(error){preview.innerHTML='';const message=document.createElement('p');message.className='history-empty';message.textContent='This revision preview could not be rendered.';preview.append(message);console.warn('Could not render edit history preview:',error);}};
+  const selectRevision=index=>{selected=index;[...list.children].forEach((button,i)=>button.setAttribute('aria-current',String(i===index)));const revision=revisions[index];if(!revision)return;stamp.textContent=new Date(revision.time).toLocaleString();restore.disabled=!!revision.ephemeral||window.DatabaseImport.connections.storage.equal(revision.state,editing);try{const state=revision.state,svg=window.LabelPreview.renderPreviewSVG(state,sampleData(state),null,qrCache,{paperPage:!!state.page?.enabled,designSheet:true});preview.innerHTML=svg;preview.querySelector('svg')?.setAttribute('aria-label',`Preview of revision ${index+1}`);}catch(error){preview.innerHTML='';const message=document.createElement('p');message.className='history-empty';message.textContent='This revision preview could not be rendered.';preview.append(message);console.warn('Could not render edit history preview:',error);}};
   revisions.forEach((revision,index)=>{const button=document.createElement('button');button.type='button';button.dataset.revision=String(index);const title=document.createElement('span');title.textContent=`${index+1}. ${revision.label||'Edit'}`;const date=document.createElement('small');date.textContent=new Date(revision.time).toLocaleString();button.append(title,date);button.onclick=()=>selectRevision(index);list.append(button);});
-  restore.onclick=()=>{const revision=revisions[selected];if(!revision||revision.ephemeral)return;pushSnapshot();editing=JSON.parse(JSON.stringify(revision.state));editorSel=null;editorSelection.clear();el('edName').value=editing.name||current?.name||'';refreshEditorUI();renderEditorElements();drawEditorCanvas();recordEditRevision(editing,'Restored revision');updateUndoButtons();dialog.close();touchEditor();setEditorStatus('ok','Revision restored.');};
+  restore.onclick=()=>{const revision=revisions[selected];if(!revision||revision.ephemeral)return;pushSnapshot();editing=copyLabelState(revision.state);editorSel=null;editorSelection.clear();el('edName').value=editing.name||current?.name||'';refreshEditorUI();renderEditorElements();drawEditorCanvas();recordEditRevision(editing,'Restored revision');updateUndoButtons();dialog.close();touchEditor();setEditorStatus('ok','Revision restored.');};
   if(revisions.length){selectRevision(revisions.length-1);if(!dialog.open)dialog.showModal();}else{preview.innerHTML='<p class="history-empty">No edit history yet. Changes will appear here as you edit this label.</p>';stamp.textContent='';restore.disabled=true;if(!dialog.open)dialog.showModal();}
 }
 window.openEditHistory=openEditHistory;
@@ -2637,7 +2690,7 @@ function multiSelectionChromeMarkup(selectedBoxes,scale){
   return `<g class="multi-selection-chrome">${nameHtml}<rect class="multi-selection-frame" x="${left}" y="${top}" width="${width}" height="${height}" fill="none" stroke="#16a34a" stroke-width="1" stroke-dasharray="5 4" vector-effect="non-scaling-stroke" pointer-events="none"/>${toolbar}</g>`;
 }
 
-function paintEditorOverlayChrome(box,element,multiSelection,groupSelectionName){
+function paintEditorOverlayChrome(box,element,multiSelection,groupSelectionName,pxPerMm){
   const svg=liveOverlay();if(!svg)return;
   const group=svg.querySelector(`[data-editor-overlay="${box.index}"]`);if(!group||!element)return;
   clearEditorOverlayChrome(group);
@@ -2647,7 +2700,7 @@ function paintEditorOverlayChrome(box,element,multiSelection,groupSelectionName)
   const visualRotation=angle&&element.type!=='line'?` transform="rotate(${angle} ${pivot.x} ${pivot.y})"`: '';
   let html='';
   if(element.type!=='line')html+=`<rect class="sel" x="${visual.x}" y="${visual.y}" width="${visual.w}" height="${visual.h}"${visualRotation}/>`;
-  if(!multiSelection)html+=elementHandlesSVG(visual.x,visual.y,visual.w,visual.h,box.index,element,visual);
+  if(!multiSelection)html+=elementHandlesSVG(visual.x,visual.y,visual.w,visual.h,box.index,element,visual,pxPerMm);
   else if(!groupSelectionName)html+=selectionNameSVG(visual,element);
   group.insertAdjacentHTML('beforeend',html);
 }
@@ -2883,7 +2936,7 @@ function readElementRow(row, prevType, unit) {
       const original=row._boundObject;
       // Imported native coordinates have greater precision than the editor's
       // displayed units. An unchanged field must not rewrite the original.
-      obj[prop]=original?.native_object&&Number.isFinite(original[prop])&&Number(raw)===Number(mmToUnit(original[prop],u,dpi))?original[prop]:unitToMm(raw,u,dpi);
+      obj[prop]=(original?.native_object||prop==='x_mm'||prop==='y_mm')&&Number.isFinite(original?.[prop])&&Number(raw)===Number(mmToUnit(original[prop],u,dpi))?original[prop]:unitToMm(raw,u,dpi);
       return;
     }
     const numeric = ['x_mm', 'y_mm', 'height_mm', 'width_mm', 'bar_height_mm', 'module_width', 'magnification', 'thickness_mm'];
@@ -2920,7 +2973,7 @@ function readEditorIntoDraft() {
   const sameShown = (node, mmNow) => Number.isFinite(Number(mmNow)) && node.value === String(mmToUnit(mmNow, u, editing.dpi));
   if (wNode && !sameShown(wNode, editing.width_mm)) { const mm = unitToMm(wNode.value, u, editing.dpi); if (Number.isFinite(mm) && mm > 0) editing.width_mm = mm; }
   if (hNode && !sameShown(hNode, editing.height_mm)) { const mm = unitToMm(hNode.value, u, editing.dpi); if (Number.isFinite(mm) && mm > 0) editing.height_mm = mm; }
-  if (templateSizeEditing) applySingleSheetPaper();
+  if (templateSizeEditing) templateSizeProblem = applySingleSheetPaper();
   readPageSetup();
   // Preserve legacy per-template padding from imported templates. The Page
   // setup controls page margins and no longer edits this legacy field.
@@ -2971,18 +3024,35 @@ let autoSaveEnabled = false;
 const autoSavePolicy=window.AutoSavePolicy.create({save:()=>persistEditor(false),saveSettings:patch=>window.zebra.saveSettings(patch)});
 let allowWindowClose = false;
 let closePromptOpen = false;
-function touchEditor() {
-  if(editing?.dataSourceSchemaVersion===1)window.SourceModel?.reconcileInPlace(editing);
+// A field in a barcode from "Choose a barcode" works only with the source model, so a label that has one is converted.
+function adoptBarcodeFields(){
+  try{return !!window.SourceModel?.adoptSources?.(editing);}catch(error){setEditorStatus('err',error.message);return false;}
+}
+// While a barcode is typed on the canvas its text is not finished ({{a}}-{{b}}): it is connected to the data sources when the editor closes.
+let nudgePanelTimer=null;
+function touchEditor(typing, origin) {
+  // An arrow key changes coordinates only. Rebuilding all source bindings here
+  // makes key repeat scale with the number of fields in the document.
+  if(typing!==true&&origin!=='nudge'){
+    if(editing?.dataSourceSchemaVersion===1)window.SourceModel?.reconcileInPlace(editing);
+    else adoptBarcodeFields();
+  }
   if (current && !current.editable) factoryEdited = true;
   clearDocumentSaveHint();
   editorDirty = true;
-  queueMicrotask(()=>document.dispatchEvent(new Event('preview-updated')));
+  // Keep the model and save state current while the arrow keys repeat. A refresh of
+  // every toolbar and side panel on each key can take longer than the repeat interval.
+  if(nudgePanelTimer!==null){clearTimeout(nudgePanelTimer);nudgePanelTimer=null;}
+  const notify=()=>document.dispatchEvent(new Event('preview-updated'));
+  if(origin==='nudge')nudgePanelTimer=setTimeout(()=>{nudgePanelTimer=null;notify();},115);
+  else queueMicrotask(notify);
   autoSavePolicy.markDirty();
 }
 function normalizedEditorSnapshot(template) {
   if (!template) return null;
   try {
-    return JSON.stringify(window.PrintGeometry.normalizeTemplate(template, getConnection()));
+    const value=window.PrintGeometry.normalizeTemplate(template, getConnection());
+    return (window.DatabaseImport?.connections?.storage?.text||JSON.stringify)(value);
   } catch {
     return null;
   }
@@ -3010,7 +3080,7 @@ window.getCloseState=()=>({dirty:hasUnsavedEditorChanges(),name:editing?.name||c
 window.saveBeforeClose=async()=>{if(!hasUnsavedEditorChanges())return true;await saveEditor(false);return !hasUnsavedEditorChanges();};
 window.markNewLabelDraft=()=>{autoSavePolicy.cancel();editorDirty=true;factoryEdited=false;};
 window.clearUnsavedStateForSaveAs=()=>{autoSavePolicy.cancel();editorDirty=false;factoryEdited=false;};
-window.finalizeSaveAsCopy=saved=>{if(!saved?.file||!editing)return;autoSavePolicy.cancel();editorDirty=false;factoryEdited=false;rawTemplate=structuredClone(editing);editHistoryFile=saved.file;recordEditRevision(editing,'Saved');persistEditHistory();if(settings){settings.lastTemplate=saved.file;void window.zebra.saveSettings({lastTemplate:saved.file});}syncWindowDocumentTitle();};
+window.finalizeSaveAsCopy=saved=>{if(!saved?.file||!editing)return;autoSavePolicy.cancel();editorDirty=false;factoryEdited=false;rawTemplate=(editing.database_connection||editing.data_sources)?copyLabelState(editing):structuredClone(editing);editHistoryFile=saved.file;recordEditRevision(editing,'Saved');persistEditHistory();if(settings){settings.lastTemplate=saved.file;void window.zebra.saveSettings({lastTemplate:saved.file});}syncWindowDocumentTitle();};
 window.discardChangesBeforeClose=()=>{
   autoSavePolicy.cancel();clearTimeout(editHistoryPersistTimer);
   document.getElementById('canvasTextEditor')?.blur();document.getElementById('canvasBarcodeEditor')?.blur();
@@ -3090,11 +3160,11 @@ async function persistEditor(force = autoSaveEnabled, options = {}) {
   if (!name) return false;
   editing.name = name.replace(/\.json$/, '');
   editorDirty = false;
-  const res = await window.zebra.saveTemplate(current?.editable&&current?.file?current.file:name, editing);
+  const res = await window.zebra.saveTemplate(current?.editable&&current?.file?current.file:name, labelForSave(editing));
   if (res && res.ok) {
     await reloadTemplates();
     current = templates.find((tpl) => tpl.file === res.file) || current;
-    rawTemplate = JSON.parse(JSON.stringify(editing));
+    rawTemplate = copyLabelState(editing);
     if(editHistoryFile!==res.file){editHistoryFile=res.file;editRevisions=[];undoStack=[];redoStack=[];}
     recordEditRevision(editing, 'Autosaved');
     persistEditHistory();
@@ -3119,7 +3189,7 @@ function flushAllStateOnExit() {
       const name = (el('edName').value || '').trim();
       if (name) {
         editing.name = name.replace(/\.json$/i, '');
-        const result = window.zebra.saveTemplateSync(name, editing);
+        const result = window.zebra.saveTemplateSync(name, labelForSave(editing));
         if (result?.ok) { editorDirty = false; editHistoryFile = result.file || current?.file || editHistoryFile; recordEditRevision(editing,'Saved on exit'); }
       }
     }
@@ -3165,10 +3235,21 @@ if(window.zebra.supportsWindowClosePrompt)window.zebra.onWindowCloseRequested?.(
 });
 window.addEventListener('beforeunload',event=>{if(!window.zebra.supportsWindowClosePrompt&&!allowWindowClose&&hasUnsavedEditorChanges()){event.preventDefault();event.returnValue=false;showUnsavedClosePrompt();return;}flushAllStateOnExit();});
 
+// The values for a drawing that leaves the program. A field in a barcode is encoded for it first; the design view does not wait for that.
+async function preparedValues(tpl, data, context) {
+  if (tpl?.dataSourceSchemaVersion !== 1) return data;
+  const all = { globals: settings.dataSourceGlobals, libraries: settings.dataSourceLibraries, ...context };
+  const prepared = await window.zebra.prepareSourceInputs({ template: tpl, context: { ...all, inputs: data } });
+  if (!prepared.ok) throw Error(prepared.error);
+  return window.DataSourceEngine.resolve(tpl, data, { ...all, mode: 'preview', ...prepared.inputs });
+}
 function sampleData(tpl) {
   const data = {};
   const values = (tpl && tpl.values) || {};
   placeholderNames(tpl).forEach((name) => {
+    // A field of the database has the value of the record. An empty one, or one that an earlier print kept in the label, must not stand in for it.
+    const source = tpl.data_sources?.[name];
+    if (source?.type === 'table' || source?.type === 'database-missing') return;
     if (values[name] != null && String(values[name]) !== '') data[name] = String(values[name]);
     else if ((tpl.field_meta || {})[name] && tpl.field_meta[name].options && tpl.field_meta[name].options[0]) data[name] = tpl.field_meta[name].options[0];
     else data[name] = '';
@@ -3552,8 +3633,22 @@ function applyDataEditFieldStyle(input){
     input.style.caretColor='#fff';
   }
 }
-function setBarcodeEditorValue(document,index,value){
-  const element=document.elements[index],refs=element.dataSourceRefs||[],source=document.sourceDefinitions?.[refs[0]];
+function setBarcodeEditorValue(document,index,value,before){
+  const element=document.elements[index],was=before?.elements?.[index],own=(object,key)=>!!object&&Object.prototype.hasOwnProperty.call(object,key);
+  // Every key starts from the barcode as it was before the typing. The keys typed before a field was complete went into the value of the field
+  // that the barcode shows, and a complete field that is typed over again must not stay in the barcode.
+  if(was){
+    for(const key of ['text','sourceTextSnapshot','dataSourceRefs']){if(own(was,key))element[key]=structuredClone(was[key]);else delete element[key];}
+    if(element.barcode_spec)element.barcode_spec.text=was.barcode_spec?.text;
+    for(const id of was.dataSourceRefs||[])if(own(before.sourceDefinitions,id))document.sourceDefinitions[id]=structuredClone(before.sourceDefinitions[id]);
+  }
+  const refs=element.dataSourceRefs||[],source=document.sourceDefinitions?.[refs[0]],name=source?.kind==='legacy'?source.config?.legacyName:source?.kind==='input'?source.config?.key:null;
+  if(was&&name)for(const key of ['values','data_sources']){if(own(before[key],name))document[key][name]=structuredClone(before[key][name]);else if(document[key])delete document[key][name];}
+  // A text with a field in it is the data of this barcode, never the value of the field that the barcode shows.
+  if(/\{\{\s*[\w.\-]+\s*\}\}/.test(value)){
+    if(element.barcode_spec)element.barcode_spec.text=value;else element.text=value;
+    delete element.sourceTextSnapshot;return;
+  }
   if(refs.length>1)throw Error('Edit combined data in Data Sources.');
   if(source?.name){
     if(source.kind==='embedded')source.config.value=value;
@@ -3645,22 +3740,23 @@ function focusBarcodeData(index,clientX,caretIndex=null){
   }
   async function apply(){const token=++sequence,value=input.value;try{
     if(!value||/[\r\n]/.test(value))throw Error('Enter valid barcode data.');
-    let encoded=null,bars=null;const target=editing.elements[index];
-    if(target.barcode_spec){encoded=await window.zebra.barcodeEncode({...target.barcode_spec,text:value});if(!encoded.ok)throw Error(encoded.error||'Invalid barcode data');bars=await window.zebra.barcodeEncode({...target.barcode_spec,text:value,show_text:false});if(!bars.ok)throw Error(bars.error||'Invalid barcode data');}
+    // A text with a field in it cannot be checked here: what is encoded is the value of each record.
+    let encoded=null,bars=null;const target=editing.elements[index],field=/\{\{\s*[\w.\-]+\s*\}\}/.test(value);
+    if(field);else if(target.barcode_spec){encoded=await window.zebra.barcodeEncode({...target.barcode_spec,text:value});if(!encoded.ok)throw Error(encoded.error||'Invalid barcode data');bars=await window.zebra.barcodeEncode({...target.barcode_spec,text:value,show_text:false});if(!bars.ok)throw Error(bars.error||'Invalid barcode data');}
     else if(['qrcode','datamatrix'].includes(target.type)){
       if(!String(value).trim())throw Error('Enter valid barcode data.');
     }else {if(['code39','code93'].includes(target.type)&&/[^0-9A-Z\-. $/+%]/.test(value))throw Error('Use uppercase letters, digits or valid Code 39/93 symbols.');if(target.type==='ean13'&&(!/^\d{12,13}$/.test(value)||value.length===13&&Number(value[12])!==window.Barcode.ean13CheckDigit(value.slice(0,12))))throw Error('Enter 12 digits or 13 digits with a valid check digit.');if(target.type==='barcode128'&&/[^\x20-\x7e]/.test(value))throw Error('Code 128 requires printable ASCII characters.');const fn=({barcode128:'code128SVG',code39:'code39SVG',code93:'code93SVG',ean13:'ean13SVG'})[target.type];if(!window.Barcode[fn](value,0,0,10,1))throw Error('Invalid barcode data for '+target.type);}
     if(closed||token!==sequence)return;
-    const candidate=structuredClone(editing);setBarcodeEditorValue(candidate,index,value);
+    const candidate=structuredClone(editing);setBarcodeEditorValue(candidate,index,value,original);
     if(!snapshot){pushSnapshot();snapshot=true;}
     Object.assign(editing,candidate);if(encoded)Object.assign(editing.elements[index],{bitmap_width:encoded.bitmap_width,bitmap_height:encoded.bitmap_height,bitmap_hex:encoded.bitmap_hex,barcode_display_text:value,barcode_bars:{bitmap_width:bars.bitmap_width,bitmap_height:bars.bitmap_height,bitmap_hex:bars.bitmap_hex}});
-    message.textContent='';input.removeAttribute('aria-invalid');renderEditorElements();touchEditor();drawEditorCanvas();position();
+    message.textContent='';input.removeAttribute('aria-invalid');renderEditorElements();touchEditor(true);drawEditorCanvas();position();
   }catch(error){if(closed||token!==sequence)return;message.textContent=error.message;input.setAttribute('aria-invalid','true');}}
   const outside=event=>{if(input.contains(event.target))return;const handle=event.target?.closest?.('.handle-hit[data-anchor]'),caret=canvasTextCaretForResize(index,input.selectionStart,input.selectionEnd,handle?.dataset.handle);pendingCanvasResizeCaret=caret===null?null:{index,caret};input.blur();};
   const physLetter=(event,letter)=>window.KeyboardPhysicalKey?.matchesPhysicalLetter?.(event,letter)??(String(event.key||'').toLowerCase()===letter);input.oninput=()=>{pending=apply();};input.onkeydown=event=>{event.stopPropagation();if(dataEditActive&&physLetter(event,'a')&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!input.value.trim()){event.preventDefault();dataEditEscapeToSelect=true;sequence++;pending=Promise.resolve();Object.assign(editing,original);input.value=String(liveElementText(editing.elements[index]));input.blur();return;}if(event.key==='Escape'){event.preventDefault();if(dataEditActive)dataEditEscapeToSelect=true;sequence++;pending=Promise.resolve();Object.assign(editing,original);input.value=String(liveElementText(editing.elements[index]));input.blur();}else if(event.key==='Enter'){event.preventDefault();void pending.then(()=>{if(input.getAttribute('aria-invalid')!=='true')input.blur();else input.focus();});}};
   input.addEventListener('dblclick',event=>{event.preventDefault();event.stopPropagation();input.blur();openBarcodeOnDoubleClick(index);});
   input.addEventListener('select',syncCaret);input.addEventListener('keyup',syncCaret);input.addEventListener('click',syncCaret);input.addEventListener('input',syncCaret);input.addEventListener('scroll',syncCaret);input.addEventListener('focus',syncCaret);document.addEventListener('selectionchange',syncCaret);
-  input.onblur=async()=>{await pending;closed=true;sequence++;document.removeEventListener('pointerdown',outside,true);window.removeEventListener('resize',position);document.removeEventListener('scroll',position,true);document.removeEventListener('selectionchange',syncCaret);caretBlink?.cancel?.();input.remove();message.remove();caretHost.remove();renderEditorElements();drawEditorCanvas();touchEditor();void persistEditor();if(dataEditEscapeToSelect)window.CanvasHomeTools?.returnToSelectAfterDataEdit?.();};
+  input.onblur=async()=>{await pending;closed=true;sequence++;document.removeEventListener('pointerdown',outside,true);window.removeEventListener('resize',position);document.removeEventListener('scroll',position,true);document.removeEventListener('selectionchange',syncCaret);caretBlink?.cancel?.();input.remove();message.remove();caretHost.remove();touchEditor();renderEditorElements();drawEditorCanvas();void persistEditor();if(dataEditEscapeToSelect)window.CanvasHomeTools?.returnToSelectAfterDataEdit?.();};
   document.body.append(input,message,caretHost);rulerPointer=null;updateRulerPointerMarkers();position();input.focus();const rect=input.getBoundingClientRect(),localX=Number.isFinite(clientX)?(clientX-rect.left)/Math.max(.05,scaleX):null;let caret=input.value.length;if(localX!==null&&measureContext){setMeasureFont();caret=0;let previous=0;for(let i=1;i<=input.value.length;i++){const advance=measureContext.measureText(input.value.slice(0,i)).width;if(localX<(previous+advance)/2)break;caret=i;previous=advance;}}if(Number.isInteger(caretIndex))caret=Math.max(0,Math.min(input.value.length,caretIndex));input.setSelectionRange(caret,caret);syncCaret();document.addEventListener('pointerdown',outside,true);window.addEventListener('resize',position);document.addEventListener('scroll',position,true);
 }
 function focusTextScreenBounds(svg,index){
@@ -4529,10 +4625,10 @@ function designPaperBounds(){
   return {x,y,width,height,minX:x-(Number(m.left)||0),minY:y-(Number(m.top)||0),maxX:x+width,maxY:y+height};
 }
 // Keep the red overflow highlight of one object in step with its drawn text while it is repainted (typing, deleting).
-function refreshOverflowHighlightFor(svg,index){
+function refreshOverflowHighlightFor(svg,index,knownBox){
   const group=svg?.querySelector(`[data-overflow-highlight="${index}"]`),shape=svg?.querySelector(`[data-overflow-highlight-shape="${index}"]`);
   if(!group||!shape||!editing?.elements?.[index])return;
-  const boxes=window.LabelPreview?.computeBoxes?.(editing,sampleData(editing))||[],box=boxes.find(b=>b.index===index);
+  const box=knownBox||window.LabelPreview?.computeBoxes?.(editing,sampleData(editing))?.find(b=>b.index===index);
   if(!box)return;
   const element=editing.elements[index],paper=designPaperBounds();
   let area=box;
@@ -4582,7 +4678,7 @@ window.snapEditorValue = snapEditorValue;
 function gridSVG(W, H) {
   const paper=designPaperBounds(),x0=paper.x,y0=paper.y;
   // Dots must stay visible at any zoom: 0.8 screen pixels radius at least (at 77% zoom the plain 0.045 mm dot was 0.4 px).
-  const pxPerMm=Math.max(.01,Number(editorOverlayPixelsPerMm())||1);
+  const pxPerMm=Math.max(.01,(editorGrid.show?Number(editorOverlayPixelsPerMm()):1)||1);
   return DesignGrid.render({show:editorGrid.show,width:W,height:H,x:x0,y:y0,pitch:editorGrid.step,shape:editing?.label_shape,radius:editing?.corner_radius_mm??2,minRadiusMm:.8/pxPerMm});
 }
 
@@ -4982,9 +5078,8 @@ el('previewZoomOut')?.addEventListener('click',()=>setPreviewZoom((Math.round(pr
 el('previewZoomIn')?.addEventListener('click',()=>setPreviewZoom((Math.round(previewZoomTarget*100)+1)/100));
 el('previewZoomSlider')?.addEventListener('input',event=>setPreviewZoom(Number(event.currentTarget.value)/100));
 syncPreviewZoomControl();
-function sizePreviewCanvas(frame, wrap, svg) {
+function sizePreviewCanvas(frame, wrap, svg, vp = previewContentViewport(frame)) {
   const dpr=window.devicePixelRatio||1;
-  const vp=previewContentViewport(frame);
   const availableW=Math.max(1,vp.width),availableH=Math.max(1,vp.height);
   const aspect=svg.viewBox.baseVal.width/svg.viewBox.baseVal.height;
   let width=snapPreviewCssPx(Math.min(availableW,availableH*aspect)*previewZoom,dpr);
@@ -5043,8 +5138,17 @@ function ensurePreviewScrollbars(frame) {
   if(!frame.dataset.scrollbarLayoutBound){
     frame.dataset.scrollbarLayoutBound='true';
     const sidebar=document.getElementById('insertSidebar');
-    const refresh=()=>updatePreviewRuler();
-    const observer=new ResizeObserver(refresh);observer.observe(frame);if(sidebar)observer.observe(sidebar);
+    const refresh=()=>{frame._layoutVersion=(frame._layoutVersion||0)+1;updatePreviewRuler();};
+    // ResizeObserver also reports the initial dimensions. Rebuilding the
+    // bitmap on that first notification stalls the first keyboard move.
+    const dimensions=()=>[frame.clientWidth,frame.clientHeight,sidebar?.clientWidth,sidebar?.clientHeight].join('/');
+    let previousSize=dimensions();
+    const observer=new ResizeObserver(()=>{
+      const currentSize=dimensions();
+      if(previousSize!==currentSize){previousSize=currentSize;refresh();}
+      else updatePreviewRuler();
+    });
+    observer.observe(frame);if(sidebar)observer.observe(sidebar);
     if(sidebar){
       new MutationObserver(refresh).observe(sidebar,{attributes:true,attributeFilter:['class','style','hidden']});
       let transitionFrame=null;
@@ -5137,8 +5241,24 @@ function bindPreviewNavigation(){
     const start={x:event.clientX,y:event.clientY,panX:previewPan.x,panY:previewPan.y};
     frame.style.cursor='grabbing';
     setPreviewNavigating(true);
-    const move=e=>{previewPan.x=start.panX+e.clientX-start.x;previewPan.y=start.panY+e.clientY-start.y;writePreviewTransform(frame.querySelector('.canvaswrap'));};
-    const end=event=>{previewMiddlePan.end(event);frame.removeEventListener('pointermove',move);frame.removeEventListener('pointerup',end);frame.removeEventListener('pointercancel',end);window.removeEventListener('blur',end);frame.style.cursor='';schedulePreviewNavigationCommit();};
+    const input=window.FrameInput.create(point=>{
+      previewPan.x=start.panX+point.clientX-start.x;
+      previewPan.y=start.panY+point.clientY-start.y;
+      writePreviewTransform(frame.querySelector('.canvaswrap'));
+    },requestAnimationFrame,cancelAnimationFrame);
+    const move=e=>{if(e.pointerId===event.pointerId)input.push(e);};
+    const end=e=>{
+      if(!previewMiddlePan.end(e))return;
+      input.flush(e.type==='pointerup'?e:undefined);
+      frame.removeEventListener('pointermove',move);
+      frame.removeEventListener('pointerup',end);
+      frame.removeEventListener('pointercancel',end);
+      frame.removeEventListener('lostpointercapture',end);
+      window.removeEventListener('blur',end);
+      frame.style.cursor='';
+      schedulePreviewNavigationCommit();
+    };
+    frame.addEventListener('lostpointercapture',end);
     frame.addEventListener('pointermove',move);frame.addEventListener('pointerup',end);frame.addEventListener('pointercancel',end);
     window.addEventListener('blur',end,{once:true});
   });
@@ -5511,9 +5631,15 @@ function fitTextSelectionBounds(box, element, svg, data) {
 
 function databaseFieldsUsedBy(element, template=editing){
   const fields=template?.database_connection?.fields||{},sources=template?.data_sources||{},found=new Set(),seen=new Set();
-  const scan=value=>{for(const match of String(value??'').matchAll(/\{\{\s*([\w.\-]+)\s*\}\}/g))visit(match[1]);};
-  const visit=name=>{if(seen.has(name))return;seen.add(name);const source=sources[name];if(Object.hasOwn(fields,name)&&(!source||source.type==='table'&&source.row==='auto')){found.add(name);return;}if(source?.type==='object'||/^object\.\d+$/.test(name)){const index=source?.index??Number(name.split('.')[1]);scan(template?.elements?.[index]?.text);return;}if(source?.type==='table'&&source.row==='auto'&&source.category==='Database Fields')found.add(name);};
-  scan(element?.text);return [...found];
+  // {{object.1}} stands for the object that its source holds; the place counts only for a label without such sources.
+  const scan=item=>{if(!item||seen.has(item))return;seen.add(item);
+    for(const id of item.dataSourceRefs||[]){
+      const def=template?.sourceDefinitions?.[id];
+      if(def?.kind==='database'&&def.config?.field)found.add(def.config.field);
+    }
+    const bound=window.SourceModel?.tokenObjects(template,item)||[];for(const match of String(item.barcode_spec?.text??item.text??'').matchAll(/\{\{\s*([\w.\-]+)\s*\}\}/g)){const tokens=bound.filter(token=>token.key===match[1]);if(tokens.length)for(const {id}of tokens)scan(window.SourceModel.elements(template).find(other=>other.id===id));else visit(match[1]);}};
+  const visit=name=>{if(seen.has(name))return;seen.add(name);const source=sources[name];if(Object.hasOwn(fields,name)&&(!source||source.type==='table'&&source.row==='auto')){found.add(name);return;}if(source?.type==='object'||/^object\.\d+$/.test(name)){scan(template?.elements?.[source?.index??Number(name.split('.')[1])]);return;}if(source?.type==='table'&&source.row==='auto'&&source.category==='Database Fields')found.add(name);};
+  scan(element);return [...found];
 }
 
 let activeObjectGesture = false,deferredGestureDraw=false,deferredDataEditCanvasDraw=false,pendingGestureRevision=null;
@@ -5551,7 +5677,118 @@ function flushPendingGestureRevision(){
 function editorVisibleIndices(elements=[]) {
   return elements.map((element,index)=>element.enabled!==false?index:null).filter(index=>index!==null);
 }
+function copyLabelState(doc){
+  const storage=window.DatabaseImport?.connections?.storage;
+  return storage?storage.clone(doc):JSON.parse(JSON.stringify(doc));
+}
+function labelForSave(doc){
+  return window.DatabaseImport?.connections?.storage?.packProject(doc)??doc;
+}
+// Keep decoded, clipped pictures and the existing paper for a position-only
+// edit. Anything dynamic, a transformed group or a viewport change falls back
+// to the regular renderer. Never retain a reference to a discarded document.
+function staticPictureLayout(frame) {
+  if(!editing.elements?.length||editing.page?.enabled||editing.background||editing.design_guide_image||
+     editing.database_connection||Object.keys(editing.data_sources||{}).length||Object.keys(editing.sourceDefinitions||{}).length||
+     window.DataEditTool?.isActive?.()||paperCornerDragging||editorSelection.size>1)return null;
+  for(const item of editing.elements){
+    if(item.type!=='image'||item.enabled===false||item.placeholder||item.source_format==='svg'||
+       item.rotation_deg||item.flip_x||item.flip_y||item.barcode_spec||item.table_model||
+       item.shape_preset||item.border||item.corner_radius_mm||item.dataSourceRefs?.length||
+       Object.values(item).some(v=>v&&typeof v==='object'))return null;
+  }
+  const {elements,template_pages,designs,sourceDefinitions,data_sources,...settings}=editing;
+  // Page, stock, values and field_meta are ordinary editor settings. Include them in the layout key.
+  return JSON.stringify([settings,editorGrid,previewZoom,previewPan,frame._layoutVersion,
+    window.devicePixelRatio,editorSel,[...editorSelection],measureUnit(),editorGapVisible]);
+}
+// One CSS pixel per key. A fresh key or a change in layout invalidates the
+// scale. During animated zoom the transform changes even within one step.
+function keyboardMoveUnit(svg,frame,repeat){
+  if(!svg)return .1;
+  const prior=svg._arrowUnit,revision=frame?._layoutVersion,dpr=window.devicePixelRatio;
+  if(repeat&&prior&&previewZoomAnimation===null&&prior.zoom===previewZoom&&
+      prior.layout===previewLayoutZoom&&prior.revision===revision&&prior.dpr===dpr)return prior.unit;
+  const scale=svg.getScreenCTM()?.a;
+  const unit=scale>0?1/scale:.1;
+  svg._arrowUnit=previewZoomAnimation===null&&scale>0?{unit,zoom:previewZoom,layout:previewLayoutZoom,revision,dpr}:null;
+  return unit;
+}
+
+// Translate the handles together, relative to their initial position, so
+// repeated fractional movements never accumulate transform strings.
+function movePictureControls(group,visual){
+  const outline=group.querySelector('.sel'),controls=group.querySelector('[data-picture-controls]');
+  if(!outline||!controls)return false;
+  outline.setAttribute('x',visual.x);
+  outline.setAttribute('y',visual.y);
+  controls.setAttribute('transform','translate('+(visual.x-Number(controls.dataset.baseX))+' '+(visual.y-Number(controls.dataset.baseY))+')');
+  return true;
+}
+function picturePaperEdge(frame,outside){
+  if(frame.dataset.hasOffPageObjects===String(outside))return;
+  frame.dataset.hasOffPageObjects=String(outside);
+  updatePreviewRuler();
+}
+function moveStaticPictures(frame,layout){
+  const svg=liveOverlay(),saved=svg?._pictureLayout,boxes=svg?._editorBoxes;
+  if(!layout||saved?.key!==layout||saved.items.length!==editing.elements.length||
+     boxes?.length!==saved.items.length||svg.querySelector('.multi-selection-chrome'))return false;
+  const changes=[];
+  for(const [i,item] of editing.elements.entries()){
+    const old=saved.items[i];
+    if(Object.keys(old).length!==Object.keys(item).length||Object.keys(old).some(key=>
+      key!=='x_mm'&&key!=='y_mm'&&(!Object.hasOwn(item,key)||item[key]!==old[key])))return false;
+    const dx=Number(item.x_mm)-Number(old.x_mm),dy=Number(item.y_mm)-Number(old.y_mm);
+    if(!Number.isFinite(dx)||!Number.isFinite(dy))return false;
+    if(!dx&&!dy)continue;
+    const art=svg.querySelector('[data-label-element="'+i+'"]'),group=svg.querySelector('[data-editor-overlay="'+i+'"]');
+    const clip=art?.querySelector(':scope > svg:only-child'),img=clip?.querySelector(':scope > g:only-child > image:only-child');
+    const hit=group?.querySelector('.hit'),hover=group?.querySelector('.hover-outline');
+    if(!img||!hit||!hover||art.hasAttribute('transform')||group.hasAttribute('transform')||
+       !svg.querySelector('[data-overflow-highlight="'+i+'"]')||boxes[i].index!==i)return false;
+    changes.push({i,item,dx,dy,clip,img,hit,hover,group});
+  }
+  if(!changes.length)return true;
+  const scale=saved.scale;
+  for(const {i,item,dx,dy,clip,img,hit,hover,group} of changes){
+    const x=Number(item.x_mm)+(Number(editing.margin_mm?.left)||0);
+    const y=Number(item.y_mm)+(Number(editing.margin_mm?.top)||0);
+    const position=(node,x,y)=>{node.setAttribute('x',x);node.setAttribute('y',y);};
+    position(clip,x,y);position(img,x,y);
+    img.parentNode.setAttribute('transform','translate('+(-x)+','+(-y)+')');
+    const box=boxes[i];
+    box.x+=dx;box.y+=dy;
+    for(const key of ['rotationCenter','contentBounds'])if(box[key])box[key]={...box[key],x:box[key].x+dx,y:box[key].y+dy};
+    const visual=selectionVisualBounds(box,item);
+    position(hit,box.x,box.y);position(hover,visual.x,visual.y);
+    // Overflow uses the whole image, even when the selection follows just the ink.
+    const full=saved.fullBoxes.get(i);
+    refreshOverflowHighlightFor(svg,i,full&&{...full,x,y});
+    if((editorSelection.has(i)||editorSel===i)&&!movePictureControls(group,visual))
+      paintEditorOverlayChrome(box,item,false,null,scale);
+    saved.items[i]={...item};
+  }
+  const vb=svg.viewBox.baseVal;
+  picturePaperEdge(frame,boxes.some(b=>b.x<vb.x-.001||b.y<vb.y-.001||b.x+b.w>vb.x+vb.width+.001||b.y+b.h>vb.y+vb.height+.001));
+  // No selection change. The normal edit notification refreshes auxiliary panels.
+  return true;
+}
+let nudgeFrame=0;
+function paintKeyboardMove(repeat){
+  // Keep the undo snapshot synchronous, but debounce a pending disk write
+  // until the repeat burst stops. Explicit saves still flush immediately.
+  if(repeat&&editHistoryPersistTimer!==null)persistEditHistory();
+  if(nudgeFrame)return;
+  if(!activeObjectGesture&&!window.pageSetupCanvasSnapshot&&!document.getElementById('canvasTextEditor')){
+    const frame=el('previewFrame');
+    if(frame&&moveStaticPictures(frame,staticPictureLayout(frame)))return;
+  }
+  // Coalesce full builds. A gesture or an inline editor owns its canvas.
+  nudgeFrame=requestAnimationFrame(()=>{nudgeFrame=0;drawEditorCanvas();});
+}
 function drawEditorCanvas() {
+  if(nudgeFrame){cancelAnimationFrame(nudgeFrame);nudgeFrame=0;}
   if(window.pageSetupCanvasSnapshot){document.dispatchEvent(new Event('preview-updated'));return;}
   if (activeObjectGesture) {deferredGestureDraw=true;return;}
   if(isDataEditInlineTextEditing()){
@@ -5564,12 +5801,14 @@ function drawEditorCanvas() {
   // Commit and remove the screen editor before replacing its SVG anchor.
   document.getElementById('canvasTextEditor')?.blur();
   if (!editing) return;
+  const pictureFrame=el('previewFrame'),pictureLayout=staticPictureLayout(pictureFrame);
+  if(moveStaticPictures(pictureFrame,pictureLayout))return;
+  window.DatabaseRecordNavigator?.sync(editing);
+  databasePreviewRecord=Number(window.databasePreviewRecord)||0;
   const data = sampleData(editing);
   for(const element of editing.elements||[])if(element.shape_preset&&window.ShapeTools)window.ShapeTools.bake(element,editing.dpi||203);
   for(const element of editing.elements||[]){if(!element.table_model||!window.TableTools)continue;const bw=Number(element.bitmap_width),bh=Number(element.bitmap_height),hex=String(element.bitmap_hex||''),expected=Number.isInteger(bw)&&bw>0&&Number.isInteger(bh)&&bh>0?Math.ceil(bw/8)*bh*2:0,valid=expected>0&&hex.length===expected&&!/[^0-9a-f]/i.test(hex);if(!valid||element.table_baked_size!==element.width_mm+','+element.height_mm)window.TableTools.bake(element,data);}
   const W = Number(editing.width_mm) || 50, H = Number(editing.height_mm) || 25;
-  databasePreviewRecord=Number(window.databasePreviewRecord)||0;
-  window.DatabaseRecordNavigator?.sync(editing);
   const allIdx = editorVisibleIndices(editing.elements);
   ensureQR(qrValuesOf(editing, data, true), drawEditorCanvas, dmValuesOf(editing, data, true));
   const frame = el('previewFrame');
@@ -5593,6 +5832,7 @@ function drawEditorCanvas() {
     }
   }
   const boxes = window.LabelPreview.computeBoxes(editorPreview, data).filter(box=>editing.elements[box.index]?.enabled!==false);
+  const fullPictureBoxes=pictureLayout?new Map(boxes.map(b=>[b.index,{...b}])):null;
   const imageInkBounds=new Map();
   for(const box of boxes){
     const element=editing.elements[box.index];
@@ -5600,13 +5840,12 @@ function drawEditorCanvas() {
     // viewBox often contains generous whitespace, so use the actual dark-pixel
     // bounds for their editor selection frame just like transparent artwork.
     if(element?.type!=='image'||(element.transparent_background!==true&&!element.table_model&&element.source_format!=='svg')||!Number(element.bitmap_width)||!Number(element.bitmap_height))continue;
-    const stride=Math.ceil(element.bitmap_width/8),hex=String(element.bitmap_hex||'');
-    let minX=element.bitmap_width,minY=element.bitmap_height,maxX=-1,maxY=-1;
-    for(let y=0;y<element.bitmap_height;y++)for(let x=0;x<element.bitmap_width;x++){
-      const byte=parseInt(hex.slice((y*stride+(x>>3))*2,(y*stride+(x>>3))*2+2),16)||0;
-      if(byte&(128>>(x&7))){minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,y);}
-    }
-    if(maxX>=minX&&maxY>=minY)imageInkBounds.set(box.index,{x:box.x+box.w*minX/element.bitmap_width,y:box.y+box.h*minY/element.bitmap_height,w:box.w*(maxX-minX+1)/element.bitmap_width,h:box.h*(maxY-minY+1)/element.bitmap_height});
+    if(element.barcode_spec)continue; // Barcode selection uses the rendered bars and text below.
+    const ink=window.LabelBitmap.inkBounds(element);
+    if(ink)imageInkBounds.set(box.index,{
+      x:box.x+box.w*ink.x/element.bitmap_width, y:box.y+box.h*ink.y/element.bitmap_height,
+      w:box.w*ink.width/element.bitmap_width, h:box.h*ink.height/element.bitmap_height
+    });
   }
   const gapPage=window.PageGap?.layout(editing);
   const showPageGap=editorGapVisible&&!!window.PageGap?.hasGap(gapPage);
@@ -5624,6 +5863,10 @@ function drawEditorCanvas() {
   // drag frame restarted its size transition from the default full-frame size.
   let paperWrap=frame.querySelector('.canvaswrap');
   if(!paperWrap){frame.replaceChildren();paperWrap=document.createElement('div');paperWrap.className='canvaswrap';frame.append(paperWrap);}
+  // Measure the workspace once, before changing the SVG. The scrollbar gutter
+  // must already be in place for the initial selection geometry too.
+  ensurePreviewScrollbars(frame);
+  const viewport = previewContentViewport(frame);
   paperWrap.innerHTML=svg;
   const corner=Math.max(0,Number(editing.corner_radius_mm??2));
   paperWrap.style.borderRadius='0';
@@ -5660,7 +5903,10 @@ function drawEditorCanvas() {
     placed.append(defs,artwork);
     frame.dataset.hasOffPageObjects=String(boxes.some(box=>box.x<vb.x-.001||box.y<vb.y-.001||box.x+box.w>vb.x+vb.width+.001||box.y+box.h>vb.y+vb.height+.001));
   }
-  if(placed)sizePreviewCanvas(frame,paperWrap,placed);
+  if(placed){
+    const size=sizePreviewCanvas(frame,paperWrap,placed,viewport);
+    clampPreviewPan(frame,size);
+  }
   if (placed) boxes.forEach(box => {
     const imageInk=imageInkBounds.get(box.index);
     const element=editing.elements[box.index];
@@ -5715,7 +5961,10 @@ function drawEditorCanvas() {
       const visualRotation=angle&&element.type!=='line'?` transform="rotate(${angle} ${visualPivot.x} ${visualPivot.y})"`:'';
       if(element.type!=='line')sel += `<rect class="sel" x="${visual.x}" y="${visual.y}" width="${visual.w}" height="${visual.h}"${visualRotation}/>`;
       if(multiSelection&&!groupSelectionName)sel += selectionNameSVG(visual,selected);
-      if(!multiSelection)handleHits += elementHandlesSVG(visual.x, visual.y, visual.w, visual.h, b.index, selected, visual);
+      if(!multiSelection){
+        const handles=elementHandlesSVG(visual.x,visual.y,visual.w,visual.h,b.index,selected,visual);
+        handleHits+=pictureLayout?'<g data-picture-controls="" data-base-x="'+visual.x+'" data-base-y="'+visual.y+'">'+handles+'</g>':handles;
+      }
     }
     const hoverBounds=selectionVisualBounds(b,element);
     const hoverPivot=b.rotationCenter||{x:hoverBounds.x+hoverBounds.w/2,y:hoverBounds.y+hoverBounds.h/2};
@@ -5738,6 +5987,7 @@ function drawEditorCanvas() {
     interaction+=multiSelectionChromeMarkup(selectedBoxes,scale);
   }
   if(placed)placed._editorBoxes=boxes;
+  if(placed&&pictureLayout)placed._pictureLayout={key:pictureLayout,fullBoxes:fullPictureBoxes,scale:editorOverlayPixelsPerMm(placed),items:editing.elements.map(item=>({...item}))};
   placed?.insertAdjacentHTML('beforeend', interaction);
   if(placed)for(const box of boxes){
     const fields=databaseFieldsUsedBy(editing.elements[box.index]);if(!fields.length)continue;
@@ -5750,9 +6000,6 @@ function drawEditorCanvas() {
   }
   for(const b of boxes){const e=editing.elements[b.index];if(e.table_model?.overflow&&e.table_model.errors.warning){const n=document.createElementNS('http://www.w3.org/2000/svg','text');n.setAttribute('x',b.x);n.setAttribute('y',b.y-1);n.setAttribute('font-size','2');n.setAttribute('fill','#b42318');n.setAttribute('pointer-events','none');n.textContent='Content Does Not Fit';placed?.append(n);}}
   renderSidebarDataSources();
-  ensurePreviewScrollbars(frame);
-  const wrap=frame.querySelector('.canvaswrap'),canvas=wrap?.querySelector('svg');
-  if(wrap&&canvas){const size=sizePreviewCanvas(frame,wrap,canvas);clampPreviewPan(frame,size);wrap.style.transform=`translate(${previewPan.x}px, ${previewPan.y}px)`;}
   syncPreviewZoomControl();
   el('previewNote').textContent = `${editing.dpi || 203} dpi (${t('prev.note.editor')})`;
   if(editing.page?.enabled){const p=editing.page,extentW=(Number(p.left_mm)||0)+(Number(p.right_mm)||0)+(Number(p.columns)||1)*editing.width_mm+((Number(p.columns)||1)-1)*(Number(p.gap_x_mm)||0),extentH=(Number(p.top_mm)||0)+(Number(p.bottom_mm)||0)+(Number(p.rows)||1)*editing.height_mm+((Number(p.rows)||1)-1)*(Number(p.gap_y_mm)||0);if(extentW>Number(p.width_mm)+.01||extentH>Number(p.height_mm)+.01)el('previewNote').textContent+=' · Template layout exceeds paper size. Adjust template size or margins in Layout.';}
@@ -5826,8 +6073,7 @@ function resizeCursor(anchor, rotation){
   const angle=((local+(Number(rotation)||0))%180+180)%180;
   return ['ew-resize','nwse-resize','ns-resize','nesw-resize'][Math.round(angle/45)%4];
 }
-function selectionNameSVG(box,element){
-  const matrix=liveOverlay()?.getScreenCTM(),scale=Math.max(.01,Math.hypot(matrix?.a||1,matrix?.b||0));
+function selectionNameSVG(box,element,scale=editorOverlayPixelsPerMm()){
   return window.EditorSelectionRender?.renderObjectName(element,box,scale,elementTypeLabel(element))||'';
 }
 function positionSelectionName(group,box,element){
@@ -5846,13 +6092,13 @@ function barcodeBarHeightMm(element,box){
   if(element?.barcode_spec&&window.catalogBarHeightMm)return window.catalogBarHeightMm(element,width);
   return Number(element?.bar_height_mm)||10;
 }
-function elementHandlesSVG(x, y, w, h, index, element, box) {
-  let objectName=selectionNameSVG({...box,x,y,w,h},element);
+function elementHandlesSVG(x, y, w, h, index, element, box, pxPerMm) {
+  let objectName=selectionNameSVG({...box,x,y,w,h},element,pxPerMm);
   if(element?.type==='line'){
     const points=box?.linePoints||lineWorldEndpoints(box||{x,y,w,h},element),matrix=liveOverlay()?.getScreenCTM();
     return objectName+window.LineControls.render(points,index,Math.hypot(matrix?.a||1,matrix?.b||0),!!element.locked,{showReset:window.TransformHistory?.has(element,index)});
   }
-  const controlSvg=el('previewFrame')?.querySelector('.canvaswrap > svg'),controlRect=controlSvg?.getBoundingClientRect(),controlView=controlSvg?.viewBox?.baseVal,controlPixelsPerMm=Math.max(.01,Math.min((controlRect?.width||1)/(controlView?.width||1),(controlRect?.height||1)/(controlView?.height||1))),controlScale=1/controlPixelsPerMm;
+  const controlSvg=pxPerMm?null:el('previewFrame')?.querySelector('.canvaswrap > svg'),controlRect=controlSvg?.getBoundingClientRect(),controlView=controlSvg?.viewBox?.baseVal,controlPixelsPerMm=Math.max(.01,Math.min((controlRect?.width||1)/(controlView?.width||1),(controlRect?.height||1)/(controlView?.height||1))),controlScale=1/(pxPerMm||controlPixelsPerMm);
   const pts = [
     ['nw', x, y], ['n', x + w / 2, y], ['ne', x + w, y],
     ['e', x + w, y + h / 2], ['se', x + w, y + h],
@@ -5915,9 +6161,9 @@ function barcodeModuleCount(elem) {
   const B = window.Barcode;
   if (!B) return Math.max(20, (text.length || 6) * 11);
   if (elem.type === 'ean13') {
+    // Data that is not an EAN-13 is shown as an error frame of the usual EAN-13 size (95 modules).
     const enc = B.encodeEAN13(text);
-    if (enc && enc.bits) return enc.bits.length;
-    return (B.encode128B(text) || []).reduce((a, n) => a + n, 0) || 95;
+    return enc && enc.bits ? enc.bits.length : 95;
   }
   const widths = elem.type === 'code39' ? B.encode39(text)
     : elem.type === 'code93' ? B.encode93(text)
@@ -7073,7 +7319,7 @@ async function saveEditor(asNew) {
   editing.name = name.replace(/\.json$/, '');
   if (asNew && current && (name + '.json') === current.file) name = name + '-copy';
   const firstSave=!current?.file;
-  const res = firstSave ? await window.zebra.createTemplate({...editing,name}) : await window.zebra.saveTemplate(current?.editable&&current?.file?current.file:name, editing);
+  const res = firstSave ? await window.zebra.createTemplate(labelForSave({...editing,name})) : await window.zebra.saveTemplate(current?.editable&&current?.file?current.file:name, labelForSave(editing));
   if (res && res.ok) {
     if(firstSave&&res.name){editing.name=res.name;el('edName').value=res.name;}
     autoSavePolicy.cancel();editorDirty=false;
@@ -7082,7 +7328,7 @@ async function saveEditor(asNew) {
     if(asNew){await selectTemplate(res.file);editHistoryFile=res.file;recordEditRevision(editing,'Saved');persistEditHistory();}
     else{
       current=templates.find(template=>template.file===res.file)||{...current,file:res.file,name:editing.name,editable:true};
-      rawTemplate=structuredClone(editing);
+      rawTemplate=(editing.database_connection||editing.data_sources)?copyLabelState(editing):structuredClone(editing);
       if(editHistoryFile!==res.file){editHistoryFile=res.file;editRevisions=[];undoStack=[];redoStack=[];}
       recordEditRevision(editing,'Saved');persistEditHistory();
       if(settings){settings.lastTemplate=res.file;await window.zebra.saveSettings({lastTemplate:res.file});}
@@ -7278,6 +7524,7 @@ async function init() {
         ? openLabelDocumentFromPath(preloadedDocument.path)
         : Promise.resolve();
     await openDocument;
+    if (!preloadedDocument?.path && !editing) await restoreAfterHotReload();
     // A project the user already opened while startup was still running must not be thrown away.
     if (!preloadedDocument?.path && !editing) {
       clearDocumentFileLaunchPresentation();
@@ -7559,8 +7806,7 @@ async function init() {
     if (!mod && !e.altKey && inEditor && !textEntry && editorSelection.size && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)
       && !e.target?.closest?.('button, select, [role="slider"], [role="menu"], dialog:not(.modal-window-hidden)')) {
       const indices = [...editorSelection].filter(i => editing.elements[i] && !editing.elements[i].locked);
-      const ctm = liveOverlay()?.getScreenCTM();
-      const unit = ctm && ctm.a > 0 ? 1 / ctm.a : 0.1;
+      const unit = keyboardMoveUnit(liveOverlay(),el('previewFrame'),e.repeat);
       const step = unit * (e.shiftKey ? 10 : 1);
       const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
       const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
@@ -7572,7 +7818,17 @@ async function init() {
         if (item.type === 'line') Object.assign(item, window.LineGeometry.fromEndpoints(...window.LineGeometry.translate(window.LineGeometry.endpoints(item), dx, dy), item.thickness_mm));
         else { item.x_mm = (Number(item.x_mm) || 0) + dx; item.y_mm = (Number(item.y_mm) || 0) + dy; }
       }
-      drawEditorCanvas(); touchEditor();
+      // Keep the open property row in sync before save, print or duplication can read it.
+      const row=document.querySelector('#edElements .elrow.open'), item=editing.elements[editorSel];
+      if(row&&item&&Number(row.dataset.index)===editorSel&&indices.includes(editorSel)){
+        row._boundObject=item;
+        for(const prop of ['x_mm','y_mm']){
+          const input=row.querySelector('[data-prop="'+prop+'"]');
+          if(input)input.value=mmToUnit(item[prop],editing.unit||measureUnit(),editing.dpi);
+        }
+      }
+      paintKeyboardMove(e.repeat);
+      touchEditor(false,'nudge');
       return;
     }
     if (e.key === 'F12') {
@@ -7603,9 +7859,9 @@ async function init() {
   // Proprietà editor → anteprima live
   el('edName').addEventListener('input', () => { syncEdTitleText(); syncWindowDocumentTitle(); });
   ['edName', 'edDesc', 'edW', 'edH', 'edDpi', 'edTear', 'stockName', 'stockType', 'stockLeft', 'stockRight'].forEach((id) =>
-    el(id).addEventListener('input', debounce(() => { const snapshot={page:editing.page&&{...editing.page},width_mm:editing.width_mm,height_mm:editing.height_mm}; templateSizeEditing = id === 'edW' || id === 'edH'; try { readEditorIntoDraft(); } finally { templateSizeEditing = false; } if((id==='edW'||id==='edH')){const problem=pageLayoutProblem();if(problem){rejectLayoutEdit(snapshot,problem);touchEditor();updateEditorPreview();return;}} touchEditor(); updateEditorPreview(); })));
+    el(id).addEventListener('input', debounce(() => { const snapshot={page:editing.page&&{...editing.page},width_mm:editing.width_mm,height_mm:editing.height_mm}; templateSizeEditing = id === 'edW' || id === 'edH'; templateSizeProblem = ''; try { readEditorIntoDraft(); } finally { templateSizeEditing = false; } if((id==='edW'||id==='edH')){const problem=templateSizeProblem||pageLayoutProblem();templateSizeProblem='';if(problem){rejectLayoutEdit(snapshot,problem);touchEditor();updateEditorPreview();return;}} touchEditor(); updateEditorPreview(); })));
   ['pageEnabled', 'pageW', 'pageH', 'pageRows', 'pageCols', 'pageTop', 'pageBottom', 'pageLeft', 'pageRight', 'pageGapX', 'pageGapY', 'pageTemplateManual']
-    .forEach((id) => el(id).addEventListener('input', () => {if(!editing)return;if(el(id).type==='number'&&(el(id).value===''||!el(id).checkValidity()))return;if((id==='pageRows'||id==='pageCols')&&Number(el(id).value)>1)el('pageEnabled').checked=true;const snapshot={page:editing.page&&{...editing.page},width_mm:editing.width_mm,height_mm:editing.height_mm},marginEdit=['pageTop','pageBottom','pageLeft','pageRight','pageGapX','pageGapY'].includes(id);if(readPageSetup({paperEdited:id==='pageW'||id==='pageH'?id:null})===false){if(marginEdit){rejectLayoutEdit(snapshot,'Margins and gaps are larger than the paper. The paper size is not changed, so reduce the margin or gap.');touchEditor();updateEditorPreview();return;}if((id==='pageRows'||id==='pageCols')&&commitLayoutCountsWithUsableGaps()){touchEditor();updateEditorPreview();}return;}if(marginEdit){const problem=pageLayoutProblem();if(problem){rejectLayoutEdit(snapshot,problem);touchEditor();updateEditorPreview();return;}}touchEditor();updateEditorPreview();}));
+    .forEach((id) => el(id).addEventListener('input', () => {if(!editing)return;if(el(id).type==='number'&&(el(id).value===''||!el(id).checkValidity()))return;if((id==='pageRows'||id==='pageCols')&&Number(el(id).value)>1)el('pageEnabled').checked=true;const snapshot={page:editing.page&&{...editing.page},width_mm:editing.width_mm,height_mm:editing.height_mm},marginEdit=['pageTop','pageBottom','pageLeft','pageRight','pageGapX','pageGapY'].includes(id);if(readPageSetup({paperEdited:id==='pageW'||id==='pageH'?id:null})===false){if(marginEdit){const draft=el(id).value;rejectLayoutEdit(snapshot,'Margins and gaps are larger than the paper and leave no printable label area. Reduce the margin or gap without changing the paper size.');if(id==='pageGapX'||id==='pageGapY')el(id).value=draft;touchEditor();updateEditorPreview();return;}if((id==='pageRows'||id==='pageCols')&&commitLayoutCountsWithUsableGaps()){touchEditor();updateEditorPreview();}return;}if(marginEdit){const problem=pageLayoutProblem();if(problem){rejectLayoutEdit(snapshot,problem);touchEditor();updateEditorPreview();return;}}touchEditor();updateEditorPreview();}));
   el('pagePreset').addEventListener('click', () => {
     readEditorIntoDraft();
     editing.width_mm = 2.36 * 25.4;
@@ -7758,12 +8014,15 @@ async function init() {
     let sourceText=payload.kind==='field'?`{{${payload.value}}}`:payload.kind==='object-value'?payload.value:null;
     if(sourceText===null&&['job-field','source-library','source-global','source-category'].includes(payload.kind))sourceText=window.DataSourcesUI?.materializeInsertPayload?.(payload);
     const hit=event.target.closest('.hit[data-hit]'),targetIndex=hit?Number(hit.dataset.hit):-1,target=editing?.elements?.[targetIndex];
-    const boundFieldName=sourceText?.match(/^\{\{\s*([\w.\-]+)\s*\}\}$/)?.[1];
-    if(sourceText!==null&&sourceText!==''&&target&&['text','barcode128','code39','code93','ean13','qrcode','datamatrix'].includes(target.type)){
-      try{const candidate={...editing,elements:editing.elements.map((element,index)=>index===targetIndex?{...element,text:sourceText}:element)};window.DataSourceEngine?.resolve(candidate,{}, {globals:settings.dataSourceGlobals});}catch(error){setEditorStatus('err',error.message);return;}
-      readEditorIntoDraft();pushSnapshot();const bound=editing.elements[targetIndex];bound.text=sourceText;
-      if(boundFieldName){editing.values=editing.values||{};editing.values[boundFieldName]??='';}
-      editorSel=targetIndex;editorSelection=new Set([targetIndex]);renderEditorElements();renderEditorValues();updateEditorPreview();touchEditor();return;
+    // {{object.2}} takes the value of an object, so it gets no value of its own.
+    const boundFieldName=sourceText?.match(/^\{\{\s*([\w.\-]+)\s*\}\}$/)?.[1],isValueName=boundFieldName&&!/^object\.\d+$/.test(boundFieldName);
+    if(sourceText!==null&&sourceText!==''&&canHoldField(target)){
+      try{const changed={...target};putFieldIn(changed,sourceText);const candidate={...editing,elements:editing.elements.map((element,index)=>index===targetIndex?changed:element)};window.DataSourceEngine?.resolve(candidate,{}, {globals:settings.dataSourceGlobals});}catch(error){setEditorStatus('err',error.message);return;}
+      readEditorIntoDraft();pushSnapshot();putFieldIn(editing.elements[targetIndex],sourceText);
+      // {{object.1}} dropped where {{object.1}} stands already means the object that has this number now, not the one of the text before.
+      delete editing.elements[targetIndex].sourceTextSnapshot;
+      if(isValueName){editing.values=editing.values||{};editing.values[boundFieldName]??='';}
+      editorSel=targetIndex;editorSelection=new Set([targetIndex]);touchEditor();renderEditorElements();renderEditorValues();updateEditorPreview();return;
     }
     if(payload.kind==='object-value'&&sourceText){insertEditorElement('text',point,sourceText);return;}
     if(payload.kind==='data-edit-place'){
@@ -7777,7 +8036,7 @@ async function init() {
       return;
     }
     if(sourceText!==null&&sourceText!==''){
-      if(boundFieldName){editing.values=editing.values||{};editing.values[boundFieldName]??='';}
+      if(isValueName){editing.values=editing.values||{};editing.values[boundFieldName]??='';}
       insertEditorElement('text',point,sourceText);return;
     }
     if(payload.kind==='tool'){activeInsertPayload=payload;const item=insertEditorElement(payload.value,point);activeInsertPayload=null;if(item?.type==='text'&&payload.textStyle){Object.assign(item,payload.textStyle);renderEditorElements();drawEditorCanvas();touchEditor();}else if(item?.type==='text'&&payload.textWrapped){item.text_wrap=true;item.text_box_width_mm=Math.max(10,Number(item.text_box_width_mm)||30);renderEditorElements();drawEditorCanvas();touchEditor();}if(item?.type==='inverse'){if(Number.isInteger(objectUnderDrop))alignInverseToTargetBottom(item,objectUnderDrop);if(placeInverseBelowCovered(item)){renderEditorElements();drawEditorCanvas();touchEditor();}renderEditorElements();drawEditorCanvas();touchEditor();}}

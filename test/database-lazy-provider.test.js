@@ -50,23 +50,23 @@ test('stable table IDs distinguish schema, catalog and quoted names across recon
  const special=[...tables,{catalog:'Other',schema:'a',name:'Products',kind:'table'},{catalog:'Sales',schema:'x] . "',name:'ORDER BY; ไทย',kind:'table'}];
  const a=await fixture({tables:special}),b=await fixture({tables:special});const first=await a.resource.schema(),second=await b.resource.schema();assert.equal(new Set(first.map(t=>t.id)).size,4);assert.deepEqual(first.map(t=>t.id),second.map(t=>t.id));await a.resource.dispose();await b.resource.dispose();
 });
-test('row overflow and truncated full reads preserve the previously cached snapshot',async()=>{
+test('large full reads replace the cache atomically while truncated reads preserve it',async()=>{
  let mode='valid';const {resource}=await fixture({query:async p=>p.operation==='test'?{connected:true}:p.operation==='schema'?tables:{columns:['code'],rows:mode==='overflow'?Array.from({length:10001},()=>({code:'x'})):[{code:mode==='valid'?'old':'new'}],complete:mode!=='truncated'}});
  const id=(await resource.schema())[0].id;assert.equal((await resource.read({selection:{tableId:id}})).rows[0].code,'old');
- mode='overflow';await assert.rejects(resource.materialize({selection:{tableIds:[id]}}),error=>error.code==='SNAPSHOT_ROW_LIMIT');
- mode='truncated';await assert.rejects(resource.materialize({selection:{tableIds:[id]}}),error=>error.code==='INCOMPLETE_SNAPSHOT');assert.equal((await resource.read({selection:{tableId:id}})).rows[0].code,'old');await resource.dispose();
+ mode='overflow';assert.equal((await resource.materialize({selection:{tableIds:[id]}})).tables[0].rows.length,10001);
+ mode='truncated';await assert.rejects(resource.materialize({selection:{tableIds:[id]}}),error=>error.code==='INCOMPLETE_SNAPSHOT');assert.equal((await resource.read({selection:{tableId:id}})).rows[10000].code,'x');await resource.dispose();
 });
 test('a second table failure cannot publish an incomplete replacement snapshot',async()=>{
  let fail=false;const {resource}=await fixture({query:async p=>{if(p.operation==='test')return {connected:true};if(p.operation==='schema')return tables;if(fail&&p.selection.schema==='b')throw Error('driver Password=private');return {columns:['code'],rows:[{code:fail?'new':'old'}],complete:true};}});
  const ids=(await resource.schema()).map(t=>t.id);await resource.materialize({selection:{tableIds:ids}});fail=true;await assert.rejects(resource.materialize({selection:{tableIds:ids}}));assert.equal((await resource.read({selection:{tableId:ids[0]}})).rows[0].code,'old');await resource.dispose();
 });
-test('aggregate payload limit is checked before any selected table snapshot is published',async()=>{
+test('all selected tables are published when the aggregate exceeds 32 MiB',async()=>{
  const large='x'.repeat(17*1024*1024);const {resource}=await fixture({query:async p=>p.operation==='test'?{connected:true}:p.operation==='schema'?tables:{columns:['value'],rows:[{value:large}],complete:true}});
- const ids=(await resource.schema()).map(t=>t.id);await assert.rejects(resource.materialize({selection:{tableIds:ids}}),error=>error.code==='SNAPSHOT_BYTE_LIMIT');await resource.dispose();
+ const ids=(await resource.schema()).map(t=>t.id);assert.deepEqual((await resource.materialize({selection:{tableIds:ids}})).tables.map(t=>t.rows[0].value),ids.map(()=>large));await resource.dispose();
 });
-test('individual reads cannot accumulate a cache larger than the snapshot payload limit',async()=>{
+test('individual reads retain both tables beyond 32 MiB',async()=>{
  const large='x'.repeat(17*1024*1024);const {resource}=await fixture({query:async p=>p.operation==='test'?{connected:true}:p.operation==='schema'?tables:{columns:['value'],rows:[{value:large}],complete:true}});
- const ids=(await resource.schema()).map(t=>t.id);await resource.read({selection:{tableId:ids[0]}});await assert.rejects(resource.read({selection:{tableId:ids[1]}}),error=>error.code==='SNAPSHOT_BYTE_LIMIT');await resource.dispose();
+ const ids=(await resource.schema()).map(t=>t.id);await resource.read({selection:{tableId:ids[0]}});for(const tableId of ids.slice().reverse())assert.equal((await resource.read({selection:{tableId}})).rows[0].value,large);await resource.dispose();
 });
 test('empty tables retain their field schema',async()=>{
  const {resource}=await fixture({query:async p=>p.operation==='test'?{connected:true}:p.operation==='schema'?tables:{columns:['code','name'],rows:[],complete:true}});

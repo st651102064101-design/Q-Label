@@ -1,7 +1,7 @@
 {
   "name": "q-label",
-  "version": "1.0.759",
-  "displayVersion": "0.2042",
+  "version": "1.0.771",
+  "displayVersion": "0.2054",
   "description": "Q LABEL label designer and Zebra label printing desktop app.",
   "main": "gui/main.js",
   "type": "commonjs",
@@ -175,6 +175,7 @@
     "exceljs": "^4.4.0",
     "fast-xml-parser": "^5.11.2",
     "mdb-reader": "^3.2.0",
+    "pdf-lib": "1.17.1",
     "pngjs": "^7.0.0",
     "qrcode": "^1.5.4",
     "sql.js": "^1.15.2",

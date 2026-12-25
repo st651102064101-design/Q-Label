@@ -656,7 +656,7 @@ test('scaleValidationFailureKeepsDocumentUnchangedAndShowsError',async()=>{
   assert.equal(h.w.el('scaleTemplatesDialog').open,true);assert.equal(h.w.el('pageSetupDialog').open,true);assert.match(h.w.el('scaleTemplatesError').textContent,/Bad dimensions/);assert.deepEqual(JSON.parse(JSON.stringify(h.w.editing.elements)),JSON.parse(JSON.stringify(original)));assert.equal(h.w.persisted,undefined);h.w.TemplateScaling.scaleDocument=scale;h.close();
 });
 
-test('one row and one column: the label follows the paper and margins, and editing the label moves the paper',async()=>{
+test('one row and one column: the label follows the paper and margins, and editing the label keeps the paper',async()=>{
   const h=await harness(),w=h.w;
   w.readingForSave=false;
   w.editing.width_mm=33.3;w.editing.height_mm=22.7;w.editing.page={...w.editing.page,manual_template:true};w.refreshEditorUI();
@@ -670,9 +670,16 @@ test('one row and one column: the label follows the paper and margins, and editi
   assert.equal(w.el('edW').disabled,false,'Set Manually leaves the label size editable');
   assert.equal(w.el('edH').disabled,false);
   await h.set('edW',80);await h.set('edH',45);await new Promise(resolve=>setTimeout(resolve,200));
-  assert.equal(w.editing.width_mm,80);assert.equal(w.editing.page.width_mm,80,'a single sheet is the label plus margins, so the paper follows');
-  assert.equal(w.editing.page.height_mm,45);assert.equal(w.el('pageW').value,'80','the Page tab shows the new paper size');
-  await h.set('pageW',100);await h.set('pageH',60);
+  assert.equal(w.editing.width_mm,80,'the typed label size is kept');assert.equal(w.editing.height_mm,45);
+  assert.equal(w.editing.page.width_mm,100,'the paper never moves');assert.equal(w.editing.page.height_mm,60);
+  assert.deepEqual([w.editing.page.left_mm,w.editing.page.right_mm,w.editing.page.top_mm,w.editing.page.bottom_mm],[10,10,7.5,7.5],'the margins take the rest, so the label stays centred on the sheet');
+  assert.equal(w.el('pageW').value,'100');assert.equal(w.el('pageLeft').value,'10.00','the Layout tab shows the new margins');assert.equal(w.el('pageTop').value,'7.50');
+  w.lastStatus=null;
+  await h.set('edW',120);await new Promise(resolve=>setTimeout(resolve,200));
+  assert.equal(w.lastStatus?.status,'err','a label wider than the paper is refused with a message, not snapped back silently');
+  assert.match(w.lastStatus.text,/larger than the paper/);
+  assert.equal(w.editing.width_mm,80,'the refused size is not kept');assert.equal(w.editing.page.width_mm,100,'and the paper still does not move');
+  assert.equal(w.el('edW').value,'80');assert.equal(w.editing.page.left_mm,10);
   await h.set('pageLeft',2);await h.set('pageTop',3);
   assert.equal(w.editing.page.right_mm,2,'right margin mirrors left');assert.equal(w.editing.page.bottom_mm,3,'bottom margin mirrors top');
   assert.equal(w.editing.width_mm,96);assert.equal(w.editing.height_mm,54);
@@ -755,12 +762,15 @@ test('with one column or one row the idle gap follows the other gap, like Right 
   const h=await harness();await h.set('pageEnabled',true);await h.tab('Layout');
   await h.set('pageTemplateManual',true);await h.set('pageGapManual',true);
   await h.set('pageRows',2);
+  // A manual 75 × 53 mm label needs space for two rows and columns plus the gaps.
+  await h.set('pageH',120);await h.set('pageW',160);
+  assert.equal(h.w.editing.height_mm,53);assert.equal(h.w.editing.width_mm,75);
   assert.equal(h.w.el('pageGapX').disabled,true,'one column has no horizontal gap');
   await h.set('pageGapY',2.03);
   assert.equal(h.w.editing.page.gap_y_mm,2.03);
   assert.equal(h.w.editing.page.gap_x_mm,2.03,'horizontal gap follows the vertical gap');
   assert.equal(Number(h.w.el('pageGapX').value),Number(h.w.el('pageGapY').value),'the disabled field shows the same value');
-  await h.set('pageRows',1);await h.set('pageCols',2);
+  await h.set('pageCols',2);await h.set('pageRows',1);
   assert.equal(h.w.el('pageGapY').disabled,true,'one row has no vertical gap');
   await h.set('pageGapX',3);
   assert.equal(h.w.editing.page.gap_x_mm,3);

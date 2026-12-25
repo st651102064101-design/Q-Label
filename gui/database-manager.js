@@ -1,10 +1,13 @@
 (function(){
- 'use strict';const clone=v=>JSON.parse(JSON.stringify(v)),original=window.DatabaseSetupUI.open;
+ 'use strict';const clone=window.DatabaseImport?.connections?.storage?.clone||structuredClone,original=window.DatabaseSetupUI.open;
  const dialog=document.createElement('dialog');dialog.id='databaseManagerDialog';dialog.setAttribute('aria-label','Database Setup');dialog.innerHTML='<header><strong>Database Setup</strong><button data-close aria-label="Close">×</button></header><div class="dbm-layout"><aside><nav></nav><div class="dbm-tools"></div></aside><main></main></div><p role="alert" class="dbm-error"></p><footer><button data-help>Help</button><span></span><button data-ok>Close</button></footer>';document.body.append(dialog);
  const $=s=>dialog.querySelector(s),node=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};let connection,result,section='Connection',complete,busy=false,sequence=0,page=0,search='',deleted=false;
  const sections=['Connection','SQL Statement','Tables','Fields','Sort Order','Filter','Options','Records Per Item','Record Browser'];
  const glyphs=['<ellipse cx="12" cy="5" rx="7" ry="3"/><path d="M5 5v14c0 4 14 4 14 0V5M5 12c0 4 14 4 14 0"/>','<path d="M5 3h14v18H5zM8 7h8M8 12h8M8 17h5"/>','<rect x="3" y="4" width="18" height="16"/><path d="M3 9h18M9 9v11"/>','<path d="M4 5h16M4 12h16M4 19h16M8 3v18"/>','<path d="M7 3v18m-4-4 4 4 4-4M14 5h7M14 12h5M14 19h3"/>','<path d="m3 4 7 8v8l4-2v-6l7-8z"/>','<circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>','<rect x="3" y="4" width="7" height="16"/><rect x="14" y="4" width="7" height="16"/>','<circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/>'];
- function button(text,fn,parent){const b=node('button',text);b.type='button';b.onclick=async()=>{const before=JSON.stringify(connection);await fn();if(dialog.open&&before!==JSON.stringify(connection))void refresh(true);};parent?.append(b);return b;}
+ // File and table changes refresh explicitly. Comparing settings must not
+ // serialize the data behind every field on each navigation click.
+ const settingsKey=c=>JSON.stringify(c,(key,value)=>['rows','rawRows','stored'].includes(key)&&typeof value==='object'?undefined:value);
+ function button(text,fn,parent){const b=node('button',text);b.type='button';b.onclick=async()=>{const before=settingsKey(connection);await fn();if(dialog.open&&before!==settingsKey(connection))void refresh(true);};parent?.append(b);return b;}
  function error(e){$('.dbm-error').textContent=e?.message||'';}
  function input(label,value,change,type='text',choices){const wrap=node('label',label),control=node(choices?'select':'input');if(choices){for(const choice of choices){const option=node('option',Array.isArray(choice)?choice[1]:choice);option.value=Array.isArray(choice)?choice[0]:choice;control.append(option);}}else control.type=type;if(type==='checkbox')control.checked=!!value;else control.value=value??'';const update=()=>{if(control.disabled||!control.checkValidity())return;change(type==='checkbox'?control.checked:control.value);void refresh(true);};control.onchange=update;if(!choices&&type!=='checkbox')control.oninput=update;wrap.append(control);return wrap;}
  function nameDialog(title,initial,onSave){const d=node('dialog');d.className='dbm-prompt';d.innerHTML='<form><h3></h3><label>Name<input required></label><p role="alert"></p><footer><button type="button">Cancel</button><button>OK</button></footer></form>';d.querySelector('h3').textContent=title;d.querySelector('input').value=initial;d.querySelector('[type=button]').onclick=()=>d.close();d.querySelector('form').onsubmit=async e=>{e.preventDefault();try{await onSave(d.querySelector('input').value.trim());d.close();}catch(err){d.querySelector('[role=alert]').textContent=err.message;}};d.onclose=()=>d.remove();document.body.append(d);d.showModal();}
@@ -20,21 +23,45 @@
   d.close=cancel;d.querySelector('[type=button]').onclick=cancel;d.querySelector('form').onsubmit=e=>{e.preventDefault();if(!d.querySelector('form').checkValidity())return;finish({password:input.value,userName:identity?identity.value.trim():userName});};d.oncancel=e=>{e.preventDefault();cancel();};d.onclose=cancel;
   document.body.append(d);d.showModal();(identity||input).focus();
  });}
- async function rereadSource(draft,token){
-  if(!draft.sourcePath&&!draft.providerOptions)return draft;
+ // The fields that lost this column of the connection and wait for it.
+ const waitingFields=column=>Object.entries(editing.data_sources||{}).filter(([,source])=>source?.type==='database-missing'&&source.connectionId===connection.id&&(source.column===column||connection.fieldAliases?.[source.column]===column)).map(([name])=>name);
+ const hasLink=draft=>!!(draft.sourcePath||draft.providerOptions);
+ // chosen: the file is another one, so its tables are the saved ones where it has them and else all of its own.
+ async function rereadSource(draft,token,chosen=false){
+  if(!hasLink(draft))return draft;let saved=true;
   let tables;
   if(window.zebra?.database){
    const config={...(draft.sourcePath?{filePath:draft.sourcePath,options:draft.importOptions||{}}:{}),...(draft.providerOptions||{})};delete config.contractVersion;delete config.selection;
+   if(['odbc','oledb'].includes(draft.type)&&draft.tables?.some(t=>/\$ \(rows \d+-\d+\)$/.test(t.sourceName||t.name)))config.legacyBatchViews=true;
    if(draft.type==='xml'){const ids=draft.providerOptions?.selection?.tableIds||[];const retained=(draft.tables||[]).filter(table=>ids.includes(table.id||table.tableId)&&Array.isArray(table.xmlScalarSegments)&&typeof table.sourceName==='string').map(table=>({name:table.sourceName,segments:table.xmlScalarSegments}));if(retained.length)config.options={...config.options,retainScalarTables:retained};}
+   // A list in XML looks like a list only while it has several records: the reader is told which tables this label uses.
+   if(draft.type==='xml'){const ids=draft.providerOptions?.selection?.tableIds,retained=(draft.tables||[]).filter(table=>(!ids?.length||ids.includes(table.id||table.tableId))&&Array.isArray(table.columns)).map(table=>({name:table.sourceName||table.name,columns:[...table.columns]}));if(retained.length)config.options={...config.options,retainRecordTables:retained};}
    if(!config.integratedSecurity&&(config.requiresPassword||config.promptCredentials)){const promptUserName=!!config.promptCredentials||(['sqlserver','azure-sql'].includes(draft.type)&&!config.userName);const credentials=await requestPassword({promptUserName,userName:config.userName||''});if(credentials===null||token!==sequence||!dialog.open)return null;config.password=credentials.password;if(promptUserName)config.userName=credentials.userName;}delete config.requiresPassword;
    const request={sessionId:'manager-'+Date.now()+'-'+token,generation:token,typeId:draft.type,config};
    releaseProvider();providerRequest=request;
    try{
     if(window.DatabaseTableSelection&&window.zebra.database.inspect){
      const inspected=await window.zebra.database.inspect(request);if(!inspected.ok)throw Error(inspected.error?.message||'Could not inspect the source.');if(token!==sequence||!dialog.open)return null;
-     const selection=window.DatabaseTableSelection.createSelection({database:window.zebra.database});selection.attach(inspected.data,request);const ids=window.DatabaseTableSelection.resolveSavedSelection(draft,inspected.data.tables);selection.select(ids);
-     const output=await selection.materialize();if(!output||token!==sequence||!dialog.open)return null;
-     tables=output.tables.map(table=>{const previous=draft.tables?.find(old=>old.id===(table.id||table.tableId))||draft.tables?.[ids.indexOf(table.id||table.tableId)];return {...table,name:previous?.name||table.name,...(previous?.alias?{alias:previous.alias}:{})};});
+     const selection=window.DatabaseTableSelection.createSelection({database:window.zebra.database});selection.attach(inspected.data,request);const former=chosen&&draft.formerTable&&inspected.data.tables.find(table=>[table.name,window.DatabaseTableSelection.displayName(table)].includes(draft.formerTable));let ids;try{ids=window.DatabaseTableSelection.resolveSavedSelection(chosen?{tables:draft.tables}:draft,inspected.data.tables);}catch(err){if(!chosen)throw err;saved=false;}if(!saved||former&&!ids.includes(former.id)){saved=false;ids=inspected.data.tables.map(table=>table.id);}selection.select(ids);
+     let output;
+     try{ output=await selection.materialize(); }
+     catch(problem){
+       // On a replacement file only, isolate the first readable sheet if the bulk import failed.
+       // Never substitute a different table during a refresh of a saved selection.
+       if(!chosen||saved||ids.length<2||!['excel','sqlite'].includes(draft.type))throw problem;
+       const current=draft.tables?.[draft.tableIndex||0]?.name;
+       const preferred=inspected.data.tables.find(table=>table.name===current);
+       const choices=preferred?[preferred.id,...ids.filter(id=>id!==preferred.id)]:ids;
+       for(const id of choices){
+         if(token!==sequence||!dialog.open)return null;
+         selection.select([id]);
+         try{output=await selection.materialize();ids=[id];break;}catch{}
+       }
+       if(!output)throw problem;
+       draft.partialSelection=true;
+     }
+     if(!output||token!==sequence||!dialog.open)return null;
+     tables=output.tables.map(table=>{const previous=saved&&(draft.tables?.find(old=>old.id===(table.id||table.tableId))||draft.tables?.[ids.indexOf(table.id||table.tableId)]);return {...table,name:previous?.name||table.name,...(previous?.alias?{alias:previous.alias}:{})};});
      const keys=['server','database','driver','dsn','fileDsn','provider','dataSource','udl','userName','integratedSecurity','storeCredentials','promptCredentials','requiresPassword','encrypt','trustServerCertificate'];
      draft.providerOptions={...Object.fromEntries(keys.filter(key=>Object.hasOwn(draft.providerOptions||{},key)).map(key=>[key,draft.providerOptions[key]])),contractVersion:2,selection:{tableIds:ids}};
     }else{
@@ -47,30 +74,59 @@
   }else if(draft.type==='access'&&window.zebra?.reloadAccess){const output=await window.zebra.reloadAccess(draft.sourcePath);if(output.error)throw Error(output.error);tables=output.tables;}
   else throw Error('Save your label and restart Q-Label to refresh this linked file.');
   if(token!==sequence||!dialog.open)return null;
-  const selectedName=draft.tables?.[draft.tableIndex||0]?.name;
-  const index=selectedName?tables.findIndex(table=>table.name===selectedName):0;
+  const selectedName=draft.tables?.[draft.tableIndex||0]?.name,at=name=>name?tables.findIndex(table=>table.name===name):-1;
+  let index=selectedName?at(selectedName):0;
+  // A working current sheet takes precedence over a previous automatic fallback.
+  if(chosen){
+    const former=at(draft.formerTable);
+    const missing=Object.values(editing.data_sources||{}).some(s=>s.type==='database-missing' && s.connectionId===draft.id);
+    if(former>=0){
+      if(index<0||missing)index=former;
+      delete draft.formerTable;
+    }else if(index<0){draft.formerTable||=selectedName;index=0;}
+  }
   if(index<0)throw Error('The selected table no longer exists. Choose a table again.');
   return {...draft,tables,tableIndex:index,rawRows:clone(tables[index].rows)};
  }
- async function refresh(commit=false,reloadSource=false){
-  const previousConnection=connection,previousResult=result;
+ // Lets the user choose a file for this connection. The app reads it, as in the wizard, so the link stays and Refresh reads it again.
+ async function chooseFile(){
+  const token=++sequence,type=connection.type||'text';busy=true;error();$('[data-ok]').disabled=true;
+  const selected=await window.zebra.database.selectFile({typeId:type}).catch(err=>({ok:false,error:err}));if(token!==sequence||!dialog.open)return;
+  if(!selected?.ok){busy=false;$('[data-ok]').disabled=false;if(!selected?.canceled)error(Error(selected?.error?.message||'Could not select the data file.'));return;}
+  await refresh(true,true,{type,sourcePath:selected.filePath,fileName:selected.fileName});
+ }
+ async function refresh(commit=false,reloadSource=false,chosen=null){
+  const previousConnection=connection,previousResult=result,wasDeleted=deleted;if(chosen)deleted=false;
   const token=++sequence;busy=true;error();$('[data-ok]').disabled=true;const selector=$('[data-connection-select]');if(selector)selector.disabled=true;
   try{
    if(deleted){if(commit)await saveResult();return;}
-   let draft=clone(connection);
-   if(reloadSource)draft=await rereadSource(draft,token);
+   let draft=clone(connection);if(chosen){Object.assign(draft,chosen,{sql:''});if(wasDeleted)delete draft.id;}
+   if(reloadSource)draft=await rereadSource(draft,token,!!chosen);
    if(!draft||token!==sequence||!dialog.open)return;
    const output=await DatabaseEngine.query(draft);
-   if(reloadSource&&Object.values(connection.fields||{}).some(column=>!output.columns.includes(column)))throw Error('The source fields changed. Review the table and bound fields before replacing records.');
+   const lost={},back=[];
+   if(chosen||section==='Tables'){
+    draft.fields={...draft.fields};for(const column of output.columns)for(const name of waitingFields(column))draft.fields[name]=column;
+    // As in the wizard: a field that took over a column by its name goes back to its earlier column.
+    for(const [name,source]of Object.entries(editing.data_sources||{})){const former=draft.fieldAliases?.[source?.formerColumn]||source?.formerColumn;if(former==null||!output.columns.includes(former)||!Object.hasOwn(draft.fields,name)&&!(source.type==='database-missing'&&source.connectionId===connection.id))continue;draft.fields[name]=former;back.push(name);}
+    const used=window.SourceModel?.usedFields(editing),columnOfAlias=new Map(Object.entries(draft.fieldAliases||{}).map(([column,alias])=>[alias,column]));
+    // As in the wizard: a field that the label uses waits for its column, and Print names it.
+    for(const [name,column]of Object.entries(draft.fields))if(!output.columns.includes(column)&&(!used||used.has(name)))lost[name]=columnOfAlias.get(column)??column;
+   }else if(reloadSource&&Object.values(connection.fields||{}).some(column=>!output.columns.includes(column)))throw Error('The source fields changed. Review the table and bound fields before replacing records.');
    if(token!==sequence||!dialog.open)return;
+   const partial=draft.partialSelection;delete draft.partialSelection;
    connection=draft;result=output;
-   if(commit)await saveResult();
+   if(commit)await saveResult(lost,back);
+   if(partial)error({message:'Only "'+draft.tables[draft.tableIndex].name+'" was loaded. Use Database Setup Wizard to select other tables.'});
+   else if(chosen&&draft.formerTable&&draft.tables.length>1)error({message:`The file has no table "${draft.formerTable}", so the label now uses "${draft.tables[draft.tableIndex].name}"; you can choose another one in Tables.`});
+   if(reloadSource&&!hasLink(draft))error({message:'This connection has no link to a file, so there is nothing to read again. The label keeps the records it has. Choose the file again to link it.'});
    page=Math.min(page,Math.max(0,result.rows.length-1));
    if(['Fields','Filter','Record Browser'].includes(section)){
     const focused=document.activeElement,controls=[...$('main').querySelectorAll('input,select,textarea')],at=controls.indexOf(focused),start=focused?.selectionStart,end=focused?.selectionEnd;render();
     if(at>=0){const next=$('main').querySelectorAll('input,select,textarea')[at];next?.focus();if(next&&start!=null)try{next.setSelectionRange(start,end);}catch(_){}}
    }
-  }catch(err){if(token===sequence&&dialog.open){connection=previousConnection;result=previousResult;error(err);}}
+   if(chosen&&section==='Connection')render();
+  }catch(err){if(token===sequence&&dialog.open){connection=previousConnection;result=previousResult;deleted=wasDeleted;error(err);}}
   finally{if(token===sequence){busy=false;$('[data-ok]').disabled=false;const selector=$('[data-connection-select]');if(selector)selector.disabled=false;}}
  }
 
@@ -80,7 +136,8 @@
  function render(){const nav=$('nav');nav.replaceChildren();const collection=DatabaseImport.connections.migrate(editing).database_connections;if(collection.length){const chooser=node('select');chooser.dataset.connectionSelect='';chooser.setAttribute('aria-label','Database connection');for(const item of collection){const option=node('option',item.name||item.fileName||item.id);option.value=item.id;chooser.append(option);}chooser.value=connection.id;chooser.disabled=busy;chooser.onchange=()=>{if(busy)return;sequence++;releaseProvider();connection=clone(DatabaseImport.connections.select(editing,chooser.value).database_connection);deleted=false;result=null;section='Connection';render();void refresh(true);};nav.append(chooser);}sections.forEach((name,i)=>{const b=button(name,()=>{section=name;render();if(name==='Record Browser'||name==='Fields')void refresh();},nav);b.dataset.section=name;b.classList.toggle('active',section===name);const icon=node('span');icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">'+glyphs[i]+'</svg>';b.prepend(icon);});const main=$('main');main.replaceChildren();main.append(node('h2',section==='Connection'?'Connection Properties':section));const columns=result?.columns||connection.tables?.[connection.tableIndex||0]?.columns||[];
   if(section==='Connection'){
    main.append(input('Name',connection.name,v=>connection.name=v),node('p','Type: '+(connection.type||'Text / CSV')),node('p','File: '+(connection.fileName||'Embedded records')));
-   const file=node('input');file.type='file';file.accept='.csv,.tsv,.txt,.xml,.json,.xls,.xlsx';file.onchange=async()=>{
+   // Without the main process the file is read here and has no link. With it a connection of a server has no file, only the wizard.
+   const native=typeof window.zebra?.database?.selectFile==='function',hasFile=!!DatabaseImport.types.find(t=>t.id===(connection.type||'text'))?.accept,file=node('input');file.type='file';file.accept='.csv,.tsv,.txt,.xml,.json,.xls,.xlsx';file.onchange=async()=>{
     const f=file.files[0];if(!f)return;const token=++sequence;busy=true;$('[data-ok]').disabled=true;error();
     try{
      const type=/\.xlsx?$/i.test(f.name)?'excel':/\.xml$/i.test(f.name)?'xml':/\.json$/i.test(f.name)?'json':'text';
@@ -91,12 +148,12 @@
      await refresh(true);if(dialog.open)render();
     }catch(e){if(token===sequence&&dialog.open)error(e);}
     finally{if(token===sequence){busy=false;$('[data-ok]').disabled=false;}}
-   };const sourceType=input('Source type',connection.type||'text',()=>{},'text',DatabaseImport.types.map(t=>[t.id,t.name]));sourceType.querySelector('select').disabled=true;sourceType.title='Use Database Setup Wizard to change the source type.';const actions=node('div');actions.className='dbm-actions';actions.append(file);main.append(sourceType,actions);button('Database Setup Wizard…',()=>{original({onComplete:()=>open({onComplete:complete})});},actions);
+   };const sourceType=input('Source type',connection.type||'text',()=>{},'text',DatabaseImport.types.map(t=>[t.id,t.name]));sourceType.querySelector('select').disabled=true;sourceType.title='Use Database Setup Wizard to change the source type.';const actions=node('div');actions.className='dbm-actions';if(!native)actions.append(file);else if(hasFile)button('Choose file…',()=>void chooseFile(),actions);main.append(sourceType,actions);button('Database Setup Wizard…',()=>{original({onComplete:()=>open({onComplete:complete})});},actions);
    button('Create named database connection…',()=>nameDialog('Create Named Database Connection','Connection 1',async name=>{if(!name)throw Error('Enter a name.');const all=clone(settings.namedDatabaseConnections||{});if(Object.hasOwn(all,name))throw Error('A connection with this name already exists.');all[name]=clone(connection);await window.zebra.saveSettings({namedDatabaseConnections:all});settings.namedDatabaseConnections=all;}),actions);
    const names=Object.keys(settings.namedDatabaseConnections||{});if(names.length){const chooser=node('select');names.forEach(name=>chooser.append(Object.assign(node('option',name),{value:name})));main.append(chooser);button('Use named connection',()=>{deleted=false;connection={...clone(settings.namedDatabaseConnections[chooser.value]),id:connection.id};result=null;render();void refresh();},main);}main.append(node('p','Connection settings and imported records are saved in this label. Named connections can be reused by other labels.'));
   }else if(section==='SQL Statement'){const area=node('textarea');area.rows=15;area.value=connection.sql||'SELECT * FROM "'+(connection.tables?.[connection.tableIndex||0]?.alias||connection.tables?.[connection.tableIndex||0]?.name||'Records').replaceAll('"','""')+'"';area.oninput=()=>{connection.sql=area.value;void refresh(true);};area.setAttribute('aria-label','SQL Statement');main.append(area,node('p','Use SELECT, WHERE, JOIN, GROUP BY and ORDER BY. Named parameters use @name and Query Prompts.'));button('Run query',()=>void refresh(true),main);browser(main);
-  }else if(section==='Tables'){(connection.tables||[]).forEach((t,i)=>{const row=node('div');row.className='dbm-row';row.append(input('Table',i===connection.tableIndex,v=>{if(v){connection.tableIndex=i;connection.sql='';render();}},'checkbox'),node('span',t.name),input('Alias',t.alias||'',v=>t.alias=v));main.append(row);});
-  }else if(section==='Fields'){connection.fieldTypes||={};connection.fieldAliases||={};for(const c of connection.tables?.[connection.tableIndex||0]?.columns||columns){const row=node('div');row.className='dbm-row';row.append(node('strong',c),input('Type',connection.fieldTypes[c]||DatabaseEngine.infer(connection.tables[connection.tableIndex||0].rows.map(r=>r[c])),v=>connection.fieldTypes[c]=v,'text',['Text','Integer','Number']),input('Alias',connection.fieldAliases[c]||'',v=>{const old=connection.fieldAliases[c]||c;connection.fieldAliases[c]=v;for(const key of Object.keys(connection.fields||{}))if(connection.fields[key]===old)connection.fields[key]=v||c;}));main.append(row);}main.append(node('h3','Fields bound to label'));for(const c of columns){const key=Object.keys(connection.fields||{}).find(k=>connection.fields[k]===c);main.append(input(c,!!key,on=>{connection.fields||={};if(on){const name=window.DatabaseFieldNames.next([...Object.keys(connection.fields||{}),...Object.keys(editing.data_sources||{})]);connection.fields[name]=c;}else if(key)delete connection.fields[key];},'checkbox'));}
+  }else if(section==='Tables'){(connection.tables||[]).forEach((t,i)=>{const row=node('div');row.className='dbm-row';row.append(input('Table',i===connection.tableIndex,v=>{if(v){connection.tableIndex=i;connection.sql='';delete connection.formerTable;for(const c of t.columns||[]){const column=connection.fieldAliases?.[c]||c;for(const name of waitingFields(column))connection.fields[name]=column;}render();}},'checkbox'),node('span',t.name),input('Alias',t.alias||'',v=>t.alias=v));main.append(row);});
+  }else if(section==='Fields'){connection.fieldTypes||={};connection.fieldAliases||={};for(const c of connection.tables?.[connection.tableIndex||0]?.columns||columns){const row=node('div');row.className='dbm-row';row.append(node('strong',c),input('Type',connection.fieldTypes[c]||DatabaseEngine.fieldType(connection.tables[connection.tableIndex||0],c,connection.sql),v=>connection.fieldTypes[c]=v,'text',['Text','Integer','Number']),input('Alias',connection.fieldAliases[c]||'',v=>{const old=connection.fieldAliases[c]||c;connection.fieldAliases[c]=v;for(const key of Object.keys(connection.fields||{}))if(connection.fields[key]===old)connection.fields[key]=v||c;}));main.append(row);}main.append(node('h3','Fields bound to label'));for(const c of columns){const key=Object.keys(connection.fields||{}).find(k=>connection.fields[k]===c);main.append(input(c,!!key,on=>{connection.fields||={};if(on){const waiting=waitingFields(c);for(const name of waiting)connection.fields[name]=c;if(waiting.length)return;const name=window.DatabaseFieldNames.next([...Object.keys(connection.fields||{}),...Object.keys(editing.data_sources||{})]);connection.fields[name]=c;}else if(key)delete connection.fields[key];},'checkbox'));}
   }else if(section==='Sort Order'){connection.sort||=[];const available=node('div');available.className='dbm-row';const select=node('select');columns.forEach(c=>select.append(Object.assign(node('option',c),{value:c})));available.append(select);button('Add sort field',()=>{if(select.value&&!connection.sort.some(s=>s.field===select.value)){connection.sort.push({field:select.value,descending:false});render();}},available);main.append(available);connection.sort.forEach((s,i)=>{const row=node('div');row.className='dbm-row';row.draggable=true;row.ondragstart=e=>e.dataTransfer.setData('text/plain',String(i));row.ondragover=e=>e.preventDefault();row.ondrop=e=>{e.preventDefault();const from=Number(e.dataTransfer.getData('text/plain'));if(!Number.isInteger(from)||from<0||from>=connection.sort.length)return;const [entry]=connection.sort.splice(from,1);connection.sort.splice(i,0,entry);render();void refresh(true);};row.append(node('strong',s.field),input('Order',s.descending?'desc':'asc',v=>s.descending=v==='desc','text',[['asc','Ascending'],['desc','Descending']]));button('↑',()=>{if(i){[connection.sort[i-1],connection.sort[i]]=[s,connection.sort[i-1]];render();}},row);button('↓',()=>{if(i<connection.sort.length-1){[connection.sort[i+1],connection.sort[i]]=[s,connection.sort[i+1]];render();}},row);button('Remove',()=>{connection.sort.splice(i,1);render();},row);main.append(row);});
   }else if(section==='Filter'){connection.filter||={mode:'and',ignoreCase:true,conditions:[]};const filter=connection.filter;main.append(input('Match',filter.mode,v=>filter.mode=v,'text',[['and','All conditions (AND)'],['or','Any condition (OR)']]),input('Ignore case',filter.ignoreCase!==false,v=>filter.ignoreCase=v,'checkbox'));filter.conditions.forEach((c,i)=>{const row=node('div');row.className='dbm-row';row.append(input('Field',c.field,v=>c.field=v,'text',columns),input('Operator',c.operator,v=>c.operator=v,'text',[['eq','Equals'],['ne','Does not equal'],['gt','Greater than'],['gte','At least'],['lt','Less than'],['lte','At most'],['contains','Contains'],['starts','Starts with'],['ends','Ends with'],['isEmpty','Is empty'],['isNotEmpty','Is not empty']]),input('Value',c.value,v=>c.value=v),input('Query prompt (optional)',c.prompt||'',v=>c.prompt=v));button('Remove',()=>{filter.conditions.splice(i,1);render();},row);main.append(row);});button('+ Condition',()=>{filter.conditions.push({field:columns[0],operator:'eq',value:''});render();},main);button('Clear Filter',()=>{filter.conditions=[];render();void refresh();},main);button('Query Prompts…',prompts,main);browser(main);
   }else if(section==='Options'){main.append(input('Limit number of rows',connection.limitEnabled,v=>connection.limitEnabled=v,'checkbox'),input('Maximum rows',connection.limit||10000,v=>connection.limit=Number(v),'number'));
@@ -108,8 +165,9 @@
  function close(){sequence++;releaseProvider();cancelCredentials?.();dialog.close();}
  dialog.addEventListener('close',()=>{if(dialog.open)return;sequence++;busy=false;releaseProvider();cancelCredentials?.();});
  $('[data-close]').onclick=()=>void finish();dialog.addEventListener('cancel',event=>{event.preventDefault();void finish();});
- $('[data-help]').onclick=()=>{const d=node('dialog');d.className='dbm-prompt';d.append(node('h3','Database Setup Help'),node('p','Choose a source with the wizard. Tables and fields support aliases and types. SQL and Query Prompts select records; sorting, filters and limits apply before Records Per Item. Record Browser searches results. Valid changes refresh bound label fields immediately; use Undo to restore a previous label state. Named connections store an embedded snapshot for reuse. Refresh reloads a linked source when its provider is available, or reprocesses embedded records. Locally uploaded files are embedded snapshots; choose the file again to replace them. Export/Import transfer a connection JSON file.'));button('Close',()=>d.close(),d);d.onclose=()=>d.remove();document.body.append(d);d.showModal();};
- async function saveResult(){if(deleted&&!DatabaseImport.connections.migrate(editing).database_connections.some(c=>c.id===connection.id))return;const previous=editing;readEditorIntoDraft();const updated=deleted?DatabaseImport.connections.remove(editing,connection.id):DatabaseEngine.bind(editing,connection,result);if(JSON.stringify(updated)===JSON.stringify(editing))return;const previousDirty=typeof editorDirty==='undefined'?null:editorDirty;const previousUndo=typeof undoStack==='undefined'?null:clone(undoStack),previousRedo=typeof redoStack==='undefined'?null:clone(redoStack);pushSnapshot();editing=updated;if(typeof editorDirty!=='undefined')editorDirty=true;try{await persistEditor(undefined,{throwOnFailure:true});}catch(e){if(editing===updated){editing=previous;if(previousDirty!==null)editorDirty=previousDirty;if(previousUndo!==null)undoStack=previousUndo;if(previousRedo!==null)redoStack=previousRedo;if(typeof updateUndoButtons==='function')updateUndoButtons();}throw e;}if(deleted&&editing.database_connection){connection=clone(editing.database_connection);deleted=false;result={rows:connection.rows||[],columns:[...new Set((connection.rows||[]).flatMap(row=>Object.keys(row)))]};render();}else if(!deleted)connection=clone(editing.database_connection);touchEditor();lastValueNames='';renderEditorValues();window.DataSourcesUI?.render();updateEditorPreview();}
+ $('[data-help]').onclick=()=>{const d=node('dialog');d.className='dbm-prompt';d.append(node('h3','Database Setup Help'),node('p','Choose a source with the wizard. Tables and fields support aliases and types. SQL and Query Prompts select records; sorting, filters and limits apply before Records Per Item. Record Browser searches results. Valid changes refresh bound label fields immediately; use Undo to restore a previous label state. Named connections store an embedded snapshot for reuse. Refresh reloads a linked source when its provider is available, or reprocesses embedded records. A connection without a link to its file only has the records in the label; choose the file on the Connection page to link it. Export/Import transfer a connection JSON file.'));button('Close',()=>d.close(),d);d.onclose=()=>d.remove();document.body.append(d);d.showModal();};
+ // lost: {field: column} of the fields that keep their place on the label although the chosen file has no such column. back: the fields that have their earlier column again.
+ async function saveResult(lost={},back=[]){if(deleted&&!DatabaseImport.connections.migrate(editing).database_connections.some(c=>c.id===connection.id))return;const previous=editing;readEditorIntoDraft();const updated=deleted?DatabaseImport.connections.remove(editing,connection.id):DatabaseEngine.bind(editing,connection,result);for(const name of back)delete updated.data_sources[name]?.formerColumn;for(const [name,column]of Object.entries(lost)){const source={...editing.data_sources?.[name],category:'Database Fields',type:'database-missing',column,connectionId:connection.id??updated.database_connection.id,rows:[],missingReason:`The chosen file has no column "${column}".`};delete source.stored;delete source.asShown;updated.data_sources[name]=source;}if(DatabaseImport.connections.storage?.equal(updated,editing)??(JSON.stringify(updated)===JSON.stringify(editing)))return;const previousDirty=typeof editorDirty==='undefined'?null:editorDirty;const previousUndo=typeof undoStack==='undefined'?null:clone(undoStack),previousRedo=typeof redoStack==='undefined'?null:clone(redoStack);pushSnapshot();editing=updated;if(typeof editorDirty!=='undefined')editorDirty=true;try{await persistEditor(undefined,{throwOnFailure:true});}catch(e){if(editing===updated){editing=previous;if(previousDirty!==null)editorDirty=previousDirty;if(previousUndo!==null)undoStack=previousUndo;if(previousRedo!==null)redoStack=previousRedo;if(typeof updateUndoButtons==='function')updateUndoButtons();}throw e;}if(deleted&&editing.database_connection){connection=clone(editing.database_connection);deleted=false;result={rows:connection.rows||[],columns:[...new Set((connection.rows||[]).flatMap(row=>Object.keys(row)))]};render();}else if(!deleted)connection=clone(editing.database_connection);touchEditor();lastValueNames='';renderEditorValues();window.DataSourcesUI?.render();updateEditorPreview();}
  async function finish(){++sequence;busy=true;$('[data-ok]').disabled=true;try{if(!deleted)result=await DatabaseEngine.query(connection);await saveResult();close();complete?.();}catch(e){error(e);}finally{busy=false;$('[data-ok]').disabled=false;}}
  $('[data-ok]').onclick=finish;
  const tools=$('.dbm-tools');for(const [title,path,fn]of [['Add connection','M12 4v16M4 12h16',()=>{original({mode:'add',onComplete:()=>open({onComplete:complete})});}],['Delete connection','m5 5 14 14M19 5 5 19',()=>{deleted=true;connection.tables=[];connection.rows=[];connection.fields={};result={rows:[],columns:[]};error({message:'Choose a new source with Add connection.'});}],['Refresh','M20 8a8 8 0 1 0 0 8M20 3v5h-5',()=>void refresh(true,true)],['Export connection','M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4',async()=>{try{const r=await window.zebra.saveFile({defaultName:(connection.name||'connection')+'.json',content:JSON.stringify({format:'ZebraBarConnection',version:1,connection},null,2)});if(r?.error)throw Error(r.error);}catch(e){error(e);}}],['Import connection','M12 17V4m-5 5 5-5 5 5M4 17v4h16v-4',()=>{const file=node('input');file.type='file';file.accept='.json';file.onchange=async()=>{try{const value=JSON.parse(await file.files[0].text());if(value.format!=='ZebraBarConnection'||!value.connection?.tables?.length)throw Error('Choose a ZebraBar connection JSON file.');await DatabaseEngine.query(value.connection);deleted=false;connection={...clone(value.connection),id:connection.id};render();void refresh(true);}catch(e){error(e);}};file.click();}]]){const b=button('',fn,tools);b.title=title;b.setAttribute('aria-label',title);b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="'+path+'"/></svg>';}

@@ -6,7 +6,7 @@ const path = require('path');
 const { execFile } = require('child_process');
 const { buildLabel } = require('./lib/render');
 const { sendNetwork, sendUSBWindows, sendUSBUnix, sendWindowsPrinterByName } = require('./lib/print');
-const { startServer, startWatch } = require('./lib/server');
+const { startServer, startWatch, adoptForJob } = require('./lib/server');
 
 const TEMPLATES_DIR = path.join(__dirname, 'templates');
 
@@ -68,12 +68,12 @@ function parseArgs(argv) {
 function loadTemplate(nameOrPath) {
   let file = nameOrPath;
   if (!fs.existsSync(file)) {
-    file = path.join(TEMPLATES_DIR, nameOrPath.endsWith('.json') ? nameOrPath : `${nameOrPath}.json`);
+    file = path.join(TEMPLATES_DIR, /\.(json|qlabel)$/i.test(nameOrPath) ? nameOrPath : `${nameOrPath}.json`);
   }
   if (!fs.existsSync(file)) {
     throw new Error(`Template non trovato: ${nameOrPath} (cercato anche in ${TEMPLATES_DIR})`);
   }
-  return JSON.parse(fs.readFileSync(file, 'utf8'));
+  return require('./lib/database/record-storage').unpackProject(JSON.parse(fs.readFileSync(file, 'utf8')));
 }
 
 function loadDataList(args) {
@@ -149,6 +149,7 @@ async function sendZpl(buffer, args) {
 async function cmdPrint(args) {
   if (!args.template) throw new Error('Manca --template <nome-o-file>');
   const template = loadTemplate(args.template);
+  adoptForJob(template);
   const dataList = loadDataList(args);
   const copies = args.copies ? Number(args.copies) : 1;
   if(template.dataSourceSchemaVersion===1){

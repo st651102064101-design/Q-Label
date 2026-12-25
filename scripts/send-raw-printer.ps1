@@ -47,7 +47,7 @@ public class RawPrinterHelper {
     [DllImport("winspool.Drv", EntryPoint = "WritePrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
     public static extern bool WritePrinter(IntPtr hPrinter, IntPtr pBytes, Int32 dwCount, out Int32 dwWritten);
 
-    public static bool SendBytesToPrinter(string printerName, byte[] bytes, out string error) {
+    public static bool SendFileToPrinter(string printerName, string filePath, out string error) {
         IntPtr hPrinter;
         error = "";
         DOCINFOA di = new DOCINFOA();
@@ -69,23 +69,32 @@ public class RawPrinterHelper {
                     error = "StartPagePrinter fallito. Codice: " + Marshal.GetLastWin32Error();
                     return false;
                 }
-                IntPtr pUnmanagedBytes = Marshal.AllocHGlobal(bytes.Length);
                 try {
-                    Marshal.Copy(bytes, 0, pUnmanagedBytes, bytes.Length);
-                    int written;
-                    int totalWritten = 0;
-                    while (totalWritten < bytes.Length) {
-                        success = WritePrinter(hPrinter, IntPtr.Add(pUnmanagedBytes, totalWritten), bytes.Length - totalWritten, out written);
-                        if (!success) { error = "WritePrinter fallito. Codice: " + Marshal.GetLastWin32Error(); break; }
-                        if (written <= 0) { success = false; error = "La stampante non ha accettato altri dati."; break; }
-                        totalWritten += written;
+                    using (var input = System.IO.File.OpenRead(filePath)) {
+                        byte[] bytes = new byte[1024 * 1024];
+                        IntPtr block = Marshal.AllocHGlobal(bytes.Length);
+                        try {
+                            int count;
+                            while ((count = input.Read(bytes, 0, bytes.Length)) > 0) {
+                                Marshal.Copy(bytes, 0, block, count);
+                                int offset = 0;
+                                while (offset < count) {
+                                    int written;
+                                    if (!WritePrinter(hPrinter, IntPtr.Add(block, offset), count - offset, out written) || written <= 0) {
+                                        error = "WritePrinter failed: " + Marshal.GetLastWin32Error();
+                                        return false;
+                                    }
+                                    offset += written;
+                                }
+                                success = true;
+                            }
+                        } finally { Marshal.FreeHGlobal(block); }
                     }
                 } finally {
-                    Marshal.FreeHGlobal(pUnmanagedBytes);
+                    if (!EndPagePrinter(hPrinter)) { success = false; error = "EndPagePrinter failed"; }
                 }
-                EndPagePrinter(hPrinter);
             } finally {
-                EndDocPrinter(hPrinter);
+                if (!EndDocPrinter(hPrinter)) { success = false; error = "EndDocPrinter failed"; }
             }
         } finally {
             ClosePrinter(hPrinter);
@@ -97,12 +106,12 @@ public class RawPrinterHelper {
 
 Add-Type -TypeDefinition $code -Language CSharp
 
-$bytes = [System.IO.File]::ReadAllBytes($FilePath)
+$size = (Get-Item -LiteralPath $FilePath).Length
 $err = ""
-$ok = [RawPrinterHelper]::SendBytesToPrinter($PrinterName, $bytes, [ref]$err)
+$ok = [RawPrinterHelper]::SendFileToPrinter($PrinterName, $FilePath, [ref]$err)
 
 if (-not $ok) {
     Write-Error "Invio fallito a stampante '$PrinterName': $err"
     exit 1
 }
-Write-Output "OK: inviati $($bytes.Length) byte a '$PrinterName'."
+Write-Output "OK: inviati $size byte a '$PrinterName'."

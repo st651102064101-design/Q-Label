@@ -3,10 +3,11 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {JSDOM}=require('jsdom');
-function setup(t){
+function setup(t,library=require('../gui/own-template-library')){
  const dom=new JSDOM('<!doctype html><body></body>',{runScripts:'dangerously',pretendToBeVisual:true});t.after(()=>dom.window.close());
  const w=dom.window;w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};
- w.QLabelTemplateLibraryCatalog={templates:Array.from({length:480},(_,i)=>({id:String(i),name:'Template '+i,description:'Description',industry:i%2?'Retail':'Automotive',source:'cloud',thumbnail_url:'https://example.test/preview.png'})),page_size:50};
+ w.QLabelOwnTemplateLibrary=library;
+ w.QLabelTemplateLibraryCatalog={templates:library.templates.map(item=>({...item,id:'cloud:'+item.id,source:'cloud',thumbnail_url:'https://example.test/preview.png'}))};
  const standards=require('../gui/assets/template-browser/filters/standards.json');
  const industries=require('../gui/assets/template-browser/filters/industries.json');
  const shapes=require('../gui/assets/template-browser/filters/shapes.json');
@@ -19,76 +20,76 @@ function setup(t){
  w.eval(fs.readFileSync(require.resolve('../gui/template-browser-filter-catalog'),'utf8'));
  w.eval(fs.readFileSync(require.resolve('../gui/template-browser'),'utf8'));w.openTemplateBrowser();return {w,d:w.document.querySelector('dialog')};
 }
-test('Add Filter uses Q LABEL category tabs and filters industry tiles immediately',async t=>{
- const {w,d}=setup(t);w.prompt=()=>{throw Error('prompt must not be used');};d.querySelector('#tbAddFilter').click();
- await new Promise(resolve=>setImmediate(resolve));
- const modal=w.document.querySelector('.tb-filter-dialog');assert.ok(modal);assert.deepEqual([...modal.querySelectorAll('[role=tab]')].map(x=>x.textContent.trim()),['Standards and Technology','Industries','Shapes and Orientation']);
- assert.match(modal.querySelector('.tb-filter-tab-icon')?.src,/assets\/template-browser\/tab-icons\/standards\.svg/i);
- assert.match(modal.querySelector('.tb-filter-option-image')?.src,/assets\/template-browser\/item-icons\/aiag\.svg/i);
- assert.doesNotMatch(modal.textContent,/bartendercloud|BarTender|Template Manager/i);
- modal.querySelector('[data-filter-category="Industries"]').click();
- const retail=modal.querySelector('[data-filter-value="Retail"]');assert.ok(retail);retail.click();
- assert.match(d.querySelector('#tbStatus').textContent,/240 templates/);assert.equal(d.querySelector('.tb-tag').textContent,'Retail');assert.equal(w.document.querySelector('.tb-filter-dialog'),null,'choosing a filter closes the dialog');const chip=d.querySelector('.tb-chip');assert.equal(chip.querySelector('span:not(.tb-chip-icon):not(.tb-chip-x)').textContent,'Retail');assert.match(chip.querySelector('img').src,/item-icons\/retail\.svg/i);chip.click();assert.match(d.querySelector('#tbStatus').textContent,/480 templates/);
+// v0.1803 retired the external catalog. Test the installed library and keep
+// legacy metadata checks separate so a passing search never requires a network.
+function search(w,d,term){
+ const input=d.querySelector('#tbSearch');
+ input.value=term;input.dispatchEvent(new w.Event('input',{bubbles:true}));
+ return [...d.querySelectorAll('.tb-card')];
+}
+test('industry search filters immediately and the packaged category metadata stays local',async t=>{
+ const {w,d}=setup(t), filters=w.QLabelTemplateBrowserFilters;
+ const data=await filters.loadCategories();
+ assert.deepEqual(Object.keys(data),['Standards and Technology','Industries','Shapes and Orientation']);
+ assert.match(filters.filterCategoryIconUrl('Standards and Technology'),/tab-icons\/standards\.svg$/);
+ assert.match(filters.filterItemIconUrl('','AIAG'),/item-icons\/aiag\.svg$/);
+ assert.match(filters.filterItemIconUrl('','Retail'),/item-icons\/retail\.svg$/);
+ assert.ok(data.Industries.FilterItems.some(item=>item.Name==='Retail'));
+ assert.equal(d.querySelector('#tbAddFilter'),null);
+ assert.deepEqual(search(w,d,' Retail ').map(c=>c.dataset.id),['qlabel:shelf-3x2']);
+ assert.equal(search(w,d,'').length,w.QLabelOwnTemplateLibrary.templates.length);
 });
-test('the cloud catalog does not repeat an installed copy of the same file',t=>{
- const {w,d}=setup(t);d.close();
- const localId='local:c:\\programdata\\seagull\\printstation\\wwwroot\\templates\\military\\mil-std-130\\a4a label.btw';
- w.QLabelTemplateLibraryCatalog.templates=[
-  {id:'cloud:A4A Label',name:'A4A  Label',description:'Example A4A labels for a part (UII Construct #1) with Data Matrix symbols',industry:'Defense',source:'cloud',cloud_name:'A4A Label',btw_file_name:'A4A Label.btw',thumbnail_url:'https://bartender-template-s3-storage-gateway.s3.us-west-2.amazonaws.com/TemplateImages/previewLow/A4A+Label.png'},
-  {id:localId,name:'A4A Label',description:'A4A Label (Military)',industry:'Defense',source:'local',relative_path:'C:\\ProgramData\\Seagull\\PrintStation\\wwwroot\\Templates\\Military\\MIL-STD-130\\A4A Label.btw',btw_file_name:'A4A Label.btw',thumbnail_url:''}
- ];
- w.openTemplateBrowser();
+test('a same-name cloud catalog cannot duplicate or replace an installed card',t=>{
+ const {w,d}=setup(t),local=w.QLabelOwnTemplateLibrary.templates;
  const cards=[...d.querySelectorAll('.tb-card')];
- assert.equal(cards.length,1);
- assert.equal(cards[0].dataset.id,'cloud:A4A Label');
- assert.equal(cards[0].querySelector('small').textContent,'Example A4A labels for a part (UII Construct #1) with Data Matrix symbols');
- assert.equal(cards[0].querySelector('.tb-editability').textContent,'Preview only');
- assert.equal(cards[0].querySelector('.tb-thumb img').src,'https://bartender-images-cdn.bartendercloud.com/TemplateImages/previewLow/A4A+Label.png');
+ assert.deepEqual(cards.map(c=>c.dataset.id).sort(),local.map(item=>item.id).sort());
+ for(const item of local){
+   const card=cards.find(c=>c.dataset.id===item.id);
+   assert.equal(card.querySelector('strong').textContent,item.name);
+   assert.equal(card.querySelector('small').textContent,item.description||'');
+   assert.equal(card.querySelector('.tb-thumb img'),null);
+ }
 });
-test('an installed card without one matching cloud preview keeps the text fallback',t=>{
+test('local previews use label geometry and accessible names without image files',t=>{
+ const {w,d}=setup(t);
+ for(const item of w.QLabelOwnTemplateLibrary.templates){
+   const svg=d.querySelector('[data-id="'+item.id+'"] .tb-thumb svg');
+   assert.equal(svg.getAttribute('aria-label'),item.name);
+   assert.equal(svg.getAttribute('viewBox'),'0 0 '+item.width_mm+' '+item.height_mm);
+   assert.equal(svg.getAttribute('role'),'img');
+   assert.equal(svg.querySelector('image'),null);
+   assert.ok(svg.querySelector('rect'));
+ }
+});
+test('legacy S3 URLs normalize to the CDN without loading remote images in the browser',t=>{
+ const {w,d}=setup(t);
+ const url='https://bartender-template-s3-storage-gateway.s3.us-west-2.amazonaws.com/TemplateImages/previewLow/A4A+Label.png';
+ assert.equal(w.QLabelLibraryMedia.normalizeLibraryMediaUrl(url),'https://bartender-images-cdn.bartendercloud.com/TemplateImages/previewLow/A4A+Label.png');
+ assert.equal(d.querySelector('img[src^="https:"],image[href^="https:"]'),null);
+});
+test('no matches disables pagination and cancel closes without choosing an item',async t=>{
  const {w,d}=setup(t);d.close();
- const localId='local:c:\\programdata\\seagull\\printstation\\wwwroot\\templates\\military\\mil-std-130\\a4a label.btw';
- const local={id:localId,name:'A4A Label',description:'A4A Label (Military)',industry:'Defense',source:'local',relative_path:'C:\\ProgramData\\Seagull\\PrintStation\\wwwroot\\Templates\\Military\\MIL-STD-130\\A4A Label.btw',thumbnail_url:''};
- w.QLabelTemplateLibraryCatalog.templates=[
-  {id:'cloud:one',name:'One',industry:'Defense',source:'cloud',cloud_name:'One',btw_file_name:'Shared.btw',thumbnail_url:'https://example.test/one.png'},
-  {id:'cloud:two',name:'Two',industry:'Defense',source:'cloud',cloud_name:'Two',btw_file_name:'Shared.btw',thumbnail_url:'https://example.test/two.png'},
-  {...local,btw_file_name:'Shared.btw'}
- ];
- w.openTemplateBrowser();
- assert.equal([...d.querySelectorAll('.tb-card')].find(item=>item.dataset.id===localId),undefined);
- d.close();
- w.QLabelTemplateLibraryCatalog.templates=[
-  {id:'cloud:other',name:'Other',industry:'Defense',source:'cloud',cloud_name:'Other',btw_file_name:'Other.btw',thumbnail_url:'https://example.test/other.png'},
-  {...local,btw_file_name:'Only.btw'}
- ];
- w.openTemplateBrowser();
- const card=[...d.querySelectorAll('.tb-card')].find(item=>item.dataset.id===localId);
- assert.equal(card.querySelector('.tb-thumb img'),null);
- assert.equal(card.querySelector('.tb-thumb-fallback').textContent,'Label preview');
+ const result=w.openTemplateBrowser(()=>assert.fail('unexpected pick'));
+ assert.equal(search(w,d,'no matching template').length,0);
+ assert.match(d.querySelector('#tbStatus').textContent,/0 - 0, of 0/);
+ for(const id of ['#tbPrev','#tbNext'])assert.equal(d.querySelector(id).disabled,true);
+ d.dispatchEvent(new w.Event('cancel'));d.close('cancel');
+ assert.equal((await result).mode,'cancel');
+ assert.equal(d.open,false);
 });
-test('browser uses the public CDN for protected S3 preview images',t=>{
- const {w,d}=setup(t);d.close();w.QLabelTemplateLibraryCatalog.templates[0].thumbnail_url='https://bartender-template-s3-storage-gateway.s3.us-west-2.amazonaws.com/TemplateImages/previewLow/A4A+Label.png';w.openTemplateBrowser();
- assert.equal(d.querySelector('.tb-thumb img').src,'https://bartender-images-cdn.bartendercloud.com/TemplateImages/previewLow/A4A+Label.png');
-});
-test('filter dialog closes with Escape and no matches remains safe',async t=>{
- const {w,d}=setup(t);d.querySelector('#tbAddFilter').click();await new Promise(resolve=>setImmediate(resolve));const modal=w.document.querySelector('.tb-filter-dialog');
- modal.querySelector('[data-filter-category="Shapes and Orientation"]').click();assert.ok(modal.querySelector('[data-filter-value="Horizontal"]'));
- modal.querySelector('.tb-filter-close').dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert.equal(w.document.querySelector('.tb-filter-dialog'),null);assert.equal(d.open,true);assert.equal(w.document.activeElement,d.querySelector('#tbAddFilter'));
- const search=d.querySelector('#tbSearch');search.value='no matching template';search.dispatchEvent(new w.Event('input'));assert.equal(d.querySelectorAll('.tb-card').length,0);assert.match(d.querySelector('#tbStatus').textContent,/0 - 0/);assert.equal(d.querySelector('#tbNext').disabled,true);
-});
-test('standard, industry, and orientation filters combine across categories',async t=>{
- const {w,d}=setup(t);d.close();w.QLabelTemplateLibraryCatalog.templates=[
-  {id:'h',name:'Code 128 Horizontal',description:'Barcode',industry:'Automotive',width_in:3,height_in:1,source:'cloud'},
-  {id:'v',name:'Data Matrix Vertical',description:'Barcode',industry:'Retail',width_in:1,height_in:3,source:'cloud'}
- ];w.openTemplateBrowser();
- const pick=async(category,value)=>{d.querySelector('#tbAddFilter').click();await new Promise(resolve=>setImmediate(resolve));const modal=w.document.querySelector('.tb-filter-dialog');modal.querySelector(`[data-filter-category="${category}"]`).click();modal.querySelector(`[data-filter-value="${value}"]`).click();assert.equal(w.document.querySelector('.tb-filter-dialog'),null);};
- await pick('Standards and Technology','Code 128');
- await pick('Shapes and Orientation','Horizontal');
- assert.match(d.querySelector('#tbStatus').textContent,/1 templates found/);assert.equal(d.querySelector('.tb-card').dataset.id,'h');
- await pick('Industries','Retail');assert.match(d.querySelector('#tbStatus').textContent,/0 templates found/);
+test('search covers the label name, description, industry and size without changing the catalog',t=>{
+ const library={templates:[
+  {id:'h',name:'Code 128 Horizontal',description:'Barcode',industry:'Automotive',sizes:'3 x 1',source:'qlabel'},
+  {id:'v',name:'Data Matrix Vertical',description:'Barcode',industry:'Retail',sizes:'1 x 3',source:'qlabel'}
+ ]};
+ const {w,d}=setup(t,library);
+ for(const [term,ids] of [['code 128',['h']],['Horizontal',['h']],['retail',['v']],['Barcode',['h','v']],['1 x 3',['v']],['Barcode Automotive',['h']],['Automotive Retail',[]]]){
+   assert.deepEqual(search(w,d,term).map(card=>card.dataset.id),ids,term);
+ }
+ assert.equal(library.templates.length,2);
 });
 test('pagination shows last page, resets scroll and search, and returns selected template once',async t=>{
- const {w,d}=setup(t);assert.equal(d.querySelectorAll('.tb-card').length,50);assert.ok([...d.querySelectorAll('#tbPages button')].some(b=>b.textContent==='10'));
+ const {w,d}=setup(t,{templates:Array.from({length:480},(_,i)=>({id:String(i),name:'Template '+i,source:'qlabel'})),page_size:50});assert.equal(d.querySelectorAll('.tb-card').length,50);assert.ok([...d.querySelectorAll('#tbPages button')].some(b=>b.textContent==='10'));
  d.querySelector('#tbGrid').scrollTop=400;d.querySelector('#tbNext').click();assert.equal(d.querySelector('#tbGrid').scrollTop,0);assert.match(d.querySelector('#tbStatus').textContent,/51 - 100/);
  const search=d.querySelector('#tbSearch');search.value='Template 479';search.dispatchEvent(new w.Event('input'));assert.equal(d.querySelectorAll('.tb-card').length,1);assert.equal(d.querySelector('#tbPrev').disabled,true);
  let picked=0;d.close();const result=w.openTemplateBrowser(()=>picked++);d.querySelector('.tb-card').click();assert.equal(picked,1);assert.equal((await result).item.id,'0');
@@ -98,57 +99,26 @@ test('Label templates keeps scrolling inside the template grid without a dialog 
  assert.match(css,/#templateBrowserDialog\.template-browser-dialog\[[^\]]*\]\s*\{[^}]*overflow:hidden!important/,'the open dialog overrides the global footer scrollbar rule');
  assert.match(css,/#templateBrowserDialog \.tb-grid\{[^}]*overflow:auto/,'the template list remains independently scrollable');
 });
-test('Label templates marks verified editable templates and can show only those cards',t=>{
- const {w,d}=setup(t);d.close();
- const localId='local:c:\\programdata\\seagull\\printstation\\wwwroot\\templates\\military\\mil-std-130\\a4a label.btw';
- w.QLabelTemplateLibraryCatalog.templates=[
-  {id:'cloud:A4A Label',name:'A4A  Label',description:'Cloud copy',industry:'Defense',source:'cloud',cloud_name:'A4A Label',btw_file_name:'A4A Label.btw'},
-  {id:'cloud:Accessory Box',name:'Accessory Box',description:'Retail box',industry:'Retail',source:'cloud',cloud_name:'Accessory Box'},
-  {id:localId,name:'A4A Label',description:'A4A Label (Military)',industry:'Defense',source:'local',relative_path:'C:\\ProgramData\\Seagull\\PrintStation\\wwwroot\\Templates\\Military\\MIL-STD-130\\A4A Label.btw'}
- ];
- w.openTemplateBrowser();
- const cards=[...d.querySelectorAll('.tb-card')];
- assert.equal(cards.length,2);
- assert.equal(cards.find(card=>card.dataset.id===localId),undefined);
- assert.equal(cards.find(card=>card.dataset.id==='cloud:A4A Label').querySelector('.tb-editability').textContent,'Preview only');
- assert.equal(d.querySelector('#tbEditableOnly svg').getAttribute('viewBox'),'0 0 24 24');
- d.querySelector('#tbEditableOnly').click();
- const editable=[...d.querySelectorAll('.tb-card')];
- assert.equal(editable.length,1);
- assert.equal(editable[0].dataset.id,localId);
- assert.equal(editable[0].querySelector('.tb-editability').textContent,'Editable objects');
+test('only verified Q-Label objects receive the editable badge',t=>{
+ const {w,d}=setup(t);
+ for(const card of d.querySelectorAll('.tb-card')){
+  assert.equal(card.querySelector('.tb-editability').dataset.state,'editable');
+  assert.equal(card.querySelector('.tb-editability').textContent,'Editable objects');
+ }
+ assert.equal(d.querySelectorAll('.tb-card').length,w.QLabelOwnTemplateLibrary.templates.length);
+ for(const item of w.QLabelTemplateLibraryCatalog.templates)assert.equal(w.QLabelLibraryEditability.status(item),'preview-only');
 });
-test('an industry filter shows that filter batch without marking a same-name cloud card editable',async t=>{
- const {w,d}=setup(t);d.close();
- const localId='local:c:\\programdata\\seagull\\printstation\\wwwroot\\templates\\military\\mil-std-130\\a4a label.btw';
- w.QLabelTemplateLibraryCatalog.templates=[
-  {id:'cloud:A4A Label',name:'A4A  Label',industry:'Defense',source:'cloud',cloud_name:'A4A Label',btw_file_name:'A4A Label.btw'},
-  {id:localId,name:'A4A Label',industry:'Defense',source:'local',relative_path:'C:\\ProgramData\\Seagull\\PrintStation\\wwwroot\\Templates\\Military\\MIL-STD-130\\A4A Label.btw',btw_file_name:'A4A Label.btw'},
-  {id:'cloud:Accessory Box',name:'Accessory Box',industry:'Retail',source:'cloud',btw_file_name:'Accessory Box.btw'}
- ];
- w.openTemplateBrowser();
- assert.equal(d.querySelector('#tbBatch').hidden,true);
- d.querySelector('#tbAddFilter').click();
- await new Promise(resolve=>setImmediate(resolve));
- let modal=w.document.querySelector('.tb-filter-dialog');
- modal.querySelector('[data-filter-category="Industries"]').click();
- modal.querySelector('[data-filter-value="Retail"]').click();
- assert.equal(w.document.querySelector('.tb-filter-dialog'),null);
- assert.match(d.querySelector('#tbBatch').textContent,/Retail batch: 0 editable, 1 preview-only/);
- assert.match(d.querySelector('#tbBatch').textContent,/barcode 1, text 1/);
- assert.equal(d.querySelector('.tb-editability').textContent,'Preview only');
- d.querySelector('.tb-chip').click();
- d.querySelector('#tbAddFilter').click();
- await new Promise(resolve=>setImmediate(resolve));
- modal=w.document.querySelector('.tb-filter-dialog');
- modal.querySelector('[data-filter-category="Industries"]').click();
- modal.querySelector('[data-filter-value="Defense"]').click();
- assert.match(d.querySelector('#tbBatch').textContent,/Defense batch: 0 editable, 1 preview-only/);
- assert.match(d.querySelector('#tbBatch').textContent,/stays preview-only until its own file hash matches/);
- const defenseCards=[...d.querySelectorAll('.tb-card')];
- assert.equal(defenseCards.length,1);
- assert.equal(defenseCards[0].dataset.id,'cloud:A4A Label');
- assert.equal(defenseCards[0].querySelector('.tb-editability').textContent,'Preview only');
+test('industry batches preserve preview-only status for a cloud namesake',t=>{
+ const {w,d}=setup(t),batches=w.QLabelIndustryBatches;
+ const [installed]=search(w,d,'Retail');
+ const cloud=w.QLabelTemplateLibraryCatalog.templates.find(item=>item.industry==='Retail');
+ assert.equal(installed.querySelector('strong').textContent,cloud.name);
+ const rows=[{...cloud,btw_file_name:'A4A Label.btw'}];
+ const counts=batches.summarize(rows,w.QLabelLibraryEditability.status);
+ assert.equal(counts.preview,1);assert.equal(counts.editable,0);
+ assert.match(batches.sentence(['Retail'],counts),/Retail batch: 0 editable, 1 preview-only/);
+ assert.notEqual(installed.dataset.id,cloud.id);
+ assert.equal(search(w,d,'Defense').length,0);
 });
 test('Label templates dialog and Q LABEL product icon use green brand colors',t=>{
  const {d}=setup(t),css=d.ownerDocument.querySelector('style').textContent,svg=fs.readFileSync(require.resolve('../build/icon.svg'),'utf8');

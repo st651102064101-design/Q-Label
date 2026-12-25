@@ -45,7 +45,7 @@ test('Data Edit opens existing text with visible content and click caret placeme
   assert.match(block,/if\(clickToType\)\{[\s\S]*clearDataEditSelection\(\)/);
   assert.match(block,/dataEditEscapeToSelect=true/);
   assert.match(block,/dataEditEscapeToSelect[\s\S]*returnToSelectAfterDataEdit/);
-  assert.match(block,/else window\.CanvasHomeTools\?\.syncButtons/);
+  assert.match(block,/else if\(clickToType\)window\.CanvasHomeTools\?\.syncButtons/);
   assert.match(block,/const useNativeCaret=nativeMultiline/);
 });
 

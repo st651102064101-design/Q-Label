@@ -335,6 +335,7 @@
 
   function onKeyDown(event) {
     syncAltHeld(event);
+    if (!active && !event.altKey && event.key !== 'Alt') return;
     if (blocked()) {
       if (active) clear();
       return;

@@ -13,7 +13,7 @@
   let draft,index,page,generation=0,sourceSession=null,sourceEditor=null,sourceState={},documentDraft=null,sourceStates={},propertyPageEditor=null;
   document.addEventListener('measurement-unit-changed',()=>{if(dialog.open&&draft)render();});
   function sourceCandidate(){
-    const document=sourceSession?sourceSession.draft:documentDraft?documentDraft.getDocument():structuredClone(editing);
+    const document=sourceSession?sourceSession.draft:documentDraft?documentDraft.getDocument():(window.DatabaseImport?.connections?.storage?.clone||structuredClone)(editing);
     document.elements[index]=structuredClone(draft);window.SourceModel?.reconcileInPlace(document);return document;
   }
   function ensureSourceSession(){
@@ -264,7 +264,7 @@
     if(!dialog.open||!form.reportValidity())return false;
     if(canvasStructure()!==observedCanvasStructure){syncDeletedCanvasObjects();return false;}
     try{
-      const at=index,structure=canvasStructure(),tpl=sourceCandidate();if(JSON.stringify(tpl)===lastCommitted)return true;
+      const at=index,structure=canvasStructure(),tpl=sourceCandidate();if((window.DatabaseImport?.connections?.storage?.text||JSON.stringify)(tpl)===lastCommitted)return true;
       const conflict=window.ObjectNames?.firstConflict(tpl.elements);
       if(conflict){error.textContent=conflict.message;if(showAlerts)window.ObjectNames.showAlert(document,conflict.name);return false;}
       const data=sampleData(tpl),object=tpl.elements[at];
@@ -273,18 +273,18 @@
       if(revision!==liveRevision||!dialog.open||at!==index||structure!==canvasStructure())return false;
       window.ObjectData.resolve(object,data,true);window.LabelPreview.computeBoxes({...tpl,elements:[object]},data);
       documentDraft?.replaceDocument(tpl);pushSnapshot();editing=tpl;observedCanvasStructure=canvasStructure();draft=structuredClone(object);
-      refreshEditorUI();lastCommitted=JSON.stringify(sourceCandidate());touchEditor();updateUndoButtons();void persistEditor();error.textContent='';return true;
+      refreshEditorUI();lastCommitted=(window.DatabaseImport?.connections?.storage?.text||JSON.stringify)(sourceCandidate());touchEditor();updateUndoButtons();void persistEditor();error.textContent='';return true;
     }catch(e){if(revision===liveRevision&&dialog.open)error.textContent=e.message;return false;}
   }
   const close=async()=>{await apply(++liveRevision);dialog.close();};
   let syncingCanvasDeletion=false;
-  const canvasStructure=()=>JSON.stringify([editing?.sourceDocumentId,editing?.name,editing?.template_page_active,editing?.design_active,editing?.sourceDefinitions,(editing?.elements||[]).map(object=>[object.id,object.type,object.label,object.enabled,object.dataSourceRefs,object.text,object.barcode_spec])]);
+  const canvasStructure=()=>(window.DatabaseImport?.connections?.storage?.text||JSON.stringify)([editing?.sourceDocumentId,editing?.name,editing?.template_page_active,editing?.design_active,editing?.sourceDefinitions,(editing?.elements||[]).map(object=>[object.id,object.type,object.label,object.enabled,object.dataSourceRefs,object.text,object.barcode_spec])]);
   let observedCanvasStructure;
   function syncDeletedCanvasObjects(){
     if(!dialog.open||syncingCanvasDeletion||!editing)return;
     const structure=canvasStructure();if(structure===observedCanvasStructure)return;
     observedCanvasStructure=structure;liveRevision++;generation++;
-    const selectedId=draft?.id,previousIndex=index,fresh=structuredClone(editing);
+    const selectedId=draft?.id,previousIndex=index,fresh=(window.DatabaseImport?.connections?.storage?.clone||structuredClone)(editing);
     propertyPageEditor?.dispose();propertyPageEditor=null;sourceEditor?.dispose();sourceEditor=null;sourceSession?.cancel();sourceSession=null;
     sourceStates={};sourceState={};
     if(!fresh.elements.some(object=>object.enabled!==false)){documentDraft?.cancel();documentDraft=null;dialog.close();return;}
@@ -296,7 +296,7 @@
     // Shapes (ellipse, box, inverse, shape presets) have few settings: their dialog is compact, like the BarTender shape dialog.
     dialog.classList.toggle('object-properties-compact',['ellipse','box','inverse','shape','polygon'].includes(draft.type)||!!draft.shape_preset);
     dialog.querySelector('header strong').textContent=`${draft.shape_preset?draft.label||'Shape':draft.symbol_font?'Symbol':barcodes.includes(draft.type)||draft.barcode_spec?'Barcode':draft.type==='rfid'?'RFID Tags':draft.source_format==='svg'?'SVG':draft.type==='image'?'Picture':draft.type==='text'?'Text':draft.type==='line'?'Line':'Shape'} Properties`;
-    syncingCanvasDeletion=true;try{render();lastCommitted=JSON.stringify(sourceCandidate());}finally{syncingCanvasDeletion=false;}
+    syncingCanvasDeletion=true;try{render();lastCommitted=(window.DatabaseImport?.connections?.storage?.text||JSON.stringify)(sourceCandidate());}finally{syncingCanvasDeletion=false;}
   }
   dialog.querySelector('header button[aria-label="Close"]').onclick=close;
   dialog.addEventListener('change',()=>requestLiveCommit(true));
@@ -319,5 +319,5 @@
   },true);
   document.addEventListener('keydown',event=>{if(event.altKey&&event.key==='Enter'&&!event.target.closest?.('dialog,input,textarea,select,[contenteditable=true]')&&Number.isInteger(editorSel)){event.preventDefault();window.openObjectProperties(editorSel);}});
   document.addEventListener('editor-selection-changed',()=>{if(!dialog.open)return;syncDeletedCanvasObjects();if(!dialog.open||!Number.isInteger(window.editorSel)||window.editorSel===index||!editing?.elements?.[window.editorSel])return;const names=Object.keys(pages(editing.elements[window.editorSel]));switchObject(window.editorSel,names.includes(page)?page:'Object');});
-  window.openObjectProperties=(i,preferredPage)=>{cancelTextClick?.();window.cancelBarcodeHriEditTimer?.();document.getElementById('canvasTextEditor')?.blur();document.getElementById('canvasBarcodeEditor')?.blur();if(!editing?.elements[i])return;if(dialog.open){syncDeletedCanvasObjects();if(dialog.open&&editing?.elements[i]){const names=Object.keys(pages(editing.elements[i]));switchObject(i,preferredPage&&names.includes(preferredPage)?preferredPage:names.includes(page)?page:'Object');}try{dialog.showModal();}catch(_){}return;}readEditorIntoDraft();observedCanvasStructure=canvasStructure();sourceSession?.cancel();sourceSession=null;sourceStates={};sourceState={};documentDraft=window.ObjectPropertiesDocument?window.ObjectPropertiesDocument.createDocumentDraft(editing):null;index=i;draft=documentDraft?documentDraft.getDocument().elements[i]:structuredClone(editing.elements[i]);page=draft.text_markup?'Markup Language':draft.shape_preset?'Shape':draft.symbol_font?'Symbol':barcodes.includes(draft.type)||draft.barcode_spec?'Symbology and Size':draft.type==='image'?draft.source_format==='svg'?'SVG':'Picture':'Object';const pageNames=Object.keys(pages(draft));if(preferredPage&&pageNames.includes(preferredPage))page=preferredPage;dialog.querySelector('header strong').textContent=`${draft.text_markup?'Markup Language Text':draft.shape_preset?draft.label||'Shape':draft.symbol_font?'Symbol':barcodes.includes(draft.type)||draft.barcode_spec?'Barcode':draft.type==='rfid'?'RFID Tags':draft.source_format==='svg'?'SVG':draft.type==='image'?'Picture':draft.type==='text'?'Text':draft.type==='line'?'Line':'Shape'} Properties`;render();lastCommitted=JSON.stringify(sourceCandidate());dialog.showModal();clearInterval(canvasSyncTimer);canvasSyncTimer=setInterval(syncDeletedCanvasObjects,100);};
+  window.openObjectProperties=(i,preferredPage)=>{cancelTextClick?.();window.cancelBarcodeHriEditTimer?.();document.getElementById('canvasTextEditor')?.blur();document.getElementById('canvasBarcodeEditor')?.blur();if(!editing?.elements[i])return;if(dialog.open){syncDeletedCanvasObjects();if(dialog.open&&editing?.elements[i]){const names=Object.keys(pages(editing.elements[i]));switchObject(i,preferredPage&&names.includes(preferredPage)?preferredPage:names.includes(page)?page:'Object');}try{dialog.showModal();}catch(_){}return;}readEditorIntoDraft();observedCanvasStructure=canvasStructure();sourceSession?.cancel();sourceSession=null;sourceStates={};sourceState={};documentDraft=window.ObjectPropertiesDocument?window.ObjectPropertiesDocument.createDocumentDraft(editing):null;index=i;draft=documentDraft?documentDraft.getDocument().elements[i]:structuredClone(editing.elements[i]);page=draft.text_markup?'Markup Language':draft.shape_preset?'Shape':draft.symbol_font?'Symbol':barcodes.includes(draft.type)||draft.barcode_spec?'Symbology and Size':draft.type==='image'?draft.source_format==='svg'?'SVG':'Picture':'Object';const pageNames=Object.keys(pages(draft));if(preferredPage&&pageNames.includes(preferredPage))page=preferredPage;dialog.querySelector('header strong').textContent=`${draft.text_markup?'Markup Language Text':draft.shape_preset?draft.label||'Shape':draft.symbol_font?'Symbol':barcodes.includes(draft.type)||draft.barcode_spec?'Barcode':draft.type==='rfid'?'RFID Tags':draft.source_format==='svg'?'SVG':draft.type==='image'?'Picture':draft.type==='text'?'Text':draft.type==='line'?'Line':'Shape'} Properties`;render();lastCommitted=(window.DatabaseImport?.connections?.storage?.text||JSON.stringify)(sourceCandidate());dialog.showModal();clearInterval(canvasSyncTimer);canvasSyncTimer=setInterval(syncDeletedCanvasObjects,100);};
 })();

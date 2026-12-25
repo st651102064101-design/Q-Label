@@ -76,7 +76,7 @@ test('Excel tools: worksheet selection and cached formula results',async()=>{
 test('JSON tools: nested values, optional fields, malformed or empty input',async()=>{
   const table=(await api.importFile('json',bytes('[{"code":"001","detail":{"label":"Tea"}},{"code":"002"}]')))[0];assert.deepEqual(table.columns,['code','detail.label']);assert.equal(table.rows[0]['detail.label'],'Tea');
   for(const value of ['[]','[1]','{broken'])await assert.rejects(api.importFile('json',bytes(value)));
-  await assert.rejects(api.importFile('text',new Uint8Array(20*1024*1024+1)),/20 MB/);
+  assert.doesNotThrow(()=>api.checkSize('text',20*1024*1024+1));
 });
 test('wizard navigation and field selection reject incomplete or conflicting setup',()=>{
   const state=new api.Wizard();assert.throws(()=>state.next(),/Select/);state.select('text');state.next();assert.throws(()=>state.next(),/Load/);state.load([{name:'Rows',...api.records(expected)}],'products.csv');state.next();state.columns=['sku'];assert.deepEqual(Object.keys(state.finish({prefix:'product_'})),['product_sku']);assert.throws(()=>state.finish({}, {sku:{}}),/already exists/);state.columns=[];assert.throws(()=>state.finish({}),/at least one/);state.back();assert.equal(state.step,1);state.back();state.back();assert.equal(state.step,0);
@@ -132,7 +132,7 @@ test('local file choices remain actionable while prerequisite discovery is pendi
 
 test('retired Excel Online source is not offered in the data source picker',()=>{
  const {w,q,dom}=ui();
- try{w.DatabaseSetupUI.open();assert.equal(q('[data-type=online]'),null);assert.equal(q('[data-type=google-sheets]'),null);assert.equal(q('.db-types').querySelectorAll('button').length,11);}
+ try{w.DatabaseSetupUI.open();assert.equal(q('[data-type=online]'),null);assert.equal(q('[data-type=google-sheets]'),null);assert.deepEqual(Array.from(q('.db-types').querySelectorAll('button'),button=>button.dataset.type),['text','xml','excel','access','sqlite','sqlserver','json','azure-sql','oledb','odbc']);}
  finally{dom.window.close();}
 });
 

@@ -24,7 +24,7 @@ app.on('browser-window-created',(_event,win)=>{
         if(tabs.some(tab=>!tab.querySelector('.template-page-thumbnail svg')))throw Error('A template artwork preview is missing');
         if(tabs.map(tab=>tab.querySelector('.template-page-index')?.textContent).join(',')!=='1,2,3,4')throw Error('Template page numbers are missing');
         if(tabs[0].getAttribute('aria-selected')!=='true'||tabs[0].getAttribute('aria-label')!=='Template 1')throw Error('Active page selection or accessible name is incorrect');
-        if(getComputedStyle(tabs[0]).boxShadow!=='none'||getComputedStyle(tabs[0]).borderLeftColor!=='rgb(79, 70, 229)')throw Error('Selected thumbnail must keep its green border without dark outer shadow rings');
+        if(getComputedStyle(tabs[0]).boxShadow!=='none'||getComputedStyle(tabs[0]).borderLeftColor!=='rgb(22, 163, 74)')throw Error('Selected thumbnail must keep its green border without dark outer shadow rings');
         const plusButton=document.querySelector('.template-page-add-control>button:first-child'),addMenuButton=document.querySelector('.template-page-add-menu-button'),addControl=document.querySelector('.template-page-add-control');
         if(Math.abs(plusButton.getBoundingClientRect().width-57.6)>.15||Math.abs(addMenuButton.getBoundingClientRect().width-32)>.15||Math.abs(addControl.getBoundingClientRect().width-91.2)>.15||Math.abs(addControl.getBoundingClientRect().height-51.2)>.15)throw Error('Split add control has incorrect reference proportions');
         const compactWidth=bar.getBoundingClientRect().width;if(compactWidth>650)throw Error('Four-page filmstrip reserves unused horizontal space: '+compactWidth);

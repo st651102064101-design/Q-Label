@@ -22,44 +22,52 @@
     const result=expressionNode();if(pos!==tokens.length)throw Error('Unsupported native condition operator');return result;
   }
   // Suppression dialog (BarTender style): do not suppress / previous empty / next empty / a data source meets a condition / an expression is true.
-  function suppressionValue(source,text,context){
-    if(source==='@previousDataSource')return context.previousText;
-    if(source==='@nextDataSource')return context.nextText;
-    if(!source)return text;
-    if(context.getNamedValue)return context.getNamedValue(source);
-    if(Object.prototype.hasOwnProperty.call(context.namedValues||{},source))return context.namedValues[source];
+  // Every value is a cell with the text that is seen and its two forms (see source-types.js). context.forms gives them when the label or the record has some.
+  const forms=(cell,value)=>cell?.()??Types.ruleCell(value);
+  function suppressionValue(source,own,context){
+    if(source==='@previousDataSource')return forms(context.forms?.previous,context.previousText);
+    if(source==='@nextDataSource')return forms(context.forms?.next,context.nextText);
+    return source?namedValue(source,context):own();
+  }
+  function namedValue(source,context){
+    if(context.forms)return context.forms.named(source);
+    if(context.getNamedValue)return Types.ruleCell(context.getNamedValue(source));
+    if(Object.prototype.hasOwnProperty.call(context.namedValues||{},source))return Types.ruleCell(context.namedValues[source]);
     throw Error('Suppression source is unavailable: '+source);
   }
   const suppressionNumber=value=>/^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?\s*$/i.test(String(value))?Number(value):NaN;
-  function suppressionCompare(operator,value,expected){
-    const raw=value==null?'':String(value),want=String(expected??''),a=suppressionNumber(raw),b=suppressionNumber(want),numeric=!Number.isNaN(a)&&!Number.isNaN(b);
-    const order=numeric?a-b:raw.localeCompare(want,undefined,{sensitivity:'base'}),equal=numeric?a===b:raw.toUpperCase()===want.toUpperCase();
+  const upper=text=>text.toUpperCase();
+  function suppressionCompare(operator,cell,expected){
+    const want=String(expected??''),order=()=>Types.cellOrder(want,cell,suppressionNumber)??cell.was.localeCompare(want,undefined,{sensitivity:'base'}),either=test=>test(upper(cell.was))||test(upper(cell.also));
+    const equal=()=>{const numbers=Types.cellNumbers(want,cell,suppressionNumber);return Types.sameCell(want,cell.was,cell.also,upper)||!!numbers&&numbers[0]===numbers[1];};
     switch(operator){
-      case 'is-empty':return raw==='';case 'is-not-empty':return raw!=='';
-      case 'equals':return equal;case 'not-equals':return !equal;
-      case 'less':return order<0;case 'less-equal':return order<=0;case 'greater':return order>0;case 'greater-equal':return order>=0;
-      case 'contains':return raw.toUpperCase().includes(want.toUpperCase());case 'not-contains':return !raw.toUpperCase().includes(want.toUpperCase());
-      case 'starts-with':return raw.toUpperCase().startsWith(want.toUpperCase());case 'ends-with':return raw.toUpperCase().endsWith(want.toUpperCase());
+      case 'is-empty':return cell.text==='';case 'is-not-empty':return cell.text!=='';
+      case 'equals':return equal();case 'not-equals':return !equal();
+      case 'less':return order()<0;case 'less-equal':return order()<=0;case 'greater':return order()>0;case 'greater-equal':return order()>=0;
+      case 'contains':return either(text=>text.includes(upper(want)));case 'not-contains':return !either(text=>text.includes(upper(want)));
+      case 'starts-with':return either(text=>text.startsWith(upper(want)));case 'ends-with':return either(text=>text.endsWith(upper(want)));
       default:throw Error('Unknown suppression condition: '+operator);
     }
   }
-  function suppressionCondition(config,text,context){
+  function suppressionCondition(config,own,context){
     const source=config.source||'@previousDataSource';
     if(source==='@previousDataSource'&&context.previousText===undefined||source==='@nextDataSource'&&context.nextText===undefined)return false;
-    return suppressionCompare(config.operator||'is-empty',suppressionValue(source,text,context),config.value);
+    return suppressionCompare(config.operator||'is-empty',suppressionValue(source,own,context),config.value);
   }
   // Small expression language: "text", numbers, Value (this data source), [Name] or {{Name}} (a named data source), = <> < <= > >=, And, Or, Not, ( ).
-  function suppressionExpression(expression,text,context){
+  function suppressionExpression(expression,own,context){
     const source=String(expression||'').trim();if(!source)return false;
     const tokens=[],pattern=/\s*(?:("(?:[^"]|"")*")|(\{\{[^}]+\}\}|\[[^\]]+\])|(<>|<=|>=|=|<|>|\(|\))|([A-Za-z_][A-Za-z0-9_.]*)|([+-]?(?:\d+(?:\.\d*)?|\.\d+)))/y;
     let position=0;while(position<source.length){pattern.lastIndex=position;const match=pattern.exec(source);if(!match||!match[0].trim())throw Error('Unexpected text in the suppression expression near: '+source.slice(position,position+12));position=pattern.lastIndex;
-      if(match[1]!=null)tokens.push({type:'value',value:match[1].slice(1,-1).replace(/""/g,'"')});else if(match[2]!=null)tokens.push({type:'value',value:suppressionValue(match[2].replace(/^\{\{|\}\}$/g,'').replace(/^\[|\]$/g,'').trim(),text,context)??''});
-      else if(match[3]!=null)tokens.push({type:'op',value:match[3]});else if(match[4]!=null){const word=match[4].toLowerCase();if(['and','or','not'].includes(word))tokens.push({type:'op',value:word});else if(word==='value')tokens.push({type:'value',value:text});else if(word==='true'||word==='false')tokens.push({type:'bool',value:word==='true'});else throw Error('Unknown name in the suppression expression: '+match[4]);}
-      else tokens.push({type:'value',value:match[5]});}
+      if(match[1]!=null)tokens.push({type:'value',value:Types.ruleCell(match[1].slice(1,-1).replace(/""/g,'"'))});else if(match[2]!=null)tokens.push({type:'value',value:suppressionValue(match[2].replace(/^\{\{|\}\}$/g,'').replace(/^\[|\]$/g,'').trim(),own,context)});
+      else if(match[3]!=null)tokens.push({type:'op',value:match[3]});else if(match[4]!=null){const word=match[4].toLowerCase();if(['and','or','not'].includes(word))tokens.push({type:'op',value:word});else if(word==='value')tokens.push({type:'value',value:own()});else if(word==='true'||word==='false')tokens.push({type:'bool',value:word==='true'});else throw Error('Unknown name in the suppression expression: '+match[4]);}
+      else tokens.push({type:'value',value:Types.ruleCell(match[5])});}
     let index=0;const peek=()=>tokens[index],take=()=>tokens[index++],isOp=value=>peek()?.type==='op'&&peek().value===value;
-    const truthy=item=>item&&item.type==='bool'?item.value:Boolean(item&&String(item.value).trim()!==''&&!/^false$/i.test(String(item.value)));
+    const truthy=item=>item&&item.type==='bool'?item.value:Boolean(item&&item.value.text.trim()!==''&&!/^false$/i.test(item.value.was));
     function primary(){const item=take();if(!item)throw Error('The suppression expression ends too early');if(item.type==='op'&&item.value==='('){const inner=or();if(!isOp(')'))throw Error('Missing ) in the suppression expression');take();return inner;}if(item.type==='op')throw Error('Unexpected '+item.value+' in the suppression expression');return item;}
-    function compare(){const left=primary();const next=peek();if(next?.type==='op'&&['=','<>','<','<=','>','>='].includes(next.value)){take();const right=primary(),map={'=':'equals','<>':'not-equals','<':'less','<=':'less-equal','>':'greater','>=':'greater-equal'};return {type:'bool',value:suppressionCompare(map[next.value],left.value,right.value)};}return left;}
+    function compare(){const left=primary();const next=peek();if(next?.type==='op'&&['=','<>','<','<=','>','>='].includes(next.value)){take();const right=primary(),map={'=':'equals','<>':'not-equals','<':'less','<=':'less-equal','>':'greater','>=':'greater-equal'},cell=item=>item.type==='bool'?Types.ruleCell(item.value):item.value,[a,b]=[cell(left),cell(right)];
+      // 1000 < [qty] is asked as [qty] > 1000, so the side with two forms is the cell.
+      const turned=a.was===a.also&&b.was!==b.also,operator=turned?next.value.replace(/^[<>](?!>)/,sign=>sign==='<'?'>':'<'):next.value;return {type:'bool',value:suppressionCompare(map[operator],turned?b:a,(turned?a:b).was)};}return left;}
     function not(){if(isOp('not')){take();return {type:'bool',value:!truthy(not())};}return compare();}
     function and(){let left=not();while(isOp('and')){take();const right=not();left={type:'bool',value:truthy(left)&&truthy(right)};}return left;}
     function or(){let left=and();while(isOp('or')){take();const right=and();left={type:'bool',value:truthy(left)||truthy(right)};}return left;}
@@ -69,12 +77,12 @@
     if(node.operator==='not')return !nativeCondition(node.child,context);
     if(node.operator==='or')return nativeCondition(node.left,context)||nativeCondition(node.right,context);
     if(node.source==='@previousDataSource'&&context.previousText===undefined||node.source==='@nextDataSource'&&context.nextText===undefined)return false;
-    let value;if(node.definitionId&&context.getSourceValue)value=context.getSourceValue(node.definitionId);else if(node.source==='@previousDataSource')value=context.previousText;else if(node.source==='@nextDataSource')value=context.nextText;else if(context.getNamedValue)value=context.getNamedValue(node.source);else if(Object.prototype.hasOwnProperty.call(context.namedValues||{},node.source))value=context.namedValues[node.source];else throw Error('Native condition source is unavailable: '+node.source);
-    const raw=value==null?'':String(value),trimmed=raw.trim();
+    let value;if(context.forms&&(node.definitionId||!node.source.startsWith('@')))value=node.definitionId?context.forms.source(node.definitionId):context.forms.named(node.source);else if(context.forms)value=suppressionValue(node.source,null,context);else if(node.definitionId&&context.getSourceValue)value=context.getSourceValue(node.definitionId);else if(node.source==='@previousDataSource')value=context.previousText;else if(node.source==='@nextDataSource')value=context.nextText;else if(context.getNamedValue)value=context.getNamedValue(node.source);else if(Object.prototype.hasOwnProperty.call(context.namedValues||{},node.source))value=context.namedValues[node.source];else throw Error('Native condition source is unavailable: '+node.source);
+    const cell=context.forms?value:Types.ruleCell(value),raw=cell.was,trimmed=raw.trim();
     switch(node.operator){
-      case 'null':return !trimmed;case 'not-null':return !!trimmed;case 'isnullorempty':return raw==='';
+      case 'null':return !cell.text.trim();case 'not-null':return !!cell.text.trim();case 'isnullorempty':return cell.text==='';
       case 'isfalse':case 'istrue':{const falseValue=!trimmed||/^false$/i.test(trimmed)||/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(trimmed)&&Number(trimmed)===0;return node.operator==='isfalse'?falseValue:!falseValue;}
-      case '=':case '<>':{if(/[^\x00-\x7f]/.test(raw))throw Error('Native condition Unicode comparison requires additional collation evidence');const equal=raw.toUpperCase()===node.value.toUpperCase();return node.operator==='='?equal:!equal;}
+      case '=':case '<>':{if(/[^\x00-\x7f]/.test(raw))throw Error('Native condition Unicode comparison requires additional collation evidence');const equal=Types.sameCell(node.value,raw,cell.also,upper);return node.operator==='='?equal:!equal;}
       default:throw Error('Unsupported native condition operator');
     }
   }
@@ -140,24 +148,26 @@
   }
   function applyTransforms(input,configs=[],context={}){
     let result={...input};
+    // The value a number or a rule reads at this step, when the text that runs through the steps is not the only form.
+    const calculated=index=>result.kind==='text'&&context.forms?.value?context.forms.value(index):result.value;
     function nativeValidation(config,rule,number,severity,original,corrected){
       if(!config.nativeValidation?.[rule])return;
       const message={code:'native-validation',nativeNumber:number,severity,original,corrected,message:({2606:'Character filter removed invalid characters',2602:'Minimum number of characters was not met',2604:'Maximum number of characters was exceeded'})[number]};
       if(context.mode==='print')throw Object.assign(new Error(message.message),message);
       result={...result,validationMessages:[...(result.validationMessages||[]),message]};
     }
-    for(const config of configs){if(config.enabled===false)continue;let text=result.text;
+    for(const [index,config] of configs.entries()){if(config.enabled===false)continue;let text=result.text;const own=()=>context.forms?.own?.(index)??Types.ruleCell(text);
       switch(config.kind){
         case 'prefix-suffix':text=String(config.prefix||'')+text+String(config.suffix||'');break;
         case 'suppression':{
           if(config.nativeObjectScope&&!context.objectId)break;
-          let suppress=config.when==='always'||config.when==='empty'&&!text||config.when==='previous-empty'&&context.previousText!==undefined&&!context.previousText||config.when==='next-empty'&&context.nextText!==undefined&&!context.nextText;
-          if(config.mode!==undefined){suppress=config.mode==='previous-empty'?context.previousText!==undefined&&!context.previousText:config.mode==='next-empty'?context.nextText!==undefined&&!context.nextText:config.mode==='condition'?suppressionCondition(config,text,context):config.mode==='expression'?suppressionExpression(config.expression,text,context):false;}
+          const beside=side=>context[side+'Text']!==undefined&&!forms(context.forms?.[side],context[side+'Text']).text;
+          let suppress=config.when==='always'||config.when==='empty'&&!own().text||config.when==='previous-empty'&&beside('previous')||config.when==='next-empty'&&beside('next');
+          if(config.mode!==undefined){suppress=config.mode==='previous-empty'?beside('previous'):config.mode==='next-empty'?beside('next'):config.mode==='condition'?suppressionCondition(config,own,context):config.mode==='expression'?suppressionExpression(config.expression,own,context):false;}
           if(config.when==='native-condition')suppress=nativeCondition(config.condition,context);
           if(config.when==='equals'){
-            let compared=text;
-            if(config.source){if(context.getNamedValue)compared=context.getNamedValue(config.source);else if(Object.prototype.hasOwnProperty.call(context.namedValues||{},config.source))compared=context.namedValues[config.source];else throw Error('Suppression source is unavailable: '+config.source);}
-            suppress=String(compared)===String(config.value??'');
+            const cell=config.source?namedValue(config.source,context):own();
+            suppress=Types.sameCell(String(config.value??''),cell.was,cell.also);
           }
           if(suppress)return {...result,value:'',text:'',...(result.hriText!=null?{hriText:''}:{}),...(result.bytes?{bytes:[]}:{}),suppressed:true};break;
         }
@@ -197,11 +207,11 @@
             if(unit==='months')date.setUTCMonth(date.getUTCMonth()+amount);else if(unit==='years')date.setUTCFullYear(date.getUTCFullYear()+amount);else if(factors[unit])date.setTime(date.getTime()+amount*factors[unit]);else throw Error('Unknown time offset unit');
             result=Types.parseAndFormat(date,{kind:result.kind,...context.typeConfig},context);continue;
           }
-          const value=Types.numeric(result.value,{})+amount;result=Types.parseAndFormat(value,{kind:result.kind==='text'?'number':result.kind,...context.typeConfig},context);continue;
+          const value=Types.numeric(calculated(index),{})+amount;result=Types.parseAndFormat(value,{kind:result.kind==='text'?'number':result.kind,...context.typeConfig},context);continue;
         }
         case 'range':{
-          const date=result.kind==='date'||result.kind==='time',number=date?new Date(result.value).getTime():Types.numeric(result.value,{});
-          const bound=value=>date?new Date(Types.parseAndFormat(value,{kind:result.kind},context).value).getTime():Types.numeric(value,{});
+          const date=result.kind==='date'||result.kind==='time',number=date?new Date(result.value).getTime():Types.numeric(calculated(index),{});
+          const bound=value=>date?new Date(Types.parseAndFormat(value,{kind:result.kind,timeZone:context.typeConfig?.timeZone},context).value).getTime():Types.numeric(value,{});
           const minimum=config.minimum==null?-Infinity:bound(config.minimum),maximum=config.maximum==null?Infinity:bound(config.maximum);
           if(minimum>maximum)throw Error('The minimum range bound exceeds the maximum');
           if(number<minimum||number>maximum)throw Error('Data is outside the allowed range');break;

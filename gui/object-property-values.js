@@ -8,9 +8,13 @@
   if(c.mode==='always')return true;if(c.mode==='never')return false;
   const definitions=context.sourceResults?.definitions||context.values?.['$qlabel.sources']?.definitions||{};
   if(c.mode==='expression')return C.evaluate(c.expression,definitions);
-  if(!Object.prototype.hasOwnProperty.call(definitions,c.sourceId))throw Error('Missing named source for Print when: '+c.sourceId);
-  const result=definitions[c.sourceId];if(result==null||result.text===undefined)throw Error('Named source for Print when has no resolved value: '+c.sourceId);const value=String(result.text??'');
-  switch(c.operator){case 'empty':return value==='';case 'not-empty':return value!=='';case 'equals':return value===String(c.value??'');case 'not-equals':return value!==String(c.value??'');case 'less':case 'less-equal':case 'greater':case 'greater-equal':{const a=Number(value),b=Number(c.value);if(value.trim()===''||String(c.value??'').trim()===''||!Number.isFinite(a)||!Number.isFinite(b))throw Error('Numeric print conditions require numbers.');return c.operator==='less'?a<b:c.operator==='less-equal'?a<=b:c.operator==='greater'?a>b:a>=b;}case 'begins':return value.startsWith(String(c.value??''));case 'ends':return value.endsWith(String(c.value??''));case 'contains':return value.includes(String(c.value??''));default:throw Error('Invalid condition operator.');}
+  return C.compare(C.sourceValue(definitions,c.sourceId),c.operator,c.value);
  }
- return {validateObjectProperties,shouldPrintObject,conditionSummary:C.summary};
+ // The sources that the conditions of a label need. An object that is switched off (indices: the objects that a job prints) or preprinted asks for nothing.
+ function conditionSources(template,indices){return [...new Set((template.elements||[]).flatMap((object,index)=>(Array.isArray(indices)?indices.includes(index):object.enabled!==false)&&object.preprinted!==true?C.sourceIds(object.print_when):[]))];}
+ // The same label for the question what its data comes from (records, serial numbers): the sources of the conditions count like those of one more object.
+ function withConditionSources(template,indices){const ids=conditionSources(template,indices);return ids.length?{...template,elements:[...template.elements,{dataSourceRefs:ids}]}:template;}
+ // The objects of a list (without one: those that are switched on) that a record prints.
+ const printedIndices=(template,data,indices)=>(template.elements||[]).map((_,i)=>i).filter(i=>(Array.isArray(indices)?indices.includes(i):template.elements[i].enabled!==false)&&shouldPrintObject(template.elements[i],{mode:'print',values:data}));
+ return {validateObjectProperties,shouldPrintObject,printedIndices,conditionSources,withConditionSources,conditionSummary:C.summary};
 });

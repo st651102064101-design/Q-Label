@@ -26,7 +26,7 @@ app.setPath('userData', require('path').join(app.getPath('appData'), 'Bratender'
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-require('./database-ipc').registerDatabaseIpc({ipcMain,dialog,ready:app.whenReady()});
+require('./database-ipc').registerDatabaseIpc({ipcMain,dialog,ready:app.whenReady(),approvedFiles:require('../lib/database/approved-files').createApprovedFiles({file:path.join(app.getPath('userData'),'approved-files.json')})});
 
 const zlib = require('zlib');
 const { displayVersion } = require('../package.json');
@@ -103,12 +103,19 @@ function editHistoryPath(file) {
   if(!name||name==='.'||name==='..'||!/\.(json|qlabel)$/i.test(name))throw new Error('Invalid label history key.');
   return path.join(EDIT_HISTORY_DIR,name+'.gz');
 }
+function historyPayload(value) {
+  const tail = (list, limit) => Array.isArray(list) ? list.slice(-limit) : [];
+  const payload = { revisions:tail(value?.revisions,100), undoStack:tail(value?.undoStack,50), redoStack:tail(value?.redoStack,50) };
+  if (Array.isArray(value?.recordSetsV1)) payload.recordSetsV1=value.recordSetsV1;
+  if (Array.isArray(value?.artworkV1)) payload.artworkV1 = value.artworkV1;
+  return payload;
+}
 function loadEditHistory(file) {
-  try { const value=JSON.parse(zlib.gunzipSync(fs.readFileSync(editHistoryPath(file))).toString('utf8'));return {revisions:Array.isArray(value.revisions)?value.revisions.slice(-100):[],undoStack:Array.isArray(value.undoStack)?value.undoStack.slice(-50):[],redoStack:Array.isArray(value.redoStack)?value.redoStack.slice(-50):[]}; }
+  try { return historyPayload(JSON.parse(zlib.gunzipSync(fs.readFileSync(editHistoryPath(file))).toString('utf8'))); }
   catch (_) { return {revisions:[],undoStack:[],redoStack:[]}; }
 }
 function saveEditHistory(file,value) {
-  const target=editHistoryPath(file),payload={revisions:Array.isArray(value?.revisions)?value.revisions.slice(-100):[],undoStack:Array.isArray(value?.undoStack)?value.undoStack.slice(-50):[],redoStack:Array.isArray(value?.redoStack)?value.redoStack.slice(-50):[]};
+  const target=editHistoryPath(file),payload=historyPayload(value);
   fs.mkdirSync(EDIT_HISTORY_DIR,{recursive:true});const temporary=target+'.tmp';fs.writeFileSync(temporary,zlib.gzipSync(Buffer.from(JSON.stringify(payload)),{level:6}));fs.renameSync(temporary,target);return {ok:true};
 }
 
@@ -147,24 +154,71 @@ function saveSettings(obj) {
 
 // --- Template ---
 function readTemplateFile(dir, file) {
-  return JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+  const doc=JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+  return require('../lib/database/record-storage').unpackProject(doc);
 }
 
-// Elenco unito: i file in USER_TEMPLATES_DIR hanno precedenza su quelli bundled con lo stesso nome.
-function listTemplateFiles() {
-  const map = new Map(); // file -> { dir, editable }
-  const hiddenFactoryTemplates = new Set(loadSettings().hiddenFactoryTemplates || []);
+// A thumbnail and an open each need just one document. Preserve exact filename
+// matching (including case on Windows) and never parse the other projects.
+function readNamedTemplate(file, settings = loadSettings()) {
+  if (typeof file !== 'string' || !/\.(json|qlabel)$/i.test(file) ||
+      path.basename(file) !== file || settings.hiddenFactoryTemplates?.includes(file)) return null;
+  for (const dir of [USER_TEMPLATES_DIR, BUNDLED_TEMPLATES_DIR]) {
+    const editable = dir === USER_TEMPLATES_DIR;
+    if (!editable && !file.endsWith('.json')) continue;
+    try {
+      if (!fs.readdirSync(dir).includes(file)) continue;
+      const doc = readTemplateFile(dir, file);
+      if (!editable || Array.isArray(doc?.elements)) return { dir, editable, doc };
+    } catch (_) { /* Invalid Documents files must not hide a built-in sample. */ }
+  }
+  return null;
+}
+
+// Cache only metadata, never the images, rows or mutable document used by the editor.
+const projectSummaries = new Map();
+function projectStamp(stat) {
+  return [stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':');
+}
+async function readProjectSummary(dir, file) {
+  const full = path.join(dir, file);
+  const stamp = projectStamp(await fs.promises.stat(full, { bigint: true }));
+  const cached = projectSummaries.get(full);
+  if (cached?.stamp === stamp) return cached.summary;
+  const source = await fs.promises.readFile(full, 'utf8');
+  const editable = dir === USER_TEMPLATES_DIR;
+  let summary = null, name;
   try {
-    for (const f of fs.readdirSync(BUNDLED_TEMPLATES_DIR)) {
-      if (f.endsWith('.json') && !hiddenFactoryTemplates.has(f)) map.set(f, { dir: BUNDLED_TEMPLATES_DIR, editable: false });
+    const doc = JSON.parse(source);
+    name = doc?.name;
+    if (!editable || Array.isArray(doc?.elements)) {
+      summary = templateSummary(file, dir, editable, doc);
+      summary.previewRevision = stamp;
     }
-  } catch (_) {}
-  try {
-    for (const f of fs.readdirSync(USER_TEMPLATES_DIR)) {
-      if (/\.(json|qlabel)$/i.test(f) && !hiddenFactoryTemplates.has(f)) {try{const doc=readTemplateFile(USER_TEMPLATES_DIR,f);if(doc&&Array.isArray(doc.elements))map.set(f,{dir:USER_TEMPLATES_DIR,editable:true,doc});}catch(_){}}
+  } catch (_) { /* Ignore unrelated JSON and incomplete files until they change. */ }
+  if (projectSummaries.size >= 512) projectSummaries.delete(projectSummaries.keys().next().value);
+  projectSummaries.set(full, { stamp, summary, name });
+  return summary;
+}
+
+async function directorySummaries(dir, hidden) {
+  const names = await fs.promises.readdir(dir).catch(() => []);
+  const files = names.filter(file => !hidden.has(file) && (dir === USER_TEMPLATES_DIR
+    ? /\.(json|qlabel)$/i.test(file) : file.endsWith('.json')));
+  // Limit concurrent buffers and yield to Electron between reads.
+  const result = [];
+  let index = 0;
+  async function readNext() {
+    while (index < files.length) {
+      const slot = index++, file = files[slot];
+      try {
+        const summary = await readProjectSummary(dir, file);
+        if (summary) result[slot] = summary;
+      } catch (_) { /* Inaccessible or removed during enumeration. */ }
     }
-  } catch (_) {}
-  return map;
+  }
+  await Promise.all(Array.from({ length: Math.min(files.length, 4) }, readNext));
+  return result.filter(Boolean);
 }
 
 function templateSummary(file, dir, editable, parsed) {
@@ -201,12 +255,15 @@ function templateProjectKey(item) {
   return path.basename(String(file)).replace(/\.(json|qlabel)$/i, '').toLowerCase();
 }
 
-function listTemplates() {
-  const out = [];
-  for (const [file, info] of listTemplateFiles()) {
-    try { out.push(templateSummary(file, info.dir, info.editable, info.doc)); } catch (_) {}
-  }
-  for(const missing of require('../lib/project-storage').missingRecentProjects(loadSettings().recentTemplateFiles,USER_TEMPLATES_DIR)){
+async function listTemplates() {
+  const settings = loadSettings(), hidden = new Set(settings.hiddenFactoryTemplates || []);
+  const [samples, projects] = await Promise.all([
+    directorySummaries(BUNDLED_TEMPLATES_DIR, hidden), directorySummaries(USER_TEMPLATES_DIR, hidden)
+  ]);
+  const byFile = new Map();
+  for (const summary of [...samples, ...projects]) byFile.set(summary.file, summary);
+  const out = [...byFile.values()];
+  for(const missing of require('../lib/project-storage').missingRecentProjects(settings.recentTemplateFiles,USER_TEMPLATES_DIR)){
     const key = templateProjectKey(missing);
     const index = out.findIndex(item => templateProjectKey(item) === key);
     if (index >= 0) {
@@ -223,9 +280,6 @@ function readTemplateFromAbsolutePath(absPath) {
   if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) throw new Error('Template not found: ' + resolved);
   if (!/\.(json|qlabel)$/i.test(resolved)) throw new Error('Unsupported project format.');
   const file = path.basename(resolved);
-  const map = listTemplateFiles();
-  const info = map.get(file);
-  if (info && path.resolve(path.join(info.dir, file)) === resolved) return readTemplateFile(info.dir, file);
   return readTemplateFile(path.dirname(resolved), file);
 }
 
@@ -239,12 +293,14 @@ function describeLabelDocumentPath(absPath) {
 
 // Carica il JSON completo di un template (per l'editor).
 function loadTemplateRaw(file) {
-  const missing=require('../lib/project-storage').missingRecentProjects(loadSettings().recentTemplateFiles,USER_TEMPLATES_DIR).find(item=>item.file===file);
+  const settings = loadSettings();
+  const recent = Array.isArray(settings.recentTemplateFiles) ? settings.recentTemplateFiles : [];
+  const missing=require('../lib/project-storage').missingRecentProjects(
+    recent.filter(item => item?.path && path.basename(item.path) === file), USER_TEMPLATES_DIR)[0];
   if(missing)throw new Error('Template not found: '+missing.path);
-  const map = listTemplateFiles();
-  const info = map.get(file);
+  const info = readNamedTemplate(file, settings);
   if (!info) throw new Error('Template not found: ' + file);
-  const template = readTemplateFile(info.dir, file);
+  const template = info.doc;
   template.language = 'zpl';
   return template;
 }
@@ -278,7 +334,12 @@ function createTemplate(json) {
     for(const file of fs.readdirSync(dir)){
       if(!/\.(json|qlabel)$/i.test(file))continue;
       reserved.add(file.replace(/\.(json|qlabel)$/i,'').toLowerCase());
-      try{const template=readTemplateFile(dir,file);if(template.name)reserved.add(String(template.name).trim().toLowerCase());}catch(_){}
+      try {
+        const full = path.join(dir, file), cached = projectSummaries.get(full);
+        const valid = cached && cached.stamp === projectStamp(fs.statSync(full, {bigint:true}));
+        const name = valid ? cached.name : readTemplateFile(dir, file).name;
+        if (name) reserved.add(String(name).trim().toLowerCase());
+      } catch (_) {}
     }
   }
   for(let suffix=0;;suffix++){
@@ -308,7 +369,7 @@ function deleteTemplate(file) {
 }
 
 function resolveTemplatePath(file) {
-  const info = listTemplateFiles().get(path.basename(String(file || '')));
+  const info = readNamedTemplate(path.basename(String(file || '')));
   if (!info) throw new Error('Template not found.');
   return { info, full: path.join(info.dir, path.basename(file)) };
 }
@@ -320,14 +381,14 @@ function cleanTemplateName(value) {
 }
 
 function duplicateTemplate(file, requestedName) {
-  const { full: source } = resolveTemplatePath(file);
+  const { info } = resolveTemplatePath(file);
   const base = cleanTemplateName(requestedName);
   const store = require('../lib/project-storage');
   const name = store.nextAvailableTemplateName(base, { reserved: store.collectReservedTemplateNames(USER_TEMPLATES_DIR, BUNDLED_TEMPLATES_DIR) });
   const targetName = `${name}.json`, target = path.join(USER_TEMPLATES_DIR, targetName);
-  const template = JSON.parse(fs.readFileSync(source, 'utf8'));
+  const template = info.doc;
   template.name = name;
-  fs.writeFileSync(target, JSON.stringify(template, null, 2), 'utf8');
+  fs.writeFileSync(target, JSON.stringify(require('../lib/database/record-storage').packProject(template), null, 2), 'utf8');
   return { ok: true, file: targetName, name };
 }
 
@@ -340,9 +401,9 @@ function renameTemplate(file, requestedName) {
   const store = require('../lib/project-storage');
   const name = store.nextAvailableTemplateName(base, { reserved: store.collectReservedTemplateNames(USER_TEMPLATES_DIR, BUNDLED_TEMPLATES_DIR, { excludeBasename: sourceBasename }) });
   const targetName = `${name}${ext}`, target = path.join(USER_TEMPLATES_DIR, targetName);
-  const template = JSON.parse(fs.readFileSync(source, 'utf8'));
+  const template = info.doc;
   template.name = name;
-  fs.writeFileSync(target, JSON.stringify(template, null, 2), 'utf8');
+  fs.writeFileSync(target, JSON.stringify(require('../lib/database/record-storage').packProject(template), null, 2), 'utf8');
   if (target !== source) fs.unlinkSync(source);
   return { ok: true, oldFile: sourceBasename, file: targetName, name, path: target };
 }
@@ -382,7 +443,7 @@ function readWindowsPrinterResolution(name) {
 
 const requestRendererDialog=require('./renderer-dialog-bridge');
 async function doPrint(payload, sender) {
-  return printRuntime.print({ ...payload, template: payload.template || loadTemplateForPrint(payload.file) },label=>requestRendererDialog(sender,{title:'Table content does not fit',message:`Table content does not fit: ${label}`,confirmLabel:'Continue',cancelLabel:'Abort print job'}),({printer,driver})=>requestRendererDialog(sender,{title:'Printer may not support ZPL',message:`"${printer}" uses the driver "${driver}", which does not look like a Zebra or ZPL printer. Sending ZPL to it can print pages of unreadable text. Use Print via Driver for this printer, or continue only if it supports ZPL.`,confirmLabel:'Send ZPL anyway',cancelLabel:'Cancel'}));
+  return printRuntime.print({ ...payload, template: payload.template || loadTemplateForPrint(payload.file) },label=>requestRendererDialog(sender,{title:'Table content does not fit',message:`Table content does not fit: ${label}`,confirmLabel:'Continue',cancelLabel:'Abort print job'}),({printer,driver})=>requestRendererDialog(sender,{title:'Printer may not support ZPL',message:`"${printer}" uses the driver "${driver}", which does not look like a Zebra or ZPL printer. Sending ZPL to it can print pages of unreadable text. Use Print via Driver for this printer, or continue only if it supports ZPL.`,confirmLabel:'Send ZPL anyway',cancelLabel:'Cancel'}),part=>require('./print-part-bridge').request(sender,part));
 }
 
 function extractLaunchLabelPath(argv) {
@@ -596,7 +657,6 @@ function createWindow(options = {}) {
   // jumping back to the start). Reloads do not raise this event, so hot reload and the app's own pages are unaffected.
   win.webContents.on('will-navigate', (event, url) => { if (url !== win.webContents.getURL()) event.preventDefault(); });
   win.loadFile(path.join(__dirname, 'index.html'));
-  // The source watcher reloads the whole window (a flash of the project list, open dialogs lost) whenever any file under
   if (!standby) mainWindow = win;
   if (!standby) startupTimings.windowCreated=performance.now()-startupClock;
   const revealFallback=standby?null:setTimeout(()=>{if(!win.isDestroyed()&&!win.isVisible()){win.__awaitingDocument=false;revealMainWindow();}},8000);
@@ -722,7 +782,9 @@ ipcMain.handle('open-template-in-new-window', (_event, template) => {
 });
 
 const sourceSerialStore = require('../lib/source-serialization').createStore(path.join(app.getPath('userData'),'source-serialization.json'));
-const printRuntime = require('./print-ipc')({ ipcMain, dialog, serialStore:sourceSerialStore, settings: loadSettings, saveSettings, printerNames: listWindowsPrinters, sendWindowsPrinterByName, sendNetwork, sendUSBWindows, sendUSBUnix, recordJob:job=>{const dir=path.join(app.getPath('userData'),'print-diagnostics');fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,'last-print.zpl'),job.zpl);fs.writeFileSync(path.join(dir,'last-wire.zpl'),job.wire);fs.writeFileSync(path.join(dir,'last-print.json'),JSON.stringify({time:new Date().toISOString(),connection:job.connection,count:job.count,labels:job.labels,templates:job.templates},null,2));} });
+const printRuntime = require('./print-ipc')({ ipcMain, dialog, serialStore:sourceSerialStore, settings: loadSettings, saveSettings, printerNames: listWindowsPrinters, sendWindowsPrinterByName, sendNetwork, sendUSBWindows, sendUSBUnix, recordJob:job=>{const dir=path.join(app.getPath('userData'),'print-diagnostics');fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,'last-print.zpl'),job.zpl);fs.writeFileSync(path.join(dir,'last-wire.zpl'),job.wire);const storage=require('../lib/database/record-storage'),recordSetsV1=[];
+  const templates=job.templates.map(t=>storage.packProject(t,recordSetsV1));
+  fs.writeFileSync(path.join(dir,'last-print.json'),JSON.stringify({time:new Date().toISOString(),connection:job.connection,count:job.count,labels:job.labels,templates,...(recordSetsV1.length?{recordSetsV1}:{})},null,2));} });
 
 // --- IPC ---
 ipcMain.on('titlebar-theme',(event,theme)=>{
@@ -811,8 +873,25 @@ ipcMain.handle('get-installed-font-families',()=>{
 // Apri un file (CSV o JSON) e restituisci nome + contenuto testuale.
 ipcMain.handle('pick-file', async (_e, kind) => {
   const symbolImport=kind==='symbol';
+  const wizardImage=kind==='wizard-image';
   const labelOpen = kind === 'label';
-  const filters = symbolImport ? [{name:'Symbol artwork',extensions:['svg','png','jpg','jpeg','webp']}] : kind === 'xml' ? [{name:'XML',extensions:['xml']}] : kind === 'csv'
+  const imageMime=ext=>{
+    if(ext==='.svg')return 'image/svg+xml';
+    if(ext==='.png')return 'image/png';
+    if(ext==='.webp')return 'image/webp';
+    if(ext==='.gif')return 'image/gif';
+    if(ext==='.bmp')return 'image/bmp';
+    return 'image/jpeg';
+  };
+  const readImageFile=(file,{maxBytes,label})=>{
+    const allowed=new Set(['.svg','.png','.jpg','.jpeg','.webp','.bmp','.gif']);
+    const ext=path.extname(file).toLowerCase();
+    if(!allowed.has(ext))throw new Error(label||'Choose an image file.');
+    const data=fs.readFileSync(file);
+    if(data.length>maxBytes)throw new Error(`${path.basename(file)} is larger than ${Math.round(maxBytes/(1024*1024))} MB.`);
+    return {name:path.basename(file),mime:imageMime(ext),base64:data.toString('base64')};
+  };
+  const filters = symbolImport ? [{name:'Symbol artwork',extensions:['svg','png','jpg','jpeg','webp']}] : wizardImage ? [{name:'Images',extensions:['svg','png','jpg','jpeg','webp','bmp','gif']}] : kind === 'xml' ? [{name:'XML',extensions:['xml']}] : kind === 'csv'
     ? [{ name: 'CSV', extensions: ['csv', 'txt'] }]
     : labelOpen
     ? labelDocument.labelDocumentOpenDialogOptions({ defaultPath: USER_TEMPLATES_DIR }).filters
@@ -823,15 +902,12 @@ ipcMain.handle('pick-file', async (_e, kind) => {
   const r = await dialog.showOpenDialog(dialogOptions);
   if (r.canceled || !r.filePaths[0]) return { canceled: true };
   try {
+    if(wizardImage){
+      return {canceled:false,files:[readImageFile(r.filePaths[0],{maxBytes:15*1024*1024,label:'Choose PNG, JPG, SVG, WebP, BMP, or GIF.'})]};
+    }
     if(symbolImport){
       if(r.filePaths.length>50)return {canceled:true,error:'Import up to 50 symbols at a time.'};
-      const allowed=new Set(['.svg','.png','.jpg','.jpeg','.webp']);
-      const files=r.filePaths.map(file=>{
-        if(!allowed.has(path.extname(file).toLowerCase()))throw new Error('Choose SVG, PNG, JPG, or WebP symbol files.');
-        const data=fs.readFileSync(file);if(data.length>5*1024*1024)throw new Error(`${path.basename(file)} is larger than 5 MB.`);
-        const ext=path.extname(file).toLowerCase(),mime=ext==='.svg'?'image/svg+xml':ext==='.png'?'image/png':ext==='.webp'?'image/webp':'image/jpeg';
-        return {name:path.basename(file),mime,base64:data.toString('base64')};
-      });
+      const files=r.filePaths.map(file=>readImageFile(file,{maxBytes:5*1024*1024,label:'Choose SVG, PNG, JPG, or WebP symbol files.'}));
       return {canceled:false,files};
     }
     const pickedPath = r.filePaths[0];
@@ -884,12 +960,32 @@ function renderLabelPdf(options) {
   return require('../lib/export-pdf').renderPdf({ BrowserWindow, tmpDir: app.getPath('temp'), ...options });
 }
 
+ipcMain.handle('print-pages',async(event,{job,deviceName,driver=false})=>{
+  try{
+    let file;
+    if(!driver){
+      const r=await dialog.showSaveDialog({defaultPath:(job.template?.name||'label')+'.pdf',filters:[{name:'PDF',extensions:['pdf']}]});
+      if(r.canceled||!r.filePath)return {canceled:true};
+      file=r.filePath;
+    }
+    const bridge=require('./print-part-bridge');
+    const pages=await bridge.vectors(job,driver,part=>bridge.request(event.sender,part),loadSettings(),sourceSerialStore);
+    if(driver){
+      const printer=require('../lib/windows-printers').resolveWindowsPrinterQueueName(deviceName);
+      const result=await require('../lib/driver-print').printSvgPages({BrowserWindow,tmpDir:app.getPath('temp'),deviceName:printer,...pages});
+      return {ok:true,...result};
+    }
+    await fs.promises.writeFile(file,await renderLabelPdf(pages));
+    return {ok:true,count:pages.expectedPages,path:file};
+  }catch(error){return {ok:false,error:error.message};}
+});
+
 ipcMain.handle('save-pdf', async (_e, { defaultName, dataUrl, svgPages, width_mm, height_mm, copies = 1 }) => {
   try {
     const r = await dialog.showSaveDialog({ defaultPath: defaultName || 'label.pdf', filters: [{ name: 'PDF', extensions: ['pdf'] }] });
     if (r.canceled || !r.filePath) return { canceled: true };
     const pdf = await renderLabelPdf({ dataUrl, svgPages, width_mm, height_mm, copies });
-    fs.writeFileSync(r.filePath, pdf);
+    await fs.promises.writeFile(r.filePath, pdf);
     return { canceled: false, path: r.filePath };
   } catch (e) { return { canceled: true, error: e.message }; }
 });
@@ -1090,7 +1186,7 @@ function startPrintServer() {
       port, host: '127.0.0.1', token: token || undefined,
       serialStore: sourceSerialStore, settings: loadSettings,
       resolveTemplate: (file) => loadTemplateRaw(file),
-      listTemplateNames: () => listTemplates().map((t) => t.file.replace(/\.json$/, '')),
+      listTemplateNames: async () => (await listTemplates()).map((t) => t.file.replace(/\.json$/, '')),
       defaults: { connection: connectionFromSettings(s) },
     });
     printServer.on('error', () => {}); // es. porta occupata

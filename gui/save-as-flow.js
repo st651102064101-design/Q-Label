@@ -15,7 +15,8 @@
   async function runSaveAs({ getEditing, isFirstSave, readEditorIntoDraft, saveFile, saveTemplate, reloadTemplates, selectTemplate, setEditorStatus, alert, clearUnsavedBeforeSelect, finalizeSavedCopy }) {
     if (!getEditing()) return;
     readEditorIntoDraft();
-    const draft = structuredClone(getEditing());
+    const storage=globalThis.DatabaseImport?.connections?.storage;
+    const draft = storage?storage.packProject(storage.clone(getEditing())):structuredClone(getEditing());
     const result = await saveFile({
       documentKind: 'label',
       defaultName: (draft.name || 'label') + (isFirstSave?.() ? '' : '-copy') + '.qlabel',

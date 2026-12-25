@@ -5,7 +5,7 @@ const src = fs.readFileSync(path.join(__dirname, '../gui/database-setup.js'), 'u
 
 test('pressing Next on the source list opens the file picker of the chosen source', () => {
   assert.match(src, /const openFilePicker=\(\)=>\{const browse=dialog\.querySelector\('\.db-native-browse'\);if\(browse\)\{browse\.click\(\);return;\}/);
-  assert.match(src, /const fromSource=state\.step===0;try\{state\.next\(\);render\(\);if\(fromSource&&state\.step===1\)openFilePicker\(\);\}/);
+  assert.match(src, /const fromSource=state\.step===0;try\{state\.next\(\);render\(\);if\(fromSource&&state\.step===1&&!state\.filePath&&!file\)openFilePicker\(\);\}/);
 });
 
 test('the Access browse button is marked so the same picker path opens it', () => {

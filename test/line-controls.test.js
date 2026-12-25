@@ -29,9 +29,16 @@ function harness(points=[{x:100,y:100},{x:200,y:100}]){
   const pointer=(type,x,y,options={})=>new window.MouseEvent(type,{clientX:x,clientY:y,button:0,buttons:1,...options});
   return {context,window,element,start:(mode,anchor,x,y,placement=false)=>context.startDrag(pointer('pointerdown',x,y),0,mode,anchor,null,placement),move:(x,y,options)=>window.dispatchEvent(pointer('pointermove',x,y,options)),up:(x,y)=>window.dispatchEvent(pointer('pointerup',x,y)),points:()=>geometry.endpoints(context.editing.elements[0])};
 }
-test('toolbar actions show a full green frame on hover',()=>{
+// The current selection UI no longer draws a floating action bar (d81022c0).
+// The event handlers still accept older SVG nodes. Exercise those handlers too.
+function legacyLineActions(index) {
+  return '<g class="line-controls">'+['lock','duplicate','delete'].map(command=>
+    '<g data-line-action="'+index+'" data-command="'+command+'" role="button" tabindex="0"><rect width="36" height="36"/></g>'
+  ).join('')+'</g>';
+}
+test('legacy toolbar actions show a full green frame on hover',()=>{
   assert.match(controls.hoverStyle,/vector-effect:non-scaling-stroke/);
-  const dom=new JSDOM(`<svg xmlns="http://www.w3.org/2000/svg">${controls.render([{x:0,y:0},{x:100,y:0}],0,1)}</svg>`),document=dom.window.document,svg=document.querySelector('svg'),style=document.createElement('style');
+  const dom=new JSDOM(`<svg xmlns="http://www.w3.org/2000/svg">${legacyLineActions(0)}</svg>`),document=dom.window.document,svg=document.querySelector('svg'),style=document.createElement('style');
   style.textContent=controls.hoverStyle;document.head.append(style);controls.bindToolHover(svg);
   for(const command of ['lock','duplicate','delete']){
     const tool=svg.querySelector(`[data-command="${command}"]`),rect=tool.querySelector('rect');
@@ -61,13 +68,22 @@ test('rotate and move controls show a clear green border during mouse or pen hov
 test('selection renders only two endpoint handles and no rectangular selection or Line badge',()=>{
   const dom=new JSDOM(`<svg xmlns="http://www.w3.org/2000/svg">${controls.render([{x:0,y:0},{x:100,y:0}],3,2)}</svg>`),svg=dom.window.document.querySelector('svg');
   assert.equal(svg.querySelectorAll('[data-handle]').length,2);assert.equal(svg.querySelector('.sel'),null);assert.equal(svg.querySelector('.selection-tag'),null);
-  assert.deepEqual([...svg.querySelectorAll('[data-line-action]')].map(n=>n.dataset.command),['lock','duplicate','delete']);
+  assert.deepEqual([...svg.querySelectorAll('[data-handle]')].map(n=>n.dataset.anchor),['line-start','line-end']);
+  assert.equal(svg.querySelector('[data-line-action]'),null,'retired lock/duplicate/delete bar stays absent');
   assert.equal(svg.querySelector('[data-command="more"]'),null);
-  assert.equal(svg.querySelector('.line-controls rect[width="108"]')?.getAttribute('height'),'36');
+  assert.equal(svg.querySelector('.line-controls rect[width="108"]'),null);
   assert.equal(svg.querySelectorAll('.rotation-hit,.line-move-hit').length,2);
 });
 test('control size stays fixed in screen pixels across zoom levels',()=>{
-  for(const zoom of [.5,1,4,12]){const markup=controls.render([{x:20,y:30},{x:60,y:30}],0,zoom);assert.ok(markup.includes(`scale(${1/zoom})`));assert.ok(markup.includes('width="108" height="36"'));}
+  for(const zoom of [.5,1,4,12]){const markup=controls.render([{x:20,y:30},{x:60,y:30}],0,zoom);assert.ok(markup.includes(`scale(${1/zoom})`));const dom=new JSDOM('<svg>'+markup+'</svg>');
+    const doc=dom.window.document,tools=doc.querySelectorAll('.rotation-hit,.line-move-hit');
+    assert.equal(tools.length,2);
+    for(const tool of tools){
+      assert.ok(tool.parentNode.getAttribute('transform').endsWith('scale('+(1/zoom)+')'));
+      assert.equal(tool.querySelector('circle').getAttribute('r'),'13');
+    }
+    assert.equal(doc.querySelectorAll('[data-handle][r="12"]').length,2);
+    dom.window.close();}
 });
 test('Reset appears only after modifying an existing object, not on initial placement or a plain click',()=>{
   const fresh=harness();assert.equal(fresh.window.TransformHistory.has(fresh.element),false);fresh.start('move',null,150,100,true);fresh.move(160,110);fresh.up(160,110);assert.equal(fresh.window.TransformHistory.has(fresh.element),false);
@@ -78,13 +94,13 @@ test('Reset SVG is conditional and positioned next to the move control',()=>{
   const points=[{x:0,y:0},{x:100,y:0}],plain=new JSDOM(`<svg>${controls.render(points,0,1)}</svg>`),edited=new JSDOM(`<svg>${controls.render(points,0,1,false,{showReset:true})}</svg>`);
   assert.equal(plain.window.document.querySelector('[data-command="reset"]'),null);const reset=edited.window.document.querySelector('[data-command="reset"]');assert.ok(reset);assert.equal(reset.getAttribute('aria-label'),'Reset to previous');assert.ok(reset.querySelector('path'));
 });
-test('pictures and text reuse floating actions without line endpoint handles',()=>{
+test('pictures and text reuse rotation and move controls without a toolbar or line endpoint handles',()=>{
   for(const kind of ['picture','text']){const dom=new JSDOM(`<svg>${controls.render([{x:10,y:20},{x:70,y:80}],2,3,false,{showEndpoints:false,kind})}</svg>`),svg=dom.window.document.querySelector('svg');
-    assert.equal(svg.querySelectorAll('[data-handle]').length,0);assert.equal(svg.querySelectorAll('[data-line-action]').length,3);assert.equal(svg.querySelector('[data-command="more"]'),null);assert.ok(svg.querySelector(`[aria-label="Rotate ${kind}"]`));assert.ok(svg.querySelector(`[aria-label="Move ${kind}"]`));assert.equal(svg.querySelector('[data-command="comment"]'),null);
+    assert.equal(svg.querySelectorAll('[data-handle]').length,0);assert.equal(svg.querySelectorAll('[data-line-action]').length,0);assert.equal(svg.querySelector('[data-command="more"]'),null);assert.ok(svg.querySelector(`[aria-label="Rotate ${kind}"]`));assert.ok(svg.querySelector(`[aria-label="Move ${kind}"]`));assert.equal(svg.querySelector('[data-command="comment"]'),null);
   }
 });
-test('locked lines keep toolbar but disable endpoint dragging, movement and rotation',()=>{
-  const dom=new JSDOM(`<svg>${controls.render([{x:0,y:0},{x:100,y:0}],0,1,true)}</svg>`);assert.equal(dom.window.document.querySelectorAll('.handle-hit,.rotation-hit,.line-move-hit').length,0);assert.ok(dom.window.document.querySelector('[aria-label="Unlock line"]'));
+test('locked lines mark both endpoints and disable dragging, movement and rotation',()=>{
+  const dom=new JSDOM(`<svg>${controls.render([{x:0,y:0},{x:100,y:0}],0,1,true)}</svg>`);assert.equal(dom.window.document.querySelectorAll('.handle-hit,.rotation-hit,.line-move-hit').length,0);assert.equal(dom.window.document.querySelectorAll('.line-locked-endpoint').length,2);assert.equal(dom.window.document.querySelector('[data-line-action]'),null);
   const h=harness();h.element.locked=true;h.start('resize','line-end',200,100);h.move(250,150);samePoints(h.points(),[{x:100,y:100},{x:200,y:100}]);
 });
 test('actual endpoint drag follows mouse vertically without changing stroke or fixed endpoint',()=>{
@@ -106,8 +122,8 @@ test('moving a placed diagonal line preserves its angle and both endpoints befor
   h.start('move',null,140,120);h.move(147,129);samePoints(h.points(),[{x:before[0].x+7,y:before[0].y+9},{x:before[1].x+7,y:before[1].y+9}]);
   near(h.element.rotation_deg,angle);h.up(147,129);samePoints(h.points(),[{x:before[0].x+7,y:before[0].y+9},{x:before[1].x+7,y:before[1].y+9}]);near(h.element.rotation_deg,angle);
 });
-test('floating toolbar actions run once, support keyboard lock, and omit the unused More action',()=>{
-  const dom=new JSDOM(`<svg xmlns="http://www.w3.org/2000/svg">${controls.render([{x:100,y:100},{x:200,y:100}],0,1)}</svg>`),window=dom.window,svg=window.document.querySelector('svg'),element={type:'line'},calls=[];
+test('legacy floating toolbar actions run once, support keyboard lock, and omit the unused More action',()=>{
+  const dom=new JSDOM(`<svg xmlns="http://www.w3.org/2000/svg">${legacyLineActions(0)}</svg>`),window=dom.window,svg=window.document.querySelector('svg'),element={type:'line'},calls=[];
   window.prompt=()=> 'Review this line';
   const context={window,document:window.document,MouseEvent:window.MouseEvent,editing:{elements:[element]},editorSelection:new Set([0]),editorSel:0,
     selectElement:()=>{},duplicateSelectedElement:()=>calls.push('duplicate'),deleteSelectedElement:()=>calls.push('delete'),pushSnapshot:()=>{},touchEditor:()=>{},renderEditorElements:()=>{},drawEditorCanvas:()=>{},startDrag:()=>{}};

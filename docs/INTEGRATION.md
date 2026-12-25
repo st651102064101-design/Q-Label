@@ -184,4 +184,5 @@ If the connection is omitted, the HTTP server / watch folder use the app's saved
   See the *Templates* section of the README for `align` / `box_width_mm`.
 - For LAN exposure use `--host 0.0.0.0` **with** a `--token` (the server refuses to start without one), and restrict access at the firewall level.
 - `usb` must be a port or a shared printer (`USB001`, `LPT1`, `\\PC\Zebra`); names with `& | < > ^ % ! "` and similar characters are refused.
-- One request prints at most 100,000 labels.
+- One request prints at most 100,000 labels. The limit is 10,000 for a label that has data sources, or a field in a barcode
+  made with **Choose a barcode**: send more labels in several requests.

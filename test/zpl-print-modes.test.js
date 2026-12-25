@@ -34,7 +34,7 @@ test('ZPL units match System Settings and dpi is read only',()=>{
 });
 test('width starts empty and the height starts in printer-measured mode',()=>{
   const source=read('gui/zpl-wizard.js');
-  assert.match(source,/id="nwZplHeight" type="text" readonly/);
+  assert.match(source,/id="nwZplHeight" type="number"[^>]*readonly/);
   assert.match(source,/if \(!widthTyped\) clearSize\('Width'\);/);
   assert.doesNotMatch(source,/showSize\('Width', Number\(media\.width_mm\)\)/);
 });
@@ -69,18 +69,19 @@ test('printer addresses keep the newest IP first and include the printer name',(
   assert.match(read('gui/zpl-wizard.js'),/id="nwZplPick"/);
   assert.match(read('gui/zpl-wizard.js'),/printerDiscover/);
   assert.match(read('gui/zpl-wizard.js'),/Loading…/);
-  assert.match(read('gui/zpl-wizard.js'),/DEFAULT_GAP_MM = 2/);
-  assert.match(read('gui/zpl-wizard.js'),/id='nwZplGapPreset'|id = 'nwZplGapPreset'/);
+  assert.match(read('gui/new-label-wizard.js'),/id="nwEdgeTop"/);
+  assert.match(read('gui/new-label-wizard.js'),/id="nwEdgeBottom"/);
   for(const text of ['Not connected','Connected to ','Recent IP','Printers on LAN','Enter IP Address…'])assert.ok(read('gui/zpl-wizard.js').includes(text),text);
   assert.match(read('gui/zpl-wizard.js'),/aria-label="Reconnect"/);
   assert.match(read('gui/new-label-wizard.js'),/printerAddresses/);
 });
-test('the wizard shows Calibrate and a gap the printer cannot measure',()=>{
+test('the wizard shows Calibrate and margin fields on the side-edges page',()=>{
   const source=read('gui/zpl-wizard.js');
   assert.match(source,/id="nwZplCalibrate"/);
-  assert.match(source,/id="nwZplGap"/);
+  assert.doesNotMatch(source,/nwZplGapPreset/);
   assert.doesNotMatch(source,/#nwZplCalibrate\{display:none/);
   assert.match(source,/liner: sticker \+ side edges/);
+  assert.match(source,/unusedVerticalMm/);
 });
 const printer=(values)=>async(_host,_port,command)=>{
   if(command==='~HI')return values.identity;
@@ -90,7 +91,7 @@ const printer=(values)=>async(_host,_port,command)=>{
 };
 test('printer detection converts dots with the true 600 dpi resolution',async()=>{
   const media=await detectMedia({host:'x',port:9100},printer({identity:'\x02ZT411-600dpi,V92.21.39Z,24,8176KB\x03',width:'1795',length:'2968'}));
-  assert.deepEqual(media,{model:'ZT411-600dpi',dpi:600,width_dots:1795,length_dots:2968,width_mm:75.99,height_mm:125.65});
+  assert.deepEqual(media,{model:'ZT411-600dpi',dpi:600,width_dots:1795,length_dots:2968,width_mm:75.988,height_mm:125.645});
 });
 test('printer detection never asks the printer to feed or change settings',async()=>{
   const commands=[];
@@ -183,7 +184,7 @@ test('driver printing reports a rejected job',async()=>{
 });
 test('print dialog, preload and main process expose separate ZPL and driver paths',()=>{
   const dialog=read('gui/print-dialog.js'),preload=read('gui/preload.js');
-  assert.match(dialog,/id="pdDriverPrint"/);assert.match(dialog,/Print ZPL \(LAN\)/);assert.match(dialog,/window\.zebra\.printDriver\(/);
+  assert.match(dialog,/id="pdDriverPrint"/);assert.match(dialog,/Print ZPL \(LAN\)/);assert.match(dialog,/window\.zebra\.printDriver\(/);  assert.match(dialog,/promptDriverPrinter/);assert.match(dialog,/paDriverConfirm/);assert.match(dialog,/rememberedDriverPrinter/);assert.match(dialog,/driverPrinter/);
   assert.match(preload,/'print-driver'/);assert.match(preload,/'printer-detect'/);
   assert.match(read('gui/main.js'),/ipcMain\.handle\('print-driver'/);
   assert.match(read('gui/print-ipc.js'),/ipcMain\.handle\('printer-detect'/);

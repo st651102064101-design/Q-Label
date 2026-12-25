@@ -47,7 +47,7 @@ test('Zebra, ZPL, generic text and unreadable drivers print without a question',
 
 test('the main process shows the in-app question and the Print dialog reports the cancellation', () => {
   assert.match(read('gui/main.js'), /requestRendererDialog\(sender,\{title:'Printer may not support ZPL'/);
-  assert.match(read('gui/print-dialog.js'), /result\.reason==='not-zpl'\?result\.error:'File save cancelled\.'/);
+  assert.match(read('gui/print-dialog.js'), /result\.reason==='not-zpl'\|\|result\.reason==='stopped'\?result\.error:'File save cancelled\.'/);
 });
 
 // 2. Page Setup: without a separate paper size the paper IS the label.

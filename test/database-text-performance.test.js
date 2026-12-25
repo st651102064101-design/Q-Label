@@ -5,8 +5,8 @@ test('Text large-file path retains wide quoted/unquoted fields and escaped quote
  const text='code,note,quoted\r\n0001,'+long+',"'+quoted.replaceAll('"','""')+'"\r\n';
  assert.deepEqual(api.parseText(text).rows,[{code:'0001',note:long,quoted}]);
 });
-test('Text row limit stops before parsing invalid trailing data after the first excess record',()=>{
- assert.throws(()=>api.parseText('code\n'+'0001\n'.repeat(10001)+'bad"quote'),/10,000/);
+test('Text parses past row 10001 and still rejects malformed trailing data',()=>{
+ assert.throws(()=>api.parseText('code\n'+'0001\n'.repeat(10001)+'bad"quote'),/Unexpected quote/);
 });
 test('Text span parsing retains generated CSV strings across each existing delimiter',()=>{
  const values=['',' ','0001','ชา','line\r\nnext','a"b','a,b;c|d\tvalue'];

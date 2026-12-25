@@ -97,10 +97,13 @@
     return (10 - (sum % 10)) % 10;
   }
   // Ritorna { bits, digits } oppure null se input non valido.
+  // EAN-13 data is 12 digits (the check digit is added) or 13 digits that end in the right check digit. Anything else is
+  // refused, never cleaned up: a scanner must read exactly the digits printed under the bars.
   function encodeEAN13(text) {
-    let d = String(text).replace(/\D/g, '');
+    let d = String(text ?? '').trim();
+    if (!/^\d{12,13}$/.test(d)) return null;
     if (d.length === 12) d += String(ean13CheckDigit(d));
-    if (d.length !== 13) return null;
+    else if (Number(d[12]) !== ean13CheckDigit(d)) return null;
     const parity = EAN_PARITY[Number(d[0])];
     let bits = '101';
     for (let i = 1; i <= 6; i++) bits += (parity[i - 1] === 'L' ? EAN_L : EAN_G)[Number(d[i])];
@@ -168,6 +171,43 @@
     return { svg: out, width: cursor - x };
   }
 
+  // ---------------- Data check ----------------
+  // Data a symbology cannot encode is refused with this message (the editor shows it, printing stops with it). It is never
+  // dropped or changed, so the bars always say what the human-readable text says. Empty data is not checked: callers skip it.
+  const C39_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%';
+  function showChars(chars) {
+    const unique = [...new Set(chars)];
+    const shown = unique.slice(0, 5).map((ch) => /[\x00-\x1f\x7f]/.test(ch) ? 'U+' + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0') : '"' + ch + '"');
+    return shown.join(', ') + (unique.length > 5 ? ', …' : '');
+  }
+  function dataProblem(type, text) {
+    const value = String(text ?? '');
+    if (!value.trim()) return '';
+    if (type === 'ean13') {
+      const digits = value.trim();
+      if (!/^\d+$/.test(digits)) return `EAN-13 takes digits only, not ${showChars(Array.from(digits).filter((ch) => !/\d/.test(ch)))}.`;
+      if (digits.length !== 12 && digits.length !== 13) return `EAN-13 takes 12 digits (the check digit is added) or 13 digits, not ${digits.length}.`;
+      const check = ean13CheckDigit(digits);
+      if (digits.length === 13 && Number(digits[12]) !== check) return `The EAN-13 check digit is wrong: ${digits.slice(0, 12)} ends in ${check}, not ${digits[12]}.`;
+      return '';
+    }
+    if (type === 'code39' || type === 'code93') {
+      const wrong = Array.from(value).filter((ch) => !C39_CHARS.includes(ch));
+      return wrong.length ? `${type === 'code39' ? 'Code 39' : 'Code 93'} cannot encode ${showChars(wrong)}. Use capital letters A-Z, digits 0-9, space and - . $ / + %.` : '';
+    }
+    if (type === 'barcode128') {
+      const wrong = Array.from(value).filter((ch) => ch < ' ' || ch > '~');
+      return wrong.length ? `Code 128 cannot encode ${showChars(wrong)}. Use English letters, digits, space and keyboard symbols.` : '';
+    }
+    return '';
+  }
+  // The same check for one object; the message starts with the object's name so it can be found on the label.
+  function objectDataProblem(el, text) {
+    const problem = dataProblem(el && el.type, text);
+    const name = String((el && el.label) || '').trim();
+    return problem && name ? name + ': ' + problem : problem;
+  }
+
   // ---------------- Allineamento (centrato/destro) ----------------
   // Calcola la larghezza codificata (in "moduli", non in mm) per i tipi di barcode
   // gestiti qui. Ritorna null se il tipo non è supportato o il testo non è valido
@@ -228,7 +268,7 @@
     return b > 0 ? Object.assign({}, el, { box_width_mm: b }) : el;
   }
 
-  const api = { encode128B, code128SVG, encode39, code39SVG, encodeEAN13, ean13SVG, ean13CheckDigit, encode93, code93SVG, widthModules, alignedX, alignInBox, effectiveBoxWidth, withBox, PATTERNS };
+  const api = { encode128B, code128SVG, encode39, code39SVG, encodeEAN13, ean13SVG, ean13CheckDigit, encode93, code93SVG, dataProblem, objectDataProblem, widthModules, alignedX, alignInBox, effectiveBoxWidth, withBox, PATTERNS };
   if (typeof window !== 'undefined') window.Barcode = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

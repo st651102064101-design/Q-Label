@@ -24,10 +24,25 @@
   }
   const inkCache=new Map();
   function inkMarkup(element,x,y,width,height){
-    const bw=Number(element?.bitmap_width),bh=Number(element?.bitmap_height),hex=String(element?.bitmap_hex||'');
-    if(!Number.isInteger(bw)||!Number.isInteger(bh)||bw<1||bh<1||bw*bh>16000000||hex.length!==Math.ceil(bw/8)*bh*2||/[^0-9a-f]/i.test(hex)||typeof document==='undefined')return '';
-    const key=bw+','+bh+':'+hex;let source=inkCache.get(key);
-    if(!source){const canvas=document.createElement('canvas');canvas.width=bw;canvas.height=bh;const ctx=canvas.getContext('2d'),pixels=ctx.createImageData(bw,bh),stride=Math.ceil(bw/8);for(let py=0;py<bh;py++)for(let px=0;px<bw;px++)if(parseInt(hex.slice((py*stride+(px>>3))*2,(py*stride+(px>>3))*2+2),16)&(128>>(px&7)))pixels.data[(py*bw+px)*4+3]=255;ctx.putImageData(pixels,0,0);source=canvas.toDataURL('image/png');if(inkCache.size>=24)inkCache.delete(inkCache.keys().next().value);inkCache.set(key,source);}
+    if(typeof document==='undefined')return '';
+    const bw=Number(element?.bitmap_width),bh=Number(element?.bitmap_height),hex=element?.bitmap_hex;
+    // Use the existing immutable string directly. Concatenating the dimensions
+    // with it copied and rehashed megabytes on every canvas and filmstrip redraw.
+    const cached=inkCache.get(hex);
+    let source=cached&&cached.bw===bw&&cached.bh===bh?cached.source:null;
+    if(!source){
+      if(!globalThis.LabelBitmap?.isValidRaster(element))return '';
+      const canvas=document.createElement('canvas');canvas.width=bw;canvas.height=bh;
+      const ctx=canvas.getContext('2d'),pixels=ctx.createImageData(bw,bh);
+      const {bytes,stride}=globalThis.LabelBitmap.raster(element,bw,bh);
+      for(let py=0;py<bh;py++)for(let px=0;px<bw;px++){
+        if(bytes[py*stride+(px>>3)]&(128>>(px&7)))pixels.data[(py*bw+px)*4+3]=255;
+      }
+      ctx.putImageData(pixels,0,0);
+      source=canvas.toDataURL('image/png');
+      if(inkCache.size>=24)inkCache.delete(inkCache.keys().next().value);
+      inkCache.set(hex,{bw,bh,source});
+    }
     return markup({color_image_data:source},x,y,width,height);
   }
   return {dataUrl,capture,markup,inkMarkup};

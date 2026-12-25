@@ -22,12 +22,15 @@
 
   // Put each pen right after the drawn text of its name (the markup only estimates the width).
   function fitRenamePens(doc){
+    const measurements=[];
     for(const content of doc.querySelectorAll('.selection-object-name-content')){
       const text=content.querySelector('text'),pen=content.querySelector('[data-name-pen]'),hover=content.querySelector('.selection-name-hover');
       if(!text||!pen||typeof text.getBBox!=='function')continue;
       let box;try{box=text.getBBox();}catch(error){continue;}
       if(!(box.width>0))continue;
-      const end=box.x+box.width;
+      measurements.push({pen,hover,end:box.x+box.width});
+    }
+    for(const {pen,hover,end} of measurements){
       pen.setAttribute('transform','translate('+(end+12)+' -7)');
       if(hover)hover.setAttribute('width',String(end+24));
     }
@@ -120,12 +123,18 @@
     };
     doc.addEventListener('pointerdown',event=>{if(onPen(event))startEdit();},true);
     for(const type of ['mousedown','mouseup','pointerup','click','dblclick'])doc.addEventListener(type,event=>{onPen(event);},true);
-    doc.addEventListener('editor-selection-changed',()=>{if(state.editing){const found=nameText();if(!found||found.element!==state.editing.element)finish(false);}fitRenamePens(doc);});
-    doc.addEventListener('preview-updated',()=>fitRenamePens(doc));
-    // Fit the pens right after any redraw of the canvas puts new name labels in the page.
+    // One canvas redraw fires both editor events and changes several SVG nodes.
     let scheduled=false;const win2=doc.defaultView||root;
-    const observer=typeof win2.MutationObserver==='function'?new win2.MutationObserver(()=>{if(scheduled||typeof win2.requestAnimationFrame!=='function')return;scheduled=true;win2.requestAnimationFrame(()=>{scheduled=false;fitRenamePens(doc);});}):null;
-    observer?.observe(doc.body,{childList:true,subtree:true});
+    const scheduleFit=()=>{
+      if(scheduled)return;
+      if(typeof win2.requestAnimationFrame!=='function'){fitRenamePens(doc);return;}
+      scheduled=true;
+      win2.requestAnimationFrame(()=>{scheduled=false;fitRenamePens(doc);});
+    };
+    doc.addEventListener('editor-selection-changed',()=>{if(state.editing){const found=nameText();if(!found||found.element!==state.editing.element)finish(false);}scheduleFit();});
+    doc.addEventListener('preview-updated',scheduleFit);
+    const observer=typeof win2.MutationObserver==='function'?new win2.MutationObserver(scheduleFit):null;
+    observer?.observe(doc.getElementById('previewFrame')||doc.body,{childList:true,subtree:true});
     fitRenamePens(doc);
     return {button,startEdit,finish,state,fit:()=>fitRenamePens(doc),dispose:()=>observer?.disconnect()};
   }

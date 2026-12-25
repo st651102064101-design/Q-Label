@@ -61,6 +61,22 @@ test('fixed-size wizard omits minimize/maximize and ignores edge resize gestures
   dom.window.close();
 });
 
+test('new label wizard header drag pins position above the centered layout rule',async()=>{
+  const dom=new JSDOM('<!doctype html><body><dialog id="newLabelWizard" class="workspace-floating-window" open><header><span>Wizard</span><button aria-label="Close">×</button></header><form><div class="nw-heading"><strong>Step</strong></div></form></dialog></body>',{runScripts:'dangerously',pretendToBeVisual:true,url:'http://localhost'}),w=dom.window,panel=w.document.getElementById('newLabelWizard'),header=panel.querySelector('header');
+  w.innerWidth=1200; w.innerHeight=800;
+  w.eval(fs.readFileSync(require.resolve('../gui/modal-windows'),'utf8'));
+  await new Promise(resolve=>setTimeout(resolve,0));
+  panel.getBoundingClientRect=()=>({left:100,top:80,right:704,bottom:546,width:604,height:466});
+  if(!header.setPointerCapture)header.setPointerCapture=()=>{};
+  header.dispatchEvent(new w.PointerEvent('pointerdown',{pointerId:1,bubbles:true,cancelable:true,button:0,buttons:1,clientX:120,clientY:90}));
+  w.document.dispatchEvent(new w.PointerEvent('pointermove',{pointerId:1,bubbles:true,buttons:1,clientX:180,clientY:120}));
+  assert.equal(panel.classList.contains('modal-window-positioned'),true);
+  assert.equal(panel.style.getPropertyValue('left'),'160px');
+  assert.equal(panel.style.getPropertyValue('top'),'110px');
+  assert.equal(panel.style.getPropertyValue('transform'),'none');
+  dom.window.close();
+});
+
 test('every resizable modal pins its footer below a flexible scrolling content area',async()=>{
   const dom=new JSDOM('<!doctype html><body><dialog id="direct" open><header>Direct</header><main></main><footer><button>OK</button></footer></dialog><dialog id="nested" open><form><header>Nested</header><div class="modal-content"><section></section><footer><button>OK</button></footer></div></form></dialog><section id="role" role="dialog"><header>Custom</header><main></main><footer><button>OK</button></footer></section><dialog id="withoutFooter"><header>Tool</header><main></main></dialog></body>',{runScripts:'dangerously',pretendToBeVisual:true,url:'http://localhost'}),w=dom.window;
   w.eval(fs.readFileSync(require.resolve('../gui/modal-windows'),'utf8'));

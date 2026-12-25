@@ -164,7 +164,7 @@ module.exports=function createPrintRuntime({ipcMain,dialog,settings,saveSettings
     }catch(_){return null;}
   }
   function expired(cache,policy){if(!cache)return false;const intervals={daily:86400000,weekly:604800000,monthly:2592000000};return intervals[policy]&&Date.now()-cache.created>=intervals[policy];}
-  async function print(payload,confirmTableOverflow=async()=>false,confirmNonZpl=async()=>false){
+  async function print(payload,confirmTableOverflow=async()=>false,confirmNonZpl=async()=>false,render){
     if(sending)throw Error('A print job is already being sent.');sending=true;
     let serialReservation=null,bytesSent=false;
     try{
@@ -178,6 +178,16 @@ module.exports=function createPrintRuntime({ipcMain,dialog,settings,saveSettings
       for(const {e} of tables){const error=e.table_model.errors;if(error.log)console.warn('Table Content Does Not Fit:',e.label);if(error.abort||error.invalidate)throw Error('Table content does not fit: '+e.label);if(error.ask&&!await confirmTableOverflow(e.label))throw Error('Print job aborted.');}
       if(tables.some(({e})=>e.table_model.errors.skip)){const skip=new Set(tables.filter(({e})=>e.table_model.errors.skip).map(({i})=>i));payload={...payload,enabledIndices:(payload.enabledIndices||payload.template.elements.map((_,i)=>i)).filter(i=>!skip.has(i))};}
       await refreshLiveProfile(payload);
+      if(payload.graphicMethods||require('../lib/print-job').printPlan(payload).total>256){
+        const c=payload.connection||{};
+        return await require('../lib/print-spool').spool(payload,{settings:settings(),serialStore,send,render,dialog,beginSend:async()=>{
+          if(payload.cancelJobs){
+            if(c.type==='printer')await runPS(`$ErrorActionPreference='Stop'; Get-PrintJob -PrinterName '${escaped(c.printer)}' | Remove-PrintJob`);
+            await send(c,Buffer.from('~JA','ascii'));
+          }
+          caches.delete(key(c));
+        }});
+      }
       const job=await preparePrintJobAsync(payload,settings(),{serialStore,reserve:true});serialReservation=job.serialReservation;const c=payload.connection||{};
       if(job.registration&&!Array.isArray(payload.recordTemplates)&&!(job.template.elements.length===1&&job.template.elements[0].type==='image'&&job.template.elements[0].bitmap_hex))throw Error('Photo alignment requires Graphic Output. Prepare this label in the Print dialog before printing.');
       if(payload.toFile){const result=await dialog.showSaveDialog({defaultPath:(job.template.name||'label')+'.zpl',filters:[{name:'Zebra printer commands',extensions:['zpl']}]});if(result.canceled){if(serialReservation)await serialStore.markFailed(serialReservation.jobId,{definitelyNotSent:true});serialReservation=null;return{ok:false,canceled:true};}fs.writeFileSync(result.filePath,job.zpl);if(serialReservation)await serialStore.markAccepted(serialReservation.jobId);serialReservation=null;return{ok:true,count:job.count,labels:job.labels,path:result.filePath,toFile:true};}
@@ -194,7 +204,20 @@ module.exports=function createPrintRuntime({ipcMain,dialog,settings,saveSettings
       return{ok:true,count:job.count,labels:job.labels,bytes:encoded.zpl.length};
     }catch(error){if(serialReservation){if(bytesSent){await serialStore.markUnknown(serialReservation.jobId);throw Error('Print outcome is unknown for serialized job '+serialReservation.jobId+'. Reserved values will not be reused. '+error.message);}await serialStore.markFailed(serialReservation.jobId,{definitelyNotSent:true});}throw error;}finally{sending=false;}
   }
-  ipcMain.handle('prepare-print-job',async(_e,payload)=>{try{const printerProfile=await refreshLiveProfile(payload);const j=await preparePrintJobAsync(payload,settings(),{serialStore,previewOnly:payload.previewOnly===true});return{ok:true,printerProfile,calibration:j.calibration,registration:j.registration,registrationKey:j.registrationKey,template:j.template,dataList:j.dataList,previewTemplates:j.previewTemplates,previewIndexes:j.previewIndexes,count:j.count,labels:j.labels,bytes:j.zpl?.length??0,zpl:j.zpl?.toString('ascii')??null,offsetX:j.offsetX,offsetY:j.offsetY};}catch(e){return{ok:false,error:e.message};}});
+  ipcMain.handle('prepare-print-job',async(_e,payload)=>{
+    try{
+      const printerProfile=await refreshLiveProfile(payload);
+      const range=payload.pageRange;
+      if(range&&range.length>500)throw Error('Preview requests must use windows of up to 500 pages.');
+      const j=await preparePrintJobAsync(payload,settings(),{serialStore,previewOnly:payload.previewOnly===true,range});
+      const {artwork}=require('../lib/database/record-storage');
+      return {ok:true,printerProfile,calibration:j.calibration,registration:j.registration,registrationKey:j.registrationKey,
+        template:range?artwork(j.template):j.template,dataList:j.dataList,
+        previewTemplates:range?j.previewTemplates.map(artwork):j.previewTemplates,previewIndexes:j.previewIndexes,
+        count:j.count,totalPages:j.totalPages,pageStart:j.pageStart,labels:j.labels,bytes:j.zpl?.length??0,
+        zpl:j.zpl?.toString('ascii')??null,offsetX:j.offsetX,offsetY:j.offsetY};
+    }catch(e){return {ok:false,error:e.message};}
+  });
   ipcMain.handle('print-printer-info',async(_e,name)=>{try{const queue=resolveWindowsPrinterQueueName(name);const out=await(queryPrinter||runPS)(`$ErrorActionPreference='Stop'; $taskPrinter=Get-Printer -Name '${escaped(queue)}'; $taskJobs=@(Get-PrintJob -PrinterName '${escaped(queue)}'); [pscustomobject]@{status=$taskPrinter.PrinterStatus.ToString();driver=$taskPrinter.DriverName;port=$taskPrinter.PortName;location=$taskPrinter.Location;comment=$taskPrinter.Comment;jobs=$taskJobs.Count}|ConvertTo-Json -Compress`);return{ok:true,...JSON.parse(out)};}catch(e){return{ok:false,error:e.message};}});
   ipcMain.handle('print-printer-properties',async(_e,{name,preferences})=>{const queue=resolveWindowsPrinterQueueName(name);const installed=await printerNames();if(!installed.includes(name)&&!installed.includes(queue))return{ok:false,error:'Printer not installed.'};return new Promise(resolve=>{const child=execFile('rundll32.exe',['printui.dll,PrintUIEntry',preferences?'/e':'/p','/n',queue],{windowsHide:false});child.once('spawn',()=>resolve({ok:true}));child.once('error',e=>resolve({ok:false,error:e.message}));});});
   ipcMain.handle('print-cache',async(_e,{connection,action,names})=>{try{

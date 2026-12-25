@@ -1,11 +1,42 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
-test('a deferred renderer update retries after unsaved work is saved',async()=>{
- const source=fs.readFileSync(require.resolve('../gui/main'),'utf8'),begin=source.indexOf('let hotReloadTimer'),end=source.indexOf('// --- Cartelle template ---');
- let timers=[],callback,dirty=true,reloads=0;const win={isDestroyed:()=>false,once(){},webContents:{executeJavaScript:async()=>!dirty,reloadIgnoringCache(){reloads++;}},setTitle(){}};
- const context={path,__dirname:'C:/app/gui',fs:{watch(_path,_options,cb){if(!callback)callback=typeof cb==='function'?cb:_options;return {close(){}};},readFileSync(){return '{}';}},setTimeout(fn){timers.push(fn);return timers.length;},clearTimeout(){},console,applicationWindowTitle:x=>x,WeakSet};
- vm.runInNewContext(source.slice(begin,end)+'\nwatchEditorFiles(win);',{...context,win});
- callback('change','preview.js');await timers.shift()();assert.equal(reloads,0,'unsaved work must defer reload');assert.ok(timers.length,'deferred update must be retried');dirty=false;await timers.shift()();while(timers.length&&!reloads)await timers.shift()();assert.equal(reloads,1,'saving permits the pending update to reload');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const fs = require('node:fs');
+const {watchEditorFiles} = require('../tools/preview-editor');
+
+test('a deferred renderer update retries after unsaved work is saved', async () => {
+  const timers = [];
+  let changed, closed, dirty = true, reloads = 0, watches = 0;
+  const win = {
+    isDestroyed: () => false,
+    once(name, handler) { assert.equal(name, 'closed'); closed = handler; },
+    webContents: {
+      async executeJavaScript(code) {
+        return vm.runInNewContext(code, {
+          editorDirty: dirty, document: {querySelector: () => null},
+          window: {prepareHotReload: () => true}
+        });
+      },
+      reloadIgnoringCache() { reloads++; }
+    }
+  };
+  watchEditorFiles(win, {
+    watch(_dir, _opts, handler) { changed=handler; watches++; return {close() { watches--; }}; },
+    schedule(fn) { timers.push(fn); return fn; },
+    cancel(fn) { const i=timers.indexOf(fn); if (i>=0) timers.splice(i,1); }
+  });
+  changed('change','preview.js');
+  await timers.shift()();
+  assert.equal(reloads, 0, 'unsaved work must defer reload');
+  assert.equal(timers.length, 1, 'deferred update must be retried');
+  dirty=false;
+  await timers.shift()();
+  assert.equal(reloads, 1, 'saving permits the pending update to reload');
+  changed('change','index.html');
+  closed();
+  assert.equal(watches,0);
+  assert.equal(timers.length,0);
 });
 
 test('release build keeps renderer files editable outside asar',()=>{

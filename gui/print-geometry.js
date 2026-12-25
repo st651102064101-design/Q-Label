@@ -6,8 +6,14 @@
     if(match && Number(match[1])===600 && /\bZT411\b/i.test(String(name)))return 609.6;
     return match ? Number(match[1]) : null;
   }
+  // A copy of a label. The records stay one shared list and long picture texts are not copied; as JSON text a label with all its
+  // records was longer than a string can be ("Invalid string length").
+  function copyTemplate(template) {
+    const storage = root.DatabaseImport?.connections?.storage || (typeof module === 'object' && typeof require === 'function' ? require('../lib/database/record-storage') : null);
+    return storage ? storage.clone(template) : JSON.parse(JSON.stringify(template));
+  }
   function normalizeTemplate(template, connection) {
-    const out = JSON.parse(JSON.stringify(template));
+    const out = copyTemplate(template);
     for (const item of out.elements || []) {
       if (item.type === 'qrcode' && !Number(item.width_mm)) item.width_mm = (Number(item.magnification) || 4) * 5;
       for (const [dots, mm] of [['height_dots', 'height_mm'], ['width_dots', 'width_mm'], ['bar_height_dots', 'bar_height_mm'], ['thickness_dots', 'thickness_mm']]) {
@@ -35,7 +41,7 @@
   // calibration shifts the content, so compensate the top/bottom page margins
   // in opposite directions to keep the final printed margins balanced.
   function fitToPrinterPrintableArea(template, marginMm = 1.778, offsetYmm = 0) {
-    const out = JSON.parse(JSON.stringify(template));
+    const out = copyTemplate(template);
     const page = out.page;
     if (!page?.enabled) return out;
     const width = Number(out.width_mm), height = Number(out.height_mm);
@@ -169,7 +175,7 @@
     const from = { width_mm: Number(template.width_mm), height_mm: Number(template.height_mm) };
     const known = from.width_mm > 0 && from.height_mm > 0;
     if (known && Math.abs(from.width_mm - to.width_mm) < 0.01 && Math.abs(from.height_mm - to.height_mm) < 0.01) return null;
-    let out = JSON.parse(JSON.stringify(template)), scaled = false;
+    let out = copyTemplate(template), scaled = false;
     const scaling = options.scaleArtwork !== false && known ? templateScaling() : null;
     if (scaling) {
       const result = scaling.scaleDocument(out, from, to);
@@ -192,7 +198,9 @@
       bitmap_hex: graphic.hex,
     };
   }
-  function fitSheetToMeasuredMedia(template,image){
+  function fitSheetToMeasuredMedia(design,image){
+    // Each record has its own finished bitmap. The resolved sheet no longer needs the source database.
+    const {database_connection,database_connections,data_sources,sourceDefinitions,recordSetsV1,...template}=design;
     const media=template.print_media;if(!media)return {...template,print_border:false,print_background:false,elements:[image]};
     const width=Number(media.width_mm),height=Number(media.height_mm);
     if(!(width>0&&height>0))throw Error('Measured label width and height must be positive.');

@@ -92,7 +92,12 @@
   function applySvgThumb(thumb,template,pageSource,values,cache){
     thumb.innerHTML=window.LabelPreview.renderPreviewSVG(pageSource,values,null,cache,{designSheet:true,editorPlaceholders:true});
     const image=thumb.querySelector('svg');
-    if(image){image.removeAttribute('class');image.setAttribute('preserveAspectRatio','xMidYMid meet');image.setAttribute('width','80%');image.setAttribute('height','80%');thumbCache.set(template.file,thumb.innerHTML);}
+    if(image){
+      image.removeAttribute('class');image.setAttribute('preserveAspectRatio','xMidYMid meet');
+      image.setAttribute('width','80%');image.setAttribute('height','80%');
+      if(thumbCache.size>=40)thumbCache.delete(thumbCache.keys().next().value);
+      thumbCache.set(template.file,{revision:template.previewRevision,markup:thumb.innerHTML});
+    }
     thumb.dataset.loaded='1';
   }
   function ensureThumbObserver(){
@@ -130,14 +135,16 @@
   function templateMissingCard(card){return card.classList.contains('is-missing');}
   function buttonFor(template){
     const card=document.createElement('article');card.className=template.missing?'ph-project is-missing':'ph-project';card.dataset.templateFile=template.file;card.tabIndex=0;card.setAttribute('role','button');card.setAttribute('aria-label',template.missing?`File not found: ${template.name}`:`Open project ${template.name}`);if(template.missing&&template.path)card.title=`File not found: ${template.path}`;
-    const thumb=document.createElement('div');thumb.className='ph-thumb';thumb.setAttribute('aria-hidden','true');if(template.missing)thumb.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5h8l4 4V20a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 20V4a1.5 1.5 0 0 1 1-1.5Z"/><path d="M14 2.5V7h4M8.5 11.5l6 6m0-6-6 6"/></svg>';else if(thumbCache.has(template.file))restoreThumbFromCache(thumb,thumbCache.get(template.file));const icon=document.createElement('span');icon.className='ph-fileicon';icon.textContent='▤';const name=document.createElement('b');name.className='ph-project-name';name.textContent=template.missing?`File not found — ${template.name}`:template.name;const meta=document.createElement('small');meta.textContent=template.missing?'File not found':`${window.formatProjectSize?window.formatProjectSize(template):`${template.width_mm} × ${template.height_mm} mm`} · ${template.editable?'CUSTOM':'SAMPLE'}`;card.append(thumb,icon,name,meta);
+    const thumb=document.createElement('div');thumb.className='ph-thumb';thumb.setAttribute('aria-hidden','true');if(template.missing)thumb.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5h8l4 4V20a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 20V4a1.5 1.5 0 0 1 1-1.5Z"/><path d="M14 2.5V7h4M8.5 11.5l6 6m0-6-6 6"/></svg>';else {const cached=thumbCache.get(template.file);if(cached&&cached.revision===template.previewRevision)restoreThumbFromCache(thumb,cached.markup);}const icon=document.createElement('span');icon.className='ph-fileicon';icon.textContent='▤';const name=document.createElement('b');name.className='ph-project-name';name.textContent=template.missing?`File not found — ${template.name}`:template.name;const meta=document.createElement('small');meta.textContent=template.missing?'File not found':`${window.formatProjectSize?window.formatProjectSize(template):`${template.width_mm} × ${template.height_mm} mm`} · ${template.editable?'CUSTOM':'SAMPLE'}`;card.append(thumb,icon,name,meta);
     const loadThumb=()=>{
       if(thumb.dataset.loaded==='1'||thumb.dataset.loaded==='pending'||template.missing)return;
-      if(thumbCache.has(template.file)){restoreThumbFromCache(thumb,thumbCache.get(template.file));return;}
+      const cached=thumbCache.get(template.file);
+      if(cached&&cached.revision===template.previewRevision){restoreThumbFromCache(thumb,cached.markup);return;}
       thumb.dataset.loaded='pending';
-      const thumbReady=(template.missing?Promise.resolve(null):window.zebra.loadTemplateRaw(template.file)).then(async source=>{
-      await acquireThumbLoadSlot();
+      const thumbReady=acquireThumbLoadSlot().then(async()=>{
       try{
+        if(!card.isConnected||home.hidden)return;
+        const source=await window.zebra.loadTemplateRaw(template.file);
         if(!card.isConnected||home.hidden||!source||!window.LabelPreview)return;
         const pages=Array.isArray(source.template_pages)&&source.template_pages.length>1?source.template_pages:null;
         const cache={};
@@ -168,7 +175,7 @@
         if(thumb.dataset.loaded==='pending')thumb.dataset.loaded='';
         releaseThumbLoadSlot();
       }
-    }).catch(()=>{thumb.dataset.loaded='';releaseThumbLoadSlot();});pendingThumbs.push(thumbReady);
+    }).catch(()=>{thumb.dataset.loaded='';});pendingThumbs.push(thumbReady);
     };
     card.__loadThumb=loadThumb;
     if(template.missing)loadThumb();
@@ -209,6 +216,9 @@
       }
     }
     updateProjectHomeFooter(data);
+    // Replace the skeleton with the actual list as soon as Home is laid out.
+    // The main window still waits for the initial thumbnails and paint signal.
+    if(!home.hidden)document.getElementById('startupHomeSkeleton')?.remove();
     if(scroll&&savedScroll)scroll.scrollTop=savedScroll;
   }
   function updateProjectHomeFooter(data=window.projectHomeData?.()){

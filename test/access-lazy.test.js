@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{execFile}=require('node:child_process');
 const {promisify}=require('node:util'),execFileAsync=promisify(execFile),{createProviderRegistry}=require('../lib/database/provider-registry');
-test('Access browses and reads a small selected table even when another table exceeds the import limit',{skip:process.platform!=='win32',timeout:90000},async()=>{
+test('Access browses and reads a small selected table alongside a large table',{skip:process.platform!=='win32',timeout:90000},async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'qlabel-access-lazy-')),file=path.join(dir,'fixture.accdb'),script=path.join(dir,'fixture.ps1');let resource;
  fs.writeFileSync(script,`param([string]$DatabasePath)
 $ErrorActionPreference='Stop'
@@ -17,11 +17,11 @@ for($i=0;$i -lt 14;$i++){$db.Execute('INSERT INTO BigRecords SELECT * FROM BigRe
 $db.Close()
 `);
  try{
-  await execFileAsync(path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe'),['-NoProfile','-NonInteractive','-File',script,'-DatabasePath',file],{windowsHide:true,timeout:45000});
+  await execFileAsync(path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe'),['-NoProfile','-NonInteractive','-ExecutionPolicy','RemoteSigned','-File',script,'-DatabasePath',file],{windowsHide:true,timeout:45000});
   resource=await createProviderRegistry().open('access',{filePath:file},{metadataOnly:true});const schema=await resource.schema(),small=schema.find(t=>t.name==='SmallRecords'),big=schema.find(t=>t.name==='BigRecords'),empty=schema.find(t=>t.name==='EmptyRecords');assert.ok(small);assert.ok(big);assert.ok(empty);const emptyPreview=await resource.preview({selection:{tableId:empty.id},limit:2});assert.deepEqual(emptyPreview.columns,['sku']);assert.deepEqual(emptyPreview.rows,[]);assert.equal(emptyPreview.hasMore,false);
   assert.deepEqual((await resource.preview({selection:{tableId:small.id},limit:1})).rows,[{sku:'001'}]);
   assert.deepEqual((await resource.materialize({selection:{tableIds:[small.id]}})).tables[0].rows,[{sku:'001'}]);
   const preview=await resource.preview({selection:{tableId:big.id},limit:2});assert.equal(preview.rows.length,2);assert.equal(preview.hasMore,true);
-  await assert.rejects(()=>resource.materialize({selection:{tableIds:[big.id]}}));assert.deepEqual((await resource.read({selection:{tableId:small.id}})).rows,[{sku:'001'}]);
+  const full=await resource.materialize({selection:{tableIds:[big.id]}});assert.equal(full.tables[0].rows.length,16384);assert.ok(full.tables[0].rows.every(row=>row.sku==='999'));assert.deepEqual((await resource.read({selection:{tableId:small.id}})).rows,[{sku:'001'}]);
  }finally{if(resource)await resource.dispose();fs.rmSync(dir,{recursive:true,force:true});}
 });

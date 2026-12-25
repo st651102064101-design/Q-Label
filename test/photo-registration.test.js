@@ -30,11 +30,19 @@ function fixture(){
 }
 test('wire bitmap compensates all four edges while expected physical preview retains the complete design',()=>{
  const f=fixture(),job=preparePrintJob({template:f.template,connection:f.connection,copies:1},f.settings),z=job.zpl.toString();
- assert.match(z,/\^LT29\b/);assert.match(z,/\^FO5,0\^GFA/);assert.match(z,/\^PW1728\b/);assert.ok(!z.includes('^LL'));assert.equal((z.match(/\^XA/g)||[]).length,1);assert.equal(job.count,1);
+ // The 24 dots/mm reported by the driver is the rounded value of a 600 dpi head.
+ const dpmm=600/25.4,feedSteps=28;
+ assert.match(z,/\^LT28\b/);assert.match(z,/\^FO5,0\^GFA/);assert.match(z,/\^PW1701\b/);assert.ok(!z.includes('^LL'));assert.equal((z.match(/\^XA/g)||[]).length,1);assert.equal(job.count,1);
  const m=z.match(/\^GFA,(\d+),(\d+),(\d+),([A-F0-9]+)/),stride=Number(m[3]),bytes=Buffer.from(m[4],'hex'),h=Number(m[1])/stride;
- assert.equal(h,1164);assert.equal(stride,208);assert.ok(bytes[0]&128);assert.ok(bytes[(h-1)*stride+207]&16); // Last authored pixel survives resizing.
+ assert.equal(h,1146);assert.equal(stride,205);
+ const ink=(x,y)=>!!(bytes[y*stride+(x>>3)]&(128>>(x&7)));
+ for(const y of [0,h-1]){
+   assert.ok(ink(0,y)&&ink(1633,y),'both edge pixels survive resampling at row '+y);
+   for(let x=1634;x<stride*8;x++)assert.equal(ink(x,y),false,'no ink in byte padding');
+ }
  assert.equal(job.calibration.scaleX,100);assert.equal(job.calibration.scaleY,100);assert.equal(job.offsetY,0);assert.equal(job.previewTemplates[0].width_mm,72);assert.equal(job.registration,f.alignment);
- const rightMm=(5+1660)/24,bottomMm=(29*2+h)/24;assert.ok(Math.abs(rightMm-bounds.right)<1/24);assert.ok(Math.abs(bottomMm-bounds.bottom)<1/24);
+ const actual={left:5/dpmm,top:feedSteps*2/dpmm,right:(5+1634)/dpmm,bottom:(feedSteps*2+h)/dpmm};
+ for(const edge of Object.keys(bounds))assert.ok(Math.abs(actual[edge]-bounds[edge])<1/dpmm,edge+' is within one physical dot');
 });
 test('alignment is scoped to a printer, resolution and calibrated stock; stale settings cannot silently apply',()=>{
  const f=fixture();assert.equal(preparePrintJob({template:f.template,connection:{type:'printer',printer:'Other'}},f.settings).registration,null);

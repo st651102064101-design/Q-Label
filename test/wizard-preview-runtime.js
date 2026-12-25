@@ -64,7 +64,7 @@ app.whenReady().then(async()=>{
     for(let step=2;step<6;step++)await win.webContents.executeJavaScript('nwNext.click()');
     for(let step=0;step<7;step++)await win.webContents.executeJavaScript('nwBack.click()');
     const footerPages=[],footerSizesByPage=[];
-    for(let step=0;step<9;step++){
+    for(let step=0;step<8;step++){
       const state=await win.webContents.executeJavaScript(`(()=>{const buttons=[...document.querySelectorAll('#newLabelWizard footer button')],next=document.querySelector('#nwNext'),nextOrder=[...next.childNodes].filter(node=>node.nodeType===1||node.textContent.trim()).map(node=>node.nodeType===3?node.textContent.trim():'arrow');return {heading:document.querySelector('.nw-heading strong').textContent,nextOrder,buttons:buttons.map(button=>{const r=button.getBoundingClientRect(),icon=button.querySelector('svg'),ir=icon.getBoundingClientRect();return {id:button.id,width:r.width,height:r.height,iconWidth:ir.width,iconHeight:ir.height,hasPath:!!icon.querySelector('path')}})}})()`);
       assert.deepEqual(state.nextOrder,['Next','arrow'],`Next arrow follows its text on ${state.heading}`);
       footerPages.push(state.heading);footerSizesByPage.push(state.buttons.map(button=>[button.width,button.height]));
@@ -73,14 +73,6 @@ app.whenReady().then(async()=>{
       const content=await win.webContents.executeJavaScript(`(()=>{const b=document.querySelector('.nw-body'),a=b.querySelector(':scope > aside'),p=a.querySelector('svg'),pages=b.querySelector('.nw-pages'),ar=a.getBoundingClientRect(),pr=p.getBoundingClientRect(),ps=getComputedStyle(b);return {step:b.dataset.step,previewHidden:a.hidden,scroll:b.scrollHeight-b.clientHeight,previewWidth:pr.width,previewHeight:pr.height,asideWidth:ar.width,asideHeight:ar.height,pagesWidth:pages.getBoundingClientRect().width,availableWidth:b.clientWidth-parseFloat(ps.paddingLeft)-parseFloat(ps.paddingRight)}})()`);
       assert.ok(content.scroll<=1,`wizard ${state.heading} fits without body scrolling: ${JSON.stringify(content)}`);
       if(content.previewHidden)assert.ok(Math.abs(content.pagesWidth-content.availableWidth)<1,`wizard ${state.heading} uses the full form width when its preview is hidden: ${JSON.stringify(content)}`);
-      if(content.step==='7'){
-        const background=await win.webContents.executeJavaScript(`(()=>{for(const id of ['nwBackgroundColorEnabled','nwBackgroundPictureEnabled','nwBackgroundGuideEnabled'])document.getElementById(id).checked=true;return {options:[...document.querySelectorAll('.nw-template-background input[type=checkbox]')].map(x=>({checked:x.checked,display:getComputedStyle(x.parentElement.nextElementSibling?.nextElementSibling||x).display})),controls:['nwBackgroundColor','nwBackgroundPicture','nwBackgroundGuide'].map(id=>getComputedStyle(document.getElementById(id)).display),guideHeight:document.querySelector('.nw-template-background p:last-of-type').getBoundingClientRect().height,guideWidth:document.querySelector('.nw-template-background p:last-of-type').getBoundingClientRect().width,guideMaxWidth:getComputedStyle(document.querySelector('.nw-template-background p:last-of-type')).maxWidth,pagesWidth:document.querySelector('.nw-pages').getBoundingClientRect().width,copy:document.querySelector('.nw-template-background').innerText}})()`);
-        assert.ok(background.options.every(option=>option.checked),`all three background options render checked in the reference state: ${JSON.stringify(background)}`);
-        assert.ok(background.controls.every(display=>display==='none'),`selected color and image inputs stay out of the compact reference layout: ${JSON.stringify(background)}`);
-        assert.ok(background.guideHeight<=42,`Design Guide Image explanation wraps to the compact reference height: ${JSON.stringify(background)}`);
-        await win.webContents.executeJavaScript('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
-        fs.writeFileSync(path.join(output,'new-label-background-options-selected.png'),(await win.webContents.capturePage()).toPNG());
-      }
       if(content.step==='3'){
         const itemLayout=await win.webContents.executeJavaScript(`(()=>{const body=document.querySelector('.nw-body'),pages=body.querySelector('.nw-pages'),label=[...document.querySelectorAll('#nwItemCounts label')].find(x=>x.textContent.includes('Columns')),preview=document.querySelector('#nwPreview'),aside=preview.parentElement,size=document.querySelector('#nwSize'),lr=label.getBoundingClientRect(),pr=preview.getBoundingClientRect(),ar=aside.getBoundingClientRect(),sr=size.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(label);const tr=range.getBoundingClientRect(),fr=pages.getBoundingClientRect();return {labelWidth:lr.width,textWidth:tr.width,textRight:tr.right,labelRight:lr.right,formRight:fr.right,previewRight:pr.right,asideRight:ar.right,previewBottom:pr.bottom,sizeTop:sr.top,sizeRight:sr.right,sizeHeight:sr.height}})()`);
         assert.ok(itemLayout.textWidth>40&&itemLayout.textRight<=itemLayout.labelRight+1&&itemLayout.labelRight<=itemLayout.formRight+1,`Columns label remains fully visible in the form: ${JSON.stringify(itemLayout)}`);
@@ -89,9 +81,9 @@ app.whenReady().then(async()=>{
       if(!['0','1','2'].includes(content.step))assert.ok(content.previewWidth===198&&content.previewHeight===270,`paper preview uses the shared reference pane on ${state.heading}: ${JSON.stringify(content)}`);
       assert.deepEqual(state.buttons.map(button=>button.id),['nwBack','nwNext','nwCancel','nwFinish']);
       assert.ok(state.buttons.every(button=>button.width===86&&button.height===30&&button.iconWidth===14&&button.iconHeight===14&&button.hasPath),`all footer actions have matching dimensions and SVG icons on ${state.heading}`);
-      if(step<8)await win.webContents.executeJavaScript('nwNext.click()');
+      if(step<7)await win.webContents.executeJavaScript('nwNext.click()');
     }
-    assert.deepEqual(footerPages,['Starting Point','Select the Printer','Stock Selection','Items Per Page','Side Edges','Printed Item Shape','Template Size','Template Background','Finished!']);
+    assert.deepEqual(footerPages,['Starting Point','Select the Printer','Stock Selection','Items Per Page','Side Edges','Printed Item Shape','Template Size','Finished!']);
     assert.ok(footerSizesByPage.every(page=>page.every(size=>size[0]===86&&size[1]===30)),'footer button size stays constant across all nine wizard pages');
     for(let step=0;step<6;step++)await win.webContents.executeJavaScript('nwBack.click()');
     assert.equal((await geometry()).hidden,true,'returning to Stock Selection in custom mode keeps the preview hidden');

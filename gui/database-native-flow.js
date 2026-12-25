@@ -33,14 +33,14 @@
   const credFieldset=document.createElement('div');credFieldset.className='db-sql-credential-store';
   const credStore=document.createElement('input');credStore.type='radio';credStore.name='credentialMode';credStore.value='store';
   const credPrompt=document.createElement('input');credPrompt.type='radio';credPrompt.name='credentialMode';credPrompt.value='prompt';
-  for(const [input,title]of [[credStore,'Store the credentials with the document'],[credPrompt,'Prompt for the credentials when connecting to the database']]){const label=document.createElement('label');input.onchange=()=>{sync();onChange();};label.append(input,document.createTextNode(' '+title));credFieldset.append(label);}
+  for(const [input,title]of [[credStore,'Remember only the user name with the document'],[credPrompt,'Prompt for the credentials when connecting to the database']]){const label=document.createElement('label');input.onchange=()=>{sync();onChange();};label.append(input,document.createTextNode(' '+title));credFieldset.append(label);}
   authFieldset.append(credFieldset);const credentialNote=document.createElement('p');credentialNote.textContent='Only the user name is remembered. The password is requested again when reconnecting.';authFieldset.append(credentialNote);form.append(authFieldset);
   const dbFieldset=document.createElement('fieldset');dbFieldset.className='db-sql-section';dbFieldset.append(Object.assign(document.createElement('legend'),{textContent:'Select or enter a database name:'}));
   const dbLabel=document.createElement('label'),dbCaption=document.createElement('span'),dbInput=document.createElement('input');dbCaption.textContent='Database:';dbInput.name='database';dbInput.setAttribute('list','db-sql-database-list');dbInput.oninput=dbInput.onchange=()=>{sync();onChange();};fields.database=dbInput;
   const dbList=document.createElement('datalist');dbList.id='db-sql-database-list';dbLabel.append(dbCaption,dbInput,dbList);dbFieldset.append(dbLabel);form.append(dbFieldset);
   fields.server=serverLabel.querySelector('input');fields.userName=authFieldset.querySelector('[name=userName]');fields.password=authFieldset.querySelector('[name=password]');
   fields.authMode=authWindows;fields.authModeSql=authSql;fields.credentialStore=credStore;fields.credentialPrompt=credPrompt;
-  authWindows.checked=initial.integratedSecurity!==false&&!initial.userName;authSql.checked=!authWindows.checked;credStore.checked=initial.promptCredentials!==true;credPrompt.checked=!!initial.promptCredentials;
+  authWindows.checked=(initial.integratedSecurity??(typeId!=='azure-sql'))&&!initial.userName;authSql.checked=!authWindows.checked;credStore.checked=initial.promptCredentials!==true;credPrompt.checked=!!initial.promptCredentials;
   fields.server.value=initial.server||'';fields.userName.value=initial.userName||'';fields.password.value=initial.password||'';
   const advanced=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Advanced connection settings';advanced.append(summary);
   const encryptionLabel=document.createElement('label'),encryptionCaption=document.createElement('span');encryptionCaption.textContent='Encryption:';fields.encrypt=document.createElement('select');fields.encrypt.name='encrypt';

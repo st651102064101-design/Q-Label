@@ -12,9 +12,9 @@ test('XML repeated nested groups form one complete table in document order',asyn
   fs.writeFileSync(file,'<orders><order></orders>');await assert.rejects(()=>resource.materialize({selection}));assert.deepEqual((await resource.read({selection:{tableId:table.id}})).rows,refreshed.tables[0].rows);
  }finally{if(resource)await resource.dispose();assert.ok(dir.startsWith(path.join(os.tmpdir(),'qlabel-xml-nested-')));fs.rmSync(dir,{recursive:true,force:true});}
 });
-test('XML nested groups respect the existing 10000-row table limit in total',()=>{
+test('XML nested groups preserve every record across groups larger than 10000 in total',()=>{
  const items='<item><sku>A</sku></item>'.repeat(5001),xml='<orders><order><items>'+items+'</items></order><order><items>'+items+'</items></order></orders>';
- assert.throws(()=>api.xmlTables(xml),/10,000/);
+ assert.equal(api.xmlTables(xml).find(t=>t.name==='orders.order.items.item').rows.length,10002);
 });
 test('XML nested table retains a singleton child from a later parent',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'qlabel-xml-nested-')),file=path.join(dir,'data.xml');let resource;

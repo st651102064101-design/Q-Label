@@ -421,7 +421,7 @@ test('print preview and PDF show the designed sheet and do not apply printer off
  assert.match(source,/async function buildPreviewPage\(job,index,sizeFor,showStockGuides=false,applyPrinterAdjustments=false\)/);
  assert.match(source,/translate\(\$\{applyPrinterAdjustments\?job\.offsetX\|\|0:0\} \$\{applyPrinterAdjustments\?job\.offsetY\|\|0:0\}\) scale\(\$\{applyPrinterAdjustments\?/);
  assert.doesNotMatch(source,/translate\(\$\{job\.offsetX\|\|0\} \$\{job\.offsetY\|\|0\}\)/,'offsets must not be applied unconditionally');
- assert.match(source,/\},true,!!previewJob\.registration\)/,'only an active photo alignment is drawn in the on-screen preview');
+ assert.match(source,/job=previewJob,index=pageIndex;[^\n]+buildPreviewPage\(job,index,[^\n]+\},true,!!job\.registration\)/,'only an active photo alignment is drawn in the on-screen preview');
  const pdf=source.slice(source.indexOf("q('Pdf').onclick"));
  assert.match(pdf,/buildPreviewPage\(full,index,\(w,h\)=>\(\{width:w\+'mm',height:h\+'mm'\}\)\)/,'PDF pages are built without printer adjustments');
  // The job still reports the offsets the printer will use (1.17 mm for a saved 1.2 mm vertical offset), so the shift is real but not drawn.

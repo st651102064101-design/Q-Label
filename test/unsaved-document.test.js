@@ -51,10 +51,26 @@ test('hot reload proceeds immediately without silently saving dirty edits or dra
 
 function persistenceHarness(overrides={}){
  const h=harness({autoSaveEnabled:true,...overrides});h.el=()=>({value:'label'});h.window.zebra.saveTemplate=async()=>{h.writes++;return {ok:false,error:'Disk full'};};
+ const helpers=source.slice(source.indexOf('function copyLabelState('),source.indexOf('// Keep decoded, clipped pictures'));
+ vm.runInContext(helpers,h);
  const start=source.indexOf('async function persistEditor('),end=source.indexOf('function flushAllStateOnExit(',start);vm.runInContext(source.slice(start,end),h);return h;
 }
 test('transactional persistence distinguishes a failed disk write from intentional manual/unsaved skips',async()=>{
  const failed=persistenceHarness();await assert.rejects(failed.persistEditor(undefined,{throwOnFailure:true}),/save|disk/i);assert.equal(failed.writes,1);assert.equal(failed.editorDirty,true);
  const regular=persistenceHarness();assert.equal(await regular.persistEditor(),false);assert.equal(regular.editorDirty,true);
  for(const overrides of [{autoSaveEnabled:false},{current:{file:null,editable:true}},{editorDirty:false}]){const skipped=persistenceHarness(overrides);assert.equal(await skipped.persistEditor(undefined,{throwOnFailure:true}),false);assert.equal(skipped.writes,0);}
+});
+
+test('a failed large-label save sends the complete packed rows and leaves the draft dirty',async()=>{
+ const h=persistenceHarness();
+ h.window.DatabaseImport=require('../lib/database-import');
+ const rows=Array.from({length:10003},(_,i)=>({code:String(i+1)}));
+ h.editing.database_connection={rows};
+ let sent;
+ h.window.zebra.saveTemplate=async(name,doc)=>{sent=doc;return {ok:false,error:'Disk full'};};
+ await assert.rejects(h.persistEditor(undefined,{throwOnFailure:true}),/save|disk/i);
+ assert.equal(sent.recordSetsV1[0].length,10003);
+ assert.equal(sent.recordSetsV1[0].at(-1).code,'10003');
+ assert.equal(h.editing.database_connection.rows,rows);
+ assert.equal(h.editorDirty,true);
 });

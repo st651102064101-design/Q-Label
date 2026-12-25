@@ -119,7 +119,11 @@
   const originalDialogClose = HTMLDialogElement.prototype.close;
   if (originalDialogClose) HTMLDialogElement.prototype.close = function (...args) {
     originalDialogClose.apply(this, args);
-    if (!this.open) removeDialog(this);
+    if (!this.open) {
+      this.classList.remove('modal-window-positioned');
+      for (const key of ['top', 'left', 'right', 'bottom', 'transform', 'width']) this.style.removeProperty(key);
+      removeDialog(this);
+    }
   };
   document.addEventListener('close', event => {
     if (event.target instanceof HTMLDialogElement && !event.target.open) removeDialog(event.target);
@@ -185,7 +189,7 @@
   style.textContent += '.modal-window-resized .dialog-body,.modal-window-resized .tis-category-layout{max-height:none!important;flex:1;min-height:0;overflow:auto}.modal-window-resized .modal-window-header{flex-shrink:0}#objectProperties{min-width:min(700px,calc(100vw - 24px));min-height:min(560px,calc(100vh - 24px))}';
   style.textContent += '.modal-footer-pinned{display:flex!important;flex-direction:column!important;box-sizing:border-box!important;overflow:hidden!important}.modal-footer-pinned .modal-footer-stack,.modal-footer-pinned .modal-footer-wrapper{display:flex!important;flex:1 1 auto!important;flex-direction:column!important;min-height:0!important;overflow:hidden!important}.modal-footer-pinned .modal-footer-content{flex:1 1 auto!important;min-height:0!important;overflow:auto!important;overscroll-behavior:contain}.modal-footer-pinned footer{position:sticky!important;inset-block-end:0!important;z-index:5!important;flex:0 0 auto!important;margin-block-start:auto!important;background:var(--card,#fff)!important}';
   document.head.append(style);
-  style.textContent += 'dialog.workspace-floating-window{position:fixed!important;z-index:1000;inset:0;margin:auto;pointer-events:auto}#newLabelWizard.workspace-floating-window{inset:auto!important;top:50%!important;left:50%!important;right:auto!important;bottom:auto!important;transform:translate(-50%,-50%)!important;margin:0!important;height:auto!important;max-height:calc(100vh - 24px)!important}dialog.workspace-floating-window::backdrop{display:none}dialog:not([open]){display:none!important}.modal-window-blocked{pointer-events:none!important}.workspace-clickthrough-shell{pointer-events:none!important;background:transparent!important;backdrop-filter:none!important}.workspace-clickthrough-shell>[role="dialog"],.workspace-clickthrough-panel{pointer-events:auto!important}';
+  style.textContent += 'dialog.workspace-floating-window{position:fixed!important;z-index:1000;inset:0;margin:auto;pointer-events:auto}#newLabelWizard.workspace-floating-window:not(.modal-window-positioned){inset:auto!important;top:50%!important;left:50%!important;right:auto!important;bottom:auto!important;transform:translate(-50%,-50%)!important;margin:0!important;height:auto!important;max-height:calc(100vh - 24px)!important}#newLabelWizard .nw-heading.modal-window-drag-handle{cursor:move;touch-action:none}dialog.workspace-floating-window::backdrop{display:none}dialog:not([open]){display:none!important}.modal-window-blocked{pointer-events:none!important}.workspace-clickthrough-shell{pointer-events:none!important;background:transparent!important;backdrop-filter:none!important}.workspace-clickthrough-shell>[role="dialog"],.workspace-clickthrough-panel{pointer-events:auto!important}';
   function native(window) { return window instanceof HTMLDialogElement; }
   function shell(window) { return native(window) ? window : window.closest('.tis-picker-backdrop,#settingsModal,#helpModal,[class*="backdrop"],[class*="overlay"]') || window; }
   function title(window) { return window.querySelector('header strong,header h2,header h3,header span,h2,h3')?.textContent.trim() || 'Window'; }
@@ -245,32 +249,64 @@
       if(backdrop!==window){backdrop.classList.add('workspace-clickthrough-shell');window.classList.add('workspace-clickthrough-panel');}
     }
     const header = window.querySelector(':scope > header,:scope > .dialog-header,:scope > .modal-header');
-    if (states.get(window)?.header === header) return;
-    const state = { header, maximized: false, minimized: false, closeButton: header?.querySelector('button[aria-label="Close"],button.close,button.tis-close,button[id$="Close"],button[id$="X"]') || [...(header?.querySelectorAll('button')||[])].find(b => /^(×|close)$/i.test(b.textContent.trim())) };
-    states.set(window, state);
-    attachResize(window, state);
+    let state = states.get(window);
+    const sameHeader = state?.header === header;
+    if (!state || !sameHeader) {
+      state = { header, maximized: false, minimized: false, closeButton: header?.querySelector('button[aria-label="Close"],button.close,button.tis-close,button[id$="Close"],button[id$="X"]') || [...(header?.querySelectorAll('button')||[])].find(b => /^(×|close)$/i.test(b.textContent.trim())) };
+      states.set(window, state);
+      attachResize(window, state);
+    }
     if (!header) return;
-    header.classList.add('modal-window-header');
-    state.closeButton?.classList.add('modal-window-original-close');
-    const controls = document.createElement('div'); controls.className = 'modal-window-controls';
-    const make = (label, path, action) => {
-      const button = document.createElement('button'); button.type = 'button'; button.title = label; button.setAttribute('aria-label', label);
-      button.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${path}"/></svg>`;
-      button.onclick = event => { event.stopPropagation(); action(); }; controls.append(button); return button;
+    const placeWindow = (left, top, width) => {
+      window.classList.add('modal-window-positioned');
+      for (const [key, value] of Object.entries({ position: 'fixed', inset: 'auto', margin: '0', transform: 'none', top: `${top}px`, left: `${left}px`, right: 'auto', bottom: 'auto', width: `${width}px`, 'box-sizing': 'border-box' })) window.style.setProperty(key, value, 'important');
     };
-    make('Close window', 'M4 4l8 8M12 4l-8 8', () => closeEntry(dialogStack.find(entry => entry.dialog === window)));
-    header.append(controls);
-    header.addEventListener('pointerdown', event => {
-      if (event.button !== 0 || state.maximized || event.target.closest('button,input,select,textarea,a,label')) return;
-      const rect = window.getBoundingClientRect(); const startX = event.clientX, startY = event.clientY;
-      window.style.setProperty('position', 'fixed', 'important'); window.style.setProperty('inset', 'auto', 'important');
-      window.style.setProperty('margin', '0', 'important'); window.style.setProperty('transform', 'none', 'important');
-      window.style.setProperty('width', rect.width + 'px', 'important'); window.style.setProperty('box-sizing', 'border-box', 'important');
-      const move = e => { window.style.left = Math.max(0, Math.min(innerWidth - rect.width, rect.left + e.clientX - startX)) + 'px'; window.style.top = Math.max(0, Math.min(innerHeight - Math.min(rect.height, 48), rect.top + e.clientY - startY)) + 'px'; };
-      move(event); header.setPointerCapture(event.pointerId); event.preventDefault();
-      const end = () => { header.removeEventListener('pointermove', move); header.removeEventListener('pointerup', end); header.removeEventListener('pointercancel', end); };
-      header.addEventListener('pointermove', move); header.addEventListener('pointerup', end); header.addEventListener('pointercancel', end);
-    });
+    const bindDrag = handle => {
+      if (!handle || handle.dataset.modalDragBound === 'true') return;
+      handle.dataset.modalDragBound = 'true';
+      handle.addEventListener('pointerdown', event => {
+        if (event.button !== 0 || state.maximized || event.target.closest('button,input,select,textarea,a,label')) return;
+        const rect = window.getBoundingClientRect();
+        const startX = event.clientX, startY = event.clientY;
+        const move = e => {
+          if (e.buttons !== undefined && !(e.buttons & 1)) return;
+          const left = Math.max(0, Math.min(innerWidth - rect.width, rect.left + e.clientX - startX));
+          const top = Math.max(0, Math.min(innerHeight - Math.min(rect.height, 48), rect.top + e.clientY - startY));
+          placeWindow(left, top, rect.width);
+        };
+        const end = () => {
+          handle.ownerDocument.removeEventListener('pointermove', move);
+          handle.ownerDocument.removeEventListener('pointerup', end);
+          handle.ownerDocument.removeEventListener('pointercancel', end);
+          handle.ownerDocument.defaultView?.removeEventListener('blur', end);
+        };
+        move(event);
+        event.preventDefault();
+        handle.ownerDocument.addEventListener('pointermove', move);
+        handle.ownerDocument.addEventListener('pointerup', end);
+        handle.ownerDocument.addEventListener('pointercancel', end);
+        handle.ownerDocument.defaultView?.addEventListener('blur', end);
+      });
+    };
+  if (!sameHeader || !header.querySelector('.modal-window-controls')) {
+      header.classList.add('modal-window-header');
+      state.closeButton?.classList.add('modal-window-original-close');
+      if (!header.querySelector('.modal-window-controls')) {
+        const controls = document.createElement('div'); controls.className = 'modal-window-controls';
+        const make = (label, path, action) => {
+          const button = document.createElement('button'); button.type = 'button'; button.title = label; button.setAttribute('aria-label', label);
+          button.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${path}"/></svg>`;
+          button.onclick = event => { event.stopPropagation(); action(); }; controls.append(button); return button;
+        };
+        make('Close window', 'M4 4l8 8M12 4l-8 8', () => closeEntry(dialogStack.find(entry => entry.dialog === window)));
+        header.append(controls);
+      }
+    }
+    bindDrag(header);
+    if (window.id === 'newLabelWizard') {
+      const heading = window.querySelector(':scope > form > .nw-heading');
+      if (heading) { heading.classList.add('modal-window-drag-handle'); bindDrag(heading); }
+    }
   }
   function attachResize(panel, state) {
     if (panel.dataset.fixedSize === 'true') return;

@@ -51,7 +51,16 @@ test('Data Edit click-to-type passes the insertion undo depth so Ctrl+Z removes 
 });
 test('rendering and the Data Edit draft reduce every stored colour to black or white',()=>{
   const preview=fs.readFileSync(path.join(__dirname,'..','gui','preview.js'),'utf8');
-  assert.match(preview,/el=monoElement\(ObjectData\.artwork/);
+  const dom=new (require('jsdom').JSDOM)('',{runScripts:'outside-only'}),w=dom.window;
+  try{
+    w.ObjectData=require('../gui/object-data');w.LabelBitmap=require('../gui/bitmap');w.eval(preview);
+    const label={width_mm:20,height_mm:10,dpi:300,elements:[{type:'box',x_mm:1,y_mm:1,width_mm:8,height_mm:6,fill_color:'#ff0000',stroke_color:'#00ff00'}]};
+    for(const mode of ['design','print']){
+      const svg=w.LabelPreview.renderPreviewSVG(label,{},[0],{},{designSheet:true,mode});
+      const box=new w.DOMParser().parseFromString(svg,'image/svg+xml').querySelector('[data-label-element="0"] rect');
+      assert.deepEqual([box.getAttribute('fill'),box.getAttribute('stroke')],['#000000','#ffffff']);
+    }
+  }finally{w.close();}
   assert.match(source,/text_color:'#000000',text_background:'none'/);
   assert.match(source,/\.\.\.parsed,text_align:'left',text_color:'#000000',text_background:'none',text_outline_color:'#000000'/);
   const SourceModel=require('../gui/source-model');
