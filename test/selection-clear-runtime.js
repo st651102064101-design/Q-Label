@@ -32,7 +32,7 @@ app.on('browser-window-created',(_,win)=>{
         if(editorSelection.size!==1||editorSel!==0||document.getElementById('objectTools').hidden)throw Error('Clicking object incorrectly cleared selection '+JSON.stringify(objectClick));
         select();
         const next=liveOverlay().querySelector('.hit[data-hit="1"]'),nextRect=next.getBoundingClientRect(),nextX=nextRect.left+nextRect.width/2,nextY=nextRect.top+Math.min(2,nextRect.height/4);
-        dispatch(next,{clientX:nextX,clientY:nextY});
+        dispatch(next,{clientX:nextX,clientY:nextY});window.dispatchEvent(new PointerEvent('pointerup',{clientX:nextX,clientY:nextY,button:0}));
         const switched={primary:editorSel,oldSelected:!!liveOverlay().querySelector('[data-editor-overlay="0"].is-selected'),oldChrome:!!liveOverlay().querySelector('[data-editor-overlay="0"] .sel,[data-editor-overlay="0"] .line-controls'),newSelected:!!liveOverlay().querySelector('[data-editor-overlay="1"].is-selected')};
         if(editorSel!==1||switched.oldSelected||switched.oldChrome||!switched.newSelected)throw Error('Switching objects left old selection chrome '+JSON.stringify(switched));
         window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,button:0,pointerId:61,clientX:nextX,clientY:nextY}));

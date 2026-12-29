@@ -7,7 +7,7 @@ app.on('browser-window-created',(_event,win)=>{
     try{
       for(let i=0;i<150;i++){if(await win.webContents.executeJavaScript('!appInitializing'))break;await new Promise(resolve=>setTimeout(resolve,100));}
       const result=await win.webContents.executeJavaScript(`(()=>{
-        const style=document.querySelector('#ribbon-home [aria-label="Line style"]');
+        hideProjectHome();editing={width_mm:80,height_mm:50,dpi:203,elements:[{type:'box',width_mm:12,height_mm:10,x_mm:1,y_mm:1}]};editorSelection=new Set([0]);editorSel=0;refreshEditorUI();drawEditorCanvas();document.querySelector('[data-tab="home"]')?.click();const style=document.querySelector('#ribbon-home .line-compound-picker');
         const thickness=document.querySelector('#ribbon-home [aria-label="Line thickness"]');
         const hint=thickness?.closest('label')?.querySelector('.format-unit-hint');
         if(!style||!thickness||!hint)throw Error('Line style, thickness field, or Line hint is missing');

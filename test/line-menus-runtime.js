@@ -12,7 +12,7 @@ app.on('browser-window-created',(_e,win)=>{win.on('show',()=>win.hide());win.web
       editing={width_mm:100,height_mm:60,dpi:203,elements:[{type:'box',x_mm:10,y_mm:10,width_mm:30,height_mm:20,thickness_mm:.3,stroke_color:'#111111',fill_color:'none'}]};
       editorSel=0;editorSelection=new Set([0]);refreshEditorUI();drawEditorCanvas();
       const wait=ms=>new Promise(r=>setTimeout(r,ms));
-      const dash=document.querySelector('.line-dash-picker'),arrow=document.querySelector('.line-width-arrow');
+      const dash=document.querySelector('.line-dash-picker'),thickness=document.querySelector('[aria-label="Line thickness"]'),arrow=LineMenus.widthPicker(thickness,()=>editing.elements[0].thickness_mm,mm=>{thickness.value=String(mm*72/25.4);thickness.dispatchEvent(new Event('change',{bubbles:true}));});if(document.querySelector('.line-width-arrow')||thickness.disabled||thickness.closest('label').querySelector('.format-unit-suffix').textContent!=='pt')throw Error('Expected editable width with pt suffix');document.body.append(arrow);
       out.exists=!!dash&&!!arrow;out.enabled=!dash.disabled&&!arrow.disabled;
       dash.click();await wait(50);
       const menu=document.querySelector('.line-dash-menu');
@@ -48,7 +48,7 @@ app.on('browser-window-created',(_e,win)=>{win.on('show',()=>win.hide());win.web
     assert.deepEqual(r.afterDash,{style:'dash',pattern:3});
     assert.ok(r.svgDash&&r.menuClosed);
     assert.equal(r.widthOptions,18);
-    assert.ok(Math.abs(r.afterWidth-2*25.4/72)<1e-6,'2.0 pt = '+r.afterWidth);
+    assert.ok(r.afterWidth===Number((2*25.4/72).toFixed(4)),'2.0 pt = '+r.afterWidth);
     assert.equal(r.erase,'erase');
     assert.deepEqual(r.solid,{style:'solid',pattern:0});
     assert.ok(r.compoundEnabled);assert.equal(r.compoundOptions,7);assert.equal(r.compound,'double');assert.ok(r.compoundRects>=1,'double line adds a second stroke: '+r.compoundRects);

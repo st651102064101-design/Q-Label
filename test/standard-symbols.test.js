@@ -15,6 +15,7 @@ test('standard symbol catalog lists the Windows symbol fonts as code point range
   const catalog = loadCatalog();
   const names = catalog.map(font => font.name);
   for (const name of ['Wingdings', 'Wingdings 2', 'Wingdings 3', 'Webdings', 'Symbol', 'Segoe UI Symbol', 'Segoe UI Emoji', 'Segoe MDL2 Assets']) assert.ok(names.includes(name), name + ' is listed');
+  assert.equal(catalog.find(font=>font.name==='Arial Unicode MS (all characters)').font,'Arial Unicode MS','the descriptive label must not be used as a font family');
   let total = 0;
   for (const font of catalog) {
     assert.ok(Array.isArray(font.ranges) && font.ranges.length > 0, font.name + ' has ranges');

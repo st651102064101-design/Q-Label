@@ -200,7 +200,7 @@
         }
         case 'offset':{
           const mode=config.offsetSource||'constant';if(mode!=='constant'&&!context.getOffsetValue)throw Error('Offset source is unavailable: '+mode);
-          const amount=Types.numeric(mode==='constant'?config.amount??0:context.getOffsetValue(mode,config.source),{});
+          const given=mode==='constant'?config.amount??0:context.getOffsetValue(mode,config.source);let amount;try{amount=Types.numeric(given,{});}catch(_){throw Error('Offset amount is not a number');}
           if(result.kind==='date'||result.kind==='time'){
             const date=new Date(result.value),unit=config.unit||'days';
             const factors={milliseconds:1,seconds:1000,minutes:60000,hours:3600000,days:86400000,weeks:604800000};
@@ -212,7 +212,9 @@
         case 'range':{
           const date=result.kind==='date'||result.kind==='time',number=date?new Date(result.value).getTime():Types.numeric(calculated(index),{});
           const bound=value=>date?new Date(Types.parseAndFormat(value,{kind:result.kind,timeZone:context.typeConfig?.timeZone},context).value).getTime():Types.numeric(value,{});
-          const minimum=config.minimum==null?-Infinity:bound(config.minimum),maximum=config.maximum==null?Infinity:bound(config.maximum);
+          // An empty limit is no limit.
+          const limit=(name,value,none)=>{if((value??'')==='')return none;try{return bound(value);}catch(_){throw Error('Range Checking: '+name+' is not a '+(date?'date or time':'number'));}};
+          const minimum=limit('Minimum',config.minimum,-Infinity),maximum=limit('Maximum',config.maximum,Infinity);
           if(minimum>maximum)throw Error('The minimum range bound exceeds the maximum');
           if(number<minimum||number>maximum)throw Error('Data is outside the allowed range');break;
         }

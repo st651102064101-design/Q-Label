@@ -25,13 +25,34 @@ test('editor PDF exports empty text placeholders while preserving real and sourc
  const values=w.rendered.t.elements.map(e=>w.ObjectData.resolve(e,{'$qlabel.sources':{objects:{empty:{text:''},filled:{text:'source'}}}}));
  assert.deepEqual(Array.from(values),['Text','real','Text','source']);assert.equal(original.elements[0].text,'');assert.deepEqual(original.elements[2].dataSourceRefs,['a']);
 });
+test('a value that cannot be used is asked about before a file is chosen, with the values as they are now',async()=>{
+ for(const [answer,expected] of [[false,[]],[true,['choose','save']]])for(const scope of ['template','selected']){
+  const w=harness([2]),done=[],asked=[];w.zebra.chooseImageExport=async()=>{done.push('choose');return {token:'t'};};w.zebra.savePng=async()=>{done.push('save');return {path:'out.png'};};
+  let state='when the window was opened';w.getPreviewJob=()=>({template:{...template,dataSourceSchemaVersion:1},data:{state},editor:true,enabledIndices:[0,1,2]});w.databasePreviewRecord=0;w.collectData=()=>({state});w.preparedValues=async(document,data)=>({...data,read:true});
+  w.SourceProblems={plain:text=>text,exported:require('../gui/source-problems').exported,find:(document,data)=>{asked.push(data);return [0,2].map(index=>({index,name:'Text '+index}));},describe:(problems,action)=>[action,...problems.map(problem=>problem.name)],ask:async notice=>{asked.push(notice);return answer;}};
+  w.openImageExport();state='now';const form=w.document.querySelector('form');form.elements.scope.value=scope;form.dispatchEvent(new w.Event('submit',{cancelable:true}));await tick();
+  assert.deepEqual(JSON.parse(JSON.stringify(asked)),[{state:'now',read:true},scope==='selected'?['Export','Text 2']:['Export','Text 0','Text 2']]);assert.deepEqual(done,expected);
+  assert.equal(w.document.querySelector('dialog').open,!answer,'the window stays open when the user goes back');assert.equal(form.querySelector('[type=submit]').disabled,false);
+ }
+});
+test('the window can be closed while its values are read, and that gives the export up',async()=>{
+ for(const close of [(w,d)=>d.querySelector('[data-cancel]').click(),(w,d)=>{if(d.dispatchEvent(new w.Event('cancel',{cancelable:true})))d.close();},(w,d)=>d.close()]){
+  const w=harness(),done=[],answers=[];w.zebra.savePng=async()=>{done.push('save');return {path:'out.png'};};
+  w.getPreviewJob=()=>({template:{...template,dataSourceSchemaVersion:1},data:{},editor:true,enabledIndices:[0,1,2]});w.databasePreviewRecord=0;w.collectData=()=>({});w.preparedValues=()=>new Promise(resolve=>answers.push(resolve));
+  const d=w.document.querySelector('dialog'),form=d.querySelector('form'),send=()=>form.dispatchEvent(new w.Event('submit',{cancelable:true}));
+  w.openImageExport();send();await tick();assert.equal(d.open,true);close(w,d);await tick();assert.equal(d.open,false);
+  w.openImageExport();send();await tick();assert.equal(answers.length,2,'the next export does not wait for the one that was given up');
+  answers[0]({});await tick();assert.deepEqual(done,[]);assert.equal(d.open,true);
+  answers[1]({});await tick();assert.deepEqual(done,['save']);assert.equal(d.open,false);
+ }
+});
 test('native file handler writes a valid PNG with DPI, honors cancel and reports write failure',async()=>{
  const vm=require('node:vm'),os=require('node:os'),path=require('node:path'),{PNG}=require('pngjs');const handlers={},dir=fs.mkdtempSync(path.join(os.tmpdir(),'zebrabar-export-test-')),file=path.join(dir,'image.png');
- const source=fs.readFileSync(require.resolve('../gui/main'),'utf8'),start=source.indexOf("ipcMain.handle('save-png'"),end=source.indexOf('// Rasterizza',start);let canceled=false,writeFailure=false,writes=0;
+ const source=fs.readFileSync(require.resolve('../gui/main'),'utf8'),start=source.indexOf("function showExportSaveDialog"),end=source.indexOf('// Rasterizza',start);let canceled=false,writeFailure=false,writes=0;
  const mockFs={writeFileSync:(p,b)=>{writes++;if(writeFailure)throw Error('Disk full');fs.writeFileSync(p,b);}};
- vm.runInNewContext(source.slice(start,end),{ipcMain:{handle:(name,fn)=>handlers[name]=fn},dialog:{showSaveDialog:async()=>({canceled,filePath:file})},fs:mockFs,require:name=>name==='../lib/export-png'?require('../lib/export-png'):{nativeImage:{createFromDataURL:()=>({isEmpty:()=>false})}},clipboard:{writeImage(){}}});
+ vm.runInNewContext(source.slice(start,end),{ipcMain:{handle:(name,fn)=>handlers[name]=fn},BrowserWindow:{fromWebContents:()=>null},dialog:{showSaveDialog:async()=>({canceled,filePath:file})},fs:mockFs,require:name=>(name==='../lib/export-png'||name==='node:crypto')?require(name):{nativeImage:{createFromDataURL:()=>({isEmpty:()=>false})}},clipboard:{writeImage(){}}});
  const png=new PNG({width:1,height:1});png.data.set([255,0,0,123]);const payload={dataUrl:'data:image/png;base64,'+PNG.sync.write(png).toString('base64'),dpi:608};
- try{assert.equal((await handlers['save-png']({},payload)).path,file);assert.deepEqual(PNG.sync.read(fs.readFileSync(file)).data,png.data);canceled=true;assert.equal((await handlers['save-png']({},payload)).canceled,true);assert.equal(writes,1);canceled=false;writeFailure=true;assert.match((await handlers['save-png']({},payload)).error,/Disk full/);}finally{fs.rmSync(dir,{recursive:true,force:true});}
+ try{const event={sender:{}};const picked=await handlers['choose-image-export'](event,{format:'png',defaultName:'image.png'});assert.equal(writes,0);assert.equal((await handlers['save-png'](event,{...payload,exportToken:picked.token})).path,file);assert.deepEqual(PNG.sync.read(fs.readFileSync(file)).data,png.data);canceled=true;assert.equal((await handlers['save-png']({},payload)).canceled,true);assert.equal(writes,1);canceled=false;writeFailure=true;assert.match((await handlers['save-png']({},payload)).error,/Disk full/);}finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 test('native clipboard handler decodes image and reports empty image or clipboard failures',async()=>{
  const vm=require('node:vm'),source=fs.readFileSync(require.resolve('../gui/main'),'utf8'),start=source.indexOf("ipcMain.handle('copy-image'"),end=source.indexOf('// Rasterizza',start);const handlers=new Map();let empty=false,fail=false,copied=false;const native={isEmpty:()=>empty};
@@ -63,4 +84,13 @@ test('image export keeps original artwork colours before pixel conversion while 
   assert.deepEqual(colours({...exported,mode:'print'}),['#000000','#ffffff']);
   assert.deepEqual(colours({designSheet:true}),['#000000','#ffffff']);
   assert.deepEqual(plan.template,label);
+});
+
+test('export forwards the picked location token to PNG and PDF writers',async()=>{
+  const imageExport=require('../gui/image-export');
+  for(const [destination,method] of [['file','savePng'],['pdf','savePdf']]){
+    let request;
+    await imageExport.deliver({options:{destination,dpi:203},viewport:{w:2,h:4}},'data:image/png;base64,AAA',{[method]:async payload=>{request=payload;return{path:'chosen'};}},'label','picked-test');
+    require('node:assert/strict').equal(request.exportToken,'picked-test');
+  }
 });

@@ -65,6 +65,16 @@ test('current close-only modal chrome preserves the active child and blocks mini
  dom.window.close();
 });
 
+test('a window that asks before it closes gets the same event from its close button as from Escape',()=>{
+ const {dom,w,parent,child}=fixture();parent.dataset.asksToClose='';let asked=0,stay=true;parent.addEventListener('cancel',event=>{asked++;if(stay)event.preventDefault();});
+ parent.showModal();const close=parent.querySelector('[aria-label="Close window"]');
+ close.click();assert.deepEqual([asked,parent.open],[1,true]);
+ assert.equal(w.ModalWindowStack.closeTop(),true);assert.deepEqual([asked,parent.open],[2,true],'closing the program asks as well');
+ stay=false;close.click();assert.deepEqual([asked,parent.open],[3,false]);
+ let other=0;child.addEventListener('cancel',event=>{other++;event.preventDefault();});child.showModal();child.querySelector('[aria-label="Close window"]').click();
+ assert.deepEqual([other,child.open],[0,false],'every other window closes as before');dom.window.close();
+});
+
 test('native-window close routing can close only the active modal',()=>{
  const {dom,w,parent,child}=fixture();parent.showModal();child.showModal();
  assert.equal(typeof w.ModalWindowStack.closeTop,'function');assert.equal(w.ModalWindowStack.closeTop(),true);assert.equal(child.open,false);assert.equal(parent.open,true);assert.equal(w.ModalWindowStack.top(),parent);

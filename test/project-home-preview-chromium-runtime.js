@@ -9,7 +9,7 @@ app.whenReady().then(async()=>{
   const win=new BrowserWindow({show:false,webPreferences:{nodeIntegration:true,contextIsolation:false}});
   try{
     await win.loadURL('data:text/html,<html><head></head><body></body></html>');
-    await win.webContents.executeJavaScript("window.module=undefined;window.LineCompound={isCompound:()=>false,stripes:()=>[]};window.LineDash={dashArray:()=>[],svgAttr:()=>''};null;");
+    await win.webContents.executeJavaScript("window.module=undefined;window.LineArtwork=require("+JSON.stringify(require.resolve('../gui/line-artwork'))+");window.LineCompound={isCompound:()=>false,stripes:()=>[]};window.LineDash={dashArray:()=>[],svgAttr:()=>''};null;");
     for(const file of ['object-data','preview','project-home'])await win.webContents.executeJavaScript('(()=>{'+fs.readFileSync(path.join(__dirname,'../gui',file+'.js'),'utf8')+'\n;return null;})()');
     const result=await win.webContents.executeJavaScript(`(async()=>{
       const source={width_mm:100,height_mm:100,dpi:203,elements:[

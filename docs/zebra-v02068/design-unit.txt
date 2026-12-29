@@ -1,0 +1,48 @@
+✔ formatting toolbar stays visible with its commands disabled when no object is selected (446.4899ms)
+✔ Auto Fit is available only when the selected object can apply it visibly (0.3237ms)
+✔ barcode text formatting remains available while unsupported outline tools stay disabled (0.1942ms)
+✔ Wrap and Auto fit toggle selected text without Data Edit and update preview layout (137.2129ms)
+✔ barcode HRI align applies from the toolbar without Data Edit mode (52.3976ms)
+✔ barcode HRI align applies while Data Edit keeps a text editor open on another object (59.5658ms)
+✔ align controls disable for objects without human-readable text (58.9871ms)
+✔ barcode W=41.2 mm uses fractional module width consistently in preview and printer raster (39.9731ms)
+✔ line thickness arrow step uses pt regardless of document measurement unit (228.6117ms)
+✔ Line thickness control stays clear of the line-style selector (40.153ms)
+✔ context-menu line-style grid reserves enough room before the Line thickness hint (65.6523ms)
+✔ barcode vertical alignment changes the HRI position in the editor and printed ZPL (57.6619ms)
+✔ the HRI of a barcode with a font or style of its own moves with the vertical alignment as well (89.6861ms)
+✔ the background of the readable text stays in its own box below the bars, for linear and catalog barcodes (85.7521ms)
+✔ barcode fill scope can be selected for linear and catalog barcodes only (0.2931ms)
+✔ formatted text typography renders outline, small caps, width and inverse colors in SVG and printer canvas (21.1942ms)
+✔ supported shape and table border tools remain enabled (0.2416ms)
+✔ outline style offers Solid, Dot, Dash, and Erase and preserves fill through undo, redo, and export (89.5864ms)
+✔ the formatting toolbar offers no colour picker because Zebra prints black and white (39.9945ms)
+✔ removed Format Painter is not added to the formatting toolbar (40.8592ms)
+✔ Ctrl+B/I/U toggles formatting across every cell of all selected tables (388.2724ms)
+✔ Wrap toolbar toggles every supported object and whole-table cell overrides (152.1857ms)
+✔ Home formatting row omits line spacing and text box height inputs (378.8254ms)
+✔ single-line text selection uses ink edges without an added horizontal outset (7.5094ms)
+✔ text selection top inset follows the font size, is capped at 8 CSS pixels, and an explicit inset wins (5.4706ms)
+✔ top spacing increases more while preserving bottom spacing (0.7243ms)
+✔ paragraph align left snaps the text box to the label left edge (1.7843ms)
+✔ paragraph align right keeps the box inside the label (0.4628ms)
+✔ paragraph align center centers the text box on the label (0.7092ms)
+✔ paragraph align right uses the rendered width of horizontally stretched text (2.2816ms)
+✔ formatted text selection keeps layout box width instead of ink-only bounds (4.9142ms)
+✔ paragraph controls change the line anchor inside the same object (35.3902ms)
+✔ right-aligned formatted text anchors to the text box width (3.3507ms)
+✔ inner label width respects horizontal margins (0.3047ms)
+✔ formatting a selection affects only the selected UTF-16 range (3.3754ms)
+✔ bold, italic, underline, strike and font properties can coexist on overlapping selections (1.6265ms)
+✔ toggling off stores false to override inherited cell formatting (0.3775ms)
+✔ normalization clamps ranges and merges adjacent identical formatting (0.1351ms)
+✔ editing text inside and before a formatted range keeps offsets aligned (0.3597ms)
+✔ clear formatting removes every character style only from the selected interval (0.3238ms)
+ℹ tests 40
+ℹ suites 0
+ℹ pass 40
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3170.1767

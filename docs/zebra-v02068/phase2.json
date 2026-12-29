@@ -1,0 +1,176 @@
+{
+  "version": "0.2068",
+  "failures": [],
+  "controls": [
+    "Print",
+    "Font family",
+    "Font family",
+    "Font size (pt)",
+    "Font size steps",
+    "Increase font size",
+    "Decrease font size",
+    "Bold",
+    "Italic",
+    "Underline",
+    "Strikethrough",
+    "Subscript",
+    "Superscript",
+    "White text on black",
+    "Wrap text within its box or table cell",
+    "Auto fit text",
+    "Clear All Formatting",
+    "Select (mouse)",
+    "Data Edit",
+    "Paragraph alignment",
+    "Align text left",
+    "Center text",
+    "Align text right",
+    "Justify text",
+    "Distribute text",
+    "Line style",
+    "Line dash style",
+    "Line style (compound)",
+    "Line thickness",
+    "Cut",
+    "Copy",
+    "Paste",
+    "Duplicate",
+    "Delete object",
+    "Undo",
+    "Redo"
+  ],
+  "strike": true,
+  "runs": [
+    {
+      "start": 4,
+      "end": 7,
+      "strike": false
+    }
+  ],
+  "vertical": [
+    [
+      0,
+      10.059722222222222,
+      20.119444444444444
+    ],
+    [
+      0,
+      7.731388888888889,
+      15.462777777777777
+    ]
+  ],
+  "spacing": [
+    {
+      "x": 0,
+      "y": 0,
+      "text": "กิ้"
+    },
+    {
+      "x": 2.8087132453918455,
+      "y": 0,
+      "text": " "
+    },
+    {
+      "x": 4.386364682515462,
+      "y": 0,
+      "text": "A"
+    },
+    {
+      "x": 7.473484706878661,
+      "y": 0,
+      "text": "B"
+    },
+    {
+      "x": 10.560604731241861,
+      "y": 0,
+      "text": "C"
+    },
+    {
+      "x": 13.861741892496743,
+      "y": 0,
+      "text": " "
+    },
+    {
+      "x": 15.43939332962036,
+      "y": 0,
+      "text": "1"
+    },
+    {
+      "x": 18.09658966064453,
+      "y": 0,
+      "text": "2"
+    },
+    {
+      "x": 20.7537859916687,
+      "y": 0,
+      "text": "3"
+    }
+  ],
+  "line": [
+    [
+      0,
+      3.880555555555555
+    ],
+    [
+      0,
+      5.820833333333333
+    ]
+  ],
+  "x": [
+    [
+      203,
+      0.37536945812807876,
+      2.9999999999999996
+    ],
+    [
+      300,
+      0.25399999999999995,
+      2.9999999999999996
+    ],
+    [
+      600,
+      0.12699999999999997,
+      2.9999999999999996
+    ]
+  ],
+  "aspect": [
+    [
+      "image",
+      true
+    ],
+    [
+      "text",
+      false
+    ],
+    [
+      "box",
+      true
+    ],
+    [
+      "qrcode",
+      true
+    ]
+  ],
+  "rotation": [
+    90,
+    180,
+    270,
+    0
+  ],
+  "properties": [
+    "data_transform",
+    "data_prefix",
+    "data_suffix",
+    "vertical_align",
+    "text_box_height_mm",
+    "letter_spacing_mm",
+    "line_spacing",
+    "text_width_percent"
+  ],
+  "reopened": {
+    "vertical": "middle",
+    "line": 1.4,
+    "spacing": 0.5,
+    "width": 100
+  }
+}

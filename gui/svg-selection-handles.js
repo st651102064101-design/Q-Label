@@ -12,25 +12,23 @@
   function counterScaleResizeControls(controls,transform,scaleX,scaleY){
     if(!controls)return null;
     let snapshot=resizeControlSnapshots.get(controls);
-    if(!snapshot){snapshot={transform:controls.getAttribute('transform'),children:new Map()};resizeControlSnapshots.set(controls,snapshot);}
+    if(!snapshot){
+      const children=new Map();
+      for(const node of controls.querySelectorAll('.handle-dot,.handle-hit,.rotation-dot,.rotation-stem,.hri-handle-dot,.hri-handle-hit,.table-divider-dot')){
+        children.set(node,{...controlCenter(node),transform:node.getAttribute('transform')});
+      }
+      for(const node of controls.querySelectorAll('.stroke-width-control,.table-corner-add,.line-controls > g:not(.line-endpoint)')){
+        const box=node.getBBox?.();
+        if(box)children.set(node,{x:box.x+box.width/2,y:box.y+box.height/2,transform:node.getAttribute('transform')});
+      }
+      snapshot={transform:controls.getAttribute('transform'),children};
+      resizeControlSnapshots.set(controls,snapshot);
+    }
     controls.setAttribute('transform',transform);
     const inverseX=1/Math.max(.01,Number(scaleX)||1),inverseY=1/Math.max(.01,Number(scaleY)||1);
-    const scaleNode=(node,cx,cy)=>{
-      if(!snapshot.children.has(node))snapshot.children.set(node,node.getAttribute('transform'));
-      const base=snapshot.children.get(node)||'';
-      node.setAttribute('transform',`${base} translate(${cx} ${cy}) scale(${inverseX} ${inverseY}) translate(${-cx} ${-cy})`.trim());
-    };
-    controls.querySelectorAll('.handle-dot,.handle-hit,.rotation-dot,.rotation-stem,.hri-handle-dot,.hri-handle-hit,.table-divider-dot').forEach(node=>{
-      const center=controlCenter(node);scaleNode(node,center.x,center.y);
-    });
-    const groups=[...controls.querySelectorAll('.stroke-width-control,.table-corner-add')];
-    controls.querySelectorAll('.line-controls > g:not(.line-endpoint)').forEach(node=>groups.push(node));
-    for(const group of new Set(groups)){
-      const box=group.getBBox?.();if(!box)continue;
-      const cx=box.x+box.width/2,cy=box.y+box.height/2;
-      if(!snapshot.children.has(group))snapshot.children.set(group,group.getAttribute('transform'));
-      const base=snapshot.children.get(group)||'';
-      group.setAttribute('transform',`${base} translate(${cx} ${cy}) scale(${inverseX} ${inverseY}) translate(${-cx} ${-cy})`.trim());
+    for(const [node,center] of snapshot.children){
+      const {x,y,transform:base}=center;
+      node.setAttribute('transform',`${base||''} translate(${x} ${y}) scale(${inverseX} ${inverseY}) translate(${-x} ${-y})`.trim());
     }
     return {inverseScaleX:inverseX,inverseScaleY:inverseY};
   }
@@ -38,14 +36,16 @@
   function restoreResizeControlTransforms(controls){
     const snapshot=controls&&resizeControlSnapshots.get(controls);if(!snapshot)return false;
     if(snapshot.transform===null)controls.removeAttribute('transform');else controls.setAttribute('transform',snapshot.transform);
-    for(const [node,transform] of snapshot.children){if(transform===null)node.removeAttribute('transform');else node.setAttribute('transform',transform);}
+    for(const [node,{transform}] of snapshot.children){if(transform===null)node.removeAttribute('transform');else node.setAttribute('transform',transform);}
     resizeControlSnapshots.delete(controls);return true;
   }
 
   function preserveResizeStrokes(art,_screenScale,getStyle){
     if(!art)return 0;
     let snapshot=resizeStrokeSnapshots.get(art);
-    if(!snapshot){snapshot=new Map();resizeStrokeSnapshots.set(art,snapshot);}
+    if(snapshot)return snapshot.size;
+    snapshot=new Map();
+    resizeStrokeSnapshots.set(art,snapshot);
     const nodes=[art,...art.querySelectorAll('*')];let changed=0;
     for(const node of nodes){
       const style=typeof getStyle==='function'?getStyle(node):null,stroke=node.getAttribute('stroke')||style?.stroke||'',widthText=node.getAttribute('stroke-width')||style?.strokeWidth||'',width=Number.parseFloat(widthText);

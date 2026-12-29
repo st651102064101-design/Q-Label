@@ -44,19 +44,21 @@
   let state = null;
   const unit = () => (typeof measureUnit === 'function' ? measureUnit() : 'mm');
   const dpi = () => (typeof measureDpi === 'function' ? measureDpi() : 203);
-  const toUnit = mm => (typeof mmToUnit === 'function' ? mmToUnit(mm, unit(), dpi()) : mm);
+  const toUnit = mm => Number((typeof mmToUnit === 'function' ? Number(mmToUnit(mm, unit(), dpi())) : Number(mm)).toFixed(2));
   const toMm = v => (typeof unitToMm === 'function' ? unitToMm(v, unit(), dpi()) : Number(v));
   const suffix = () => (typeof unitSuffix === 'function' ? unitSuffix(unit()) : 'mm');
   const usesPredefined = () => dialog.querySelector('[name=pswMode]:checked')?.value === 'predefined';
   const currentStock = () => (usesPredefined() ? catalog()?.getStock(q('pswCategory').value, q('pswStock').value) : null);
   const activeSteps = () => (usesPredefined() ? [0, 3] : [0, 1, 2, 3]);
 
+  const exactWizardMm={};
   function readCustom() {
     const n = (id, fallback) => { const v = Number(q(id).value); return Number.isFinite(v) ? v : fallback; };
+    const length=id=>exactWizardMm[id]?.text===q(id).value?exactWizardMm[id].mm:toMm(n(id,0));
     return {
-      cols: Math.max(1, Math.round(n('pswCols', 1))), rows: Math.max(1, Math.round(n('pswRows', 1))),
-      width: toMm(n('pswWidth', 0)), height: toMm(n('pswHeight', 0)),
-      left: toMm(n('pswLeft', 0)), top: toMm(n('pswTop', 0)), gapX: toMm(n('pswGapX', 0)), gapY: toMm(n('pswGapY', 0)),
+      cols: Math.max(1, Math.min(101,Math.round(n('pswCols', 1)))), rows: Math.max(1, Math.min(101,Math.round(n('pswRows', 1)))),
+      width: length('pswWidth'), height: length('pswHeight'),
+      left: length('pswLeft'), top: length('pswTop'), gapX: length('pswGapX'), gapY: length('pswGapY'),
     };
   }
   // Geometry the wizard would apply, in mm, from either the chosen stock or the custom fields.
@@ -99,7 +101,7 @@
   }
   function initFields() {
     const page = editing.page || {};
-    const set = (id, mm) => { q(id).value = toUnit(mm); };
+    const set = (id, mm) => { q(id).value = Number(toUnit(mm)).toFixed(2);exactWizardMm[id]={text:q(id).value,mm}; };
     q('pswCols').value = Math.max(1, Number(page.columns) || 1); q('pswRows').value = Math.max(1, Number(page.rows) || 1);
     set('pswWidth', editing.width_mm); set('pswHeight', editing.height_mm);
     set('pswLeft', page.left_mm || 0); set('pswTop', page.top_mm || 0); set('pswGapX', page.gap_x_mm || 0); set('pswGapY', page.gap_y_mm || 0);
@@ -114,6 +116,7 @@
     q('pswError').textContent = '';
     if (usesPredefined()) { if (!currentStock()) return q('pswError').textContent = 'Choose a stock from the list.', false; return true; }
     const c = readCustom();
+    if(c.cols>100||c.rows>100||c.cols*c.rows>1000){q('pswError').textContent='Enter up to 100 rows or columns and 1,000 items per page.';return false;}
     if (!(c.width > 0 && c.height > 0)) return q('pswError').textContent = 'The item width and height must be greater than zero.', false;
     return true;
   }
@@ -138,6 +141,7 @@
     readEditorIntoDraft(); pushSnapshot();
     const stock = currentStock();
     if (stock) {
+      if(!window.StockApply){q('pswError').textContent='The stock is still loading. Choose custom settings or try again.';return false;}
       window.StockApply.applyCatalogStockToTemplate(editing, stock);
     } else {
       const c = readCustom(), page = editing.page || (editing.page = { enabled: true, manual_template: true });
@@ -146,7 +150,7 @@
       Object.assign(page, {
         rows: c.rows, columns: c.cols, left_mm: c.left, right_mm: c.left, top_mm: c.top, bottom_mm: c.top, gap_x_mm: c.gapX, gap_y_mm: c.gapY,
         width_mm: c.width * c.cols + c.left * 2 + (c.cols - 1) * c.gapX, height_mm: c.height * c.rows + c.top * 2 + (c.rows - 1) * c.gapY,
-        manual_template: true, enabled: cells > 1 || c.left > 0 || c.top > 0 || !!page.enabled,
+        manual_template: true, manual_gap: cells > 1, enabled: cells > 1 || c.left > 0 || c.top > 0 || !!page.enabled,
       });
       editing.stock = { ...(editing.stock || {}), name: 'Custom', type: editing.stock?.type || 'die-cut' };
     }
@@ -166,8 +170,8 @@
     q('pswCategory').value = known?.manufacturer || window.StockCatalogUi?.defaultStockCategoryForPrinter?.(printer, catalog()) || names[0] || '';
     state = { stockName: known?.name };
     fillStocks(); initFields();
-    dialog.querySelector('[name=pswMode][value=predefined]').checked = !!names.length;
-    dialog.querySelector('[name=pswMode][value=custom]').checked = !names.length;
+    dialog.querySelector('[name=pswMode][value=predefined]').checked = !!known;
+    dialog.querySelector('[name=pswMode][value=custom]').checked = !known;
     step = 0; q('pswError').textContent = ''; render(); dialog.showModal();
   }
 
@@ -176,7 +180,7 @@
   q('pswCategory').onchange = () => { state = null; fillStocks(); drawPreview(); };
   q('pswStock').onchange = drawPreview;
   dialog.querySelectorAll('[name=pswMode]').forEach(r => r.addEventListener('change', render));
-  dialog.addEventListener('input', event => { if (event.target.matches('input[type=number]')) drawPreview(); });
+  dialog.addEventListener('input', event => { if (event.target.matches('input[type=number]')) {const input=event.target,match=/^(\d*\.\d{2})\d+$/.exec(input.value);if(match)input.value=match[1];drawPreview();} },true);
   q('pswBack').onclick = () => go(-1);
   q('pswNext').onclick = () => go(1);
   q('pswFinish').onclick = () => { if (apply()) dialog.close('finish'); };
@@ -184,24 +188,7 @@
   dialog.querySelector('form').addEventListener('submit', event => event.preventDefault());
   // "Fit paper to layout": the print check refuses labels that do not fit the paper, so offer the one-click fix it asks for.
   function fitPaperToLayout() {
-    if (!editing) return false;
-    const u = (typeof settings !== 'undefined' && settings && settings.unit) || 'mm';
-    const mm = (id, key) => (typeof readPageFieldMm === 'function' ? readPageFieldMm(id, key, u) : Number(editing.page?.[key]) || 0);
-    const value = id => document.getElementById(id);
-    const rows = Math.max(1, Math.floor(Number(value('pageRows')?.value) || editing.page?.rows || 1));
-    const cols = Math.max(1, Math.floor(Number(value('pageCols')?.value) || editing.page?.columns || 1));
-    const left = mm('pageLeft', 'left_mm'), top = mm('pageTop', 'top_mm');
-    const right = value('pageTemplateManual')?.checked === false ? mm('pageRight', 'right_mm') : left;
-    const bottom = value('pageTemplateManual')?.checked === false ? mm('pageBottom', 'bottom_mm') : top;
-    const gapX = cols > 1 ? mm('pageGapX', 'gap_x_mm') : 0, gapY = rows > 1 ? mm('pageGapY', 'gap_y_mm') : 0;
-    const width = Math.round((left + right + cols * Number(editing.width_mm) + (cols - 1) * gapX) * 10000) / 10000;
-    const height = Math.round((top + bottom + rows * Number(editing.height_mm) + (rows - 1) * gapY) * 10000) / 10000;
-    if (!(width > 0 && height > 0)) return false;
-    pushSnapshot();
-    editing.page = { ...(editing.page || {}), width_mm: width, height_mm: height };
-    refreshEditorUI(); touchEditor();
-    if (typeof refreshPageSetup === 'function') refreshPageSetup();
-    return true;
+    return applyPageLayoutAction('paper');
   }
   const paperRow = document.getElementById('pageW')?.closest('.row');
   if (paperRow && !document.getElementById('pageFitPaper')) {
@@ -210,6 +197,14 @@
     fit.title = 'Set the paper size to exactly hold the rows, columns, margins and gaps';
     fit.addEventListener('click', fitPaperToLayout);
     paperRow.after(fit);
+    const status = document.createElement('div');
+    status.id = 'pageFitPaperStatus';
+    status.setAttribute('role', 'status');
+    status.style.cssText = 'grid-column:1/-1;color:var(--muted,#475569);font-size:11px';
+    fit.after(status);
+    const clearStatus = () => { status.textContent = ''; };
+    document.getElementById('pageSetupDialog')?.addEventListener('input', clearStatus);
+    document.getElementById('pageSetupDialog')?.addEventListener('change', clearStatus);
   }
   window.PageSetupWizard = Object.freeze({ open, apply, geometry, dialog, fitPaperToLayout });
 })();

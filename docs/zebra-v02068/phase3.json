@@ -1,0 +1,32 @@
+{
+  "version": "0.2068",
+  "actions": {
+    "status": "Direct connection",
+    "live": true,
+    "method": "function",
+    "poll": [
+      "Paper out",
+      "Paused",
+      "Printhead open",
+      "Ribbon out",
+      "Disconnected"
+    ],
+    "cleared": true,
+    "quality": {
+      "darkness": true,
+      "speed": true
+    }
+  },
+  "flags": {
+    "raw": "\u0002030,0,0,0800,001\u0003\r\n\u0002000,0,0,1,1\u0003",
+    "head_up": "0",
+    "ribbon_out": "1",
+    "paper_out": "0",
+    "paused": "0",
+    "label_length_dots": 800,
+    "strings": [
+      "030,0,0,0800,001",
+      "000,0,0,1,1"
+    ]
+  }
+}

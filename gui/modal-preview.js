@@ -7,7 +7,12 @@
     const extension=value=>horizontal?`<line data-dimension-extension="true" x1="${value}" y1="${position-3}" x2="${value}" y2="${reference}" stroke-dasharray="2 2"/>`:`<line data-dimension-extension="true" x1="${position-3}" y1="${value}" x2="${reference}" y2="${value}" stroke-dasharray="2 2"/>`;
     const short=b-a<12,marker=`url(#${id}measureArrow)`,arrows=short?line(a-10,a,`data-external-arrow="true" marker-end="${marker}"`)+line(b+10,b,`data-external-arrow="true" marker-end="${marker}"`):'';
     const gap=field==='pageGapX'?' data-layout-gap-dimension="horizontal"':field==='pageGapY'?' data-layout-gap-dimension="vertical"':'';
-    return `<g data-layout-dimension="${field}"${gap} pointer-events="none" fill="none" stroke="#111" stroke-width=".8">${extension(a)}${extension(b)}${line(a,b,`data-measure-span="true"${short?'':` marker-start="${marker}" marker-end="${marker}"`}`)}${arrows}</g>`;
+    const input=document.getElementById(field),raw=input?.value??'',selectedUnit=input?.closest('.unit-number')?.querySelector('select')?.value||(typeof measureUnit==='function'?measureUnit():'mm');
+    const unit=['mm','cm','in','mil','pt','dots'].includes(selectedUnit)?selectedUnit:'mm';
+    const label=raw!==''&&Number.isFinite(Number(raw))?`${raw} ${unit}`:'';
+    const mid=(a+b)/2,tx=horizontal?Math.max(24,Math.min(226,mid)):Math.max(9,position-4),ty=horizontal?Math.max(9,position-4):Math.max(28,Math.min(312,mid));
+    const caption=label?`<text data-dimension-value="${field}" x="${tx}" y="${ty}"${horizontal?'':` transform="rotate(-90 ${tx} ${ty})"`} text-anchor="middle" fill="#111" stroke="#fff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" font-family="Segoe UI, sans-serif" font-size="10" font-weight="600">${label}</text>`:'';
+    return `<g data-layout-dimension="${field}"${gap} pointer-events="none" fill="none" stroke="#111" stroke-width=".8">${extension(a)}${extension(b)}${line(a,b,`data-measure-span="true"${short?'':` marker-start="${marker}" marker-end="${marker}"`}`)}${arrows}${caption}</g>`;
   }
   function designArtwork(source,x,y,width,height,rotate180=false){
     if(!source||!window.LabelPreview||!(Number(source.width_mm)>0&&Number(source.height_mm)>0))return '';
@@ -25,7 +30,7 @@
   function unturnedTemplate(template){
     const out=JSON.parse(JSON.stringify(template)),swap=(o,a,b)=>{if(o&&(a in o||b in o))[o[a],o[b]]=[o[b],o[a]];};
     swap(out,'width_mm','height_mm');
-    if(out.page){swap(out.page,'width_mm','height_mm');swap(out.page,'rows','columns');swap(out.page,'left_mm','top_mm');swap(out.page,'right_mm','bottom_mm');swap(out.page,'gap_x_mm','gap_y_mm');}
+    if(out.page){swap(out.page,'width_mm','height_mm');swap(out.page,'rows','columns');const {left_mm:left,top_mm:top,right_mm:right,bottom_mm:bottom}=out.page;Object.assign(out.page,{left_mm:top,right_mm:bottom,top_mm:right,bottom_mm:left});swap(out.page,'gap_x_mm','gap_y_mm');}
     if(out.margin_mm){swap(out.margin_mm,'left','top');swap(out.margin_mm,'right','bottom');}
     return out;
   }
@@ -58,7 +63,7 @@
       if(inSetup){
         // Fill the pane edge to edge (no letterbox strips) and name the sheet size like the native dialog.
         target.querySelector('svg')?.setAttribute('preserveAspectRatio','xMidYMid slice');
-        const divisor=unit==='in'?25.4:1,size=value=>Number((value/divisor).toFixed(3)).toString(),caption=target.querySelector('small');
+        const divisor=unit==='in'?25.4:1,size=value=>Number((value/divisor).toFixed(2)).toString(),caption=target.querySelector('small');
         if(caption&&(Math.abs(catalogStock.paper_width_mm-catalogStock.width_mm)>.01||Math.abs(catalogStock.paper_height_mm-catalogStock.height_mm)>.01))caption.innerHTML='Page Size: '+size(catalogStock.paper_width_mm)+' × '+size(catalogStock.paper_height_mm)+' '+unit+'<br>'+caption.innerHTML;
       }
       return;
@@ -83,10 +88,13 @@
     const maxLabelH=340-rollChromePx-viewMargin;
     const continuationGap=0;
     const compactPagePreview=pageSetupSingle&&!setupRollMedia;
-    const scale=Math.min(198/(w+linerLeft+linerRight),maxLabelH/(h+2*continuationGap)),x=(250-(w+linerLeft+linerRight)*scale)/2+linerLeft*scale;
-    const viewH=compactPagePreview?Math.ceil(h*scale+viewMargin*2+8):340,y=compactPagePreview?viewMargin:(viewH-h*scale)/2,id='mp'+(++sequence);
-    const layoutCellW=page?.enabled&&layoutSized?(Number(page.width_mm)-Number(page.left_mm||0)-Number(page.right_mm||0)-(columns-1)*Number(page.gap_x_mm||0))/columns:itemW;
-    const layoutCellH=page?.enabled&&layoutSized?(Number(page.height_mm)-Number(page.top_mm||0)-Number(page.bottom_mm||0)-(rows-1)*Number(page.gap_y_mm||0))/rows:itemH;
+    const manualLayout=inPageSetup&&page?.manual_template;
+    const previewW=manualLayout?Math.max(w,left+columns*itemW+(columns-1)*(Number(page.gap_x_mm)||0)):w;
+    const previewH=manualLayout?Math.max(h,top+rows*itemH+(rows-1)*(Number(page.gap_y_mm)||0)):h;
+    const scale=Math.min(198/(previewW+linerLeft+linerRight),maxLabelH/(previewH+2*continuationGap)),x=(250-(previewW+linerLeft+linerRight)*scale)/2+linerLeft*scale;
+    const viewH=compactPagePreview?Math.ceil(previewH*scale+viewMargin*2+8):340,y=compactPagePreview?viewMargin:(viewH-previewH*scale)/2,id='mp'+(++sequence);
+    const layoutCellW=itemW;
+    const layoutCellH=itemH;
     let labels='';const cols=columns,shape=itemDesign.label_shape||'rectangle';
     for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
       const cellW=layoutSized?layoutCellW:itemW,cellH=layoutSized?layoutCellH:itemH;
@@ -97,7 +105,7 @@
     const edge=x+w*scale,bottom=y+h*scale;
     let marks=section==='Printed Item Shape'?'':`M${x-5} ${y-20}V${bottom+20}M${edge+5} ${y-20}V${bottom+20}M${x} ${y-7}H${edge}M${x} ${bottom+7}H${edge}`;
     if(section!=='Printed Item Shape')for(let c=0;c<=cols;c++){const cellW=layoutSized?layoutCellW:itemW,t=x+((page?.left_mm||0)+c*(cellW+(page?.gap_x_mm||0))-(c===cols?(page?.gap_x_mm||0):0))*scale;marks+=`M${t} ${y-20}V${y-5}M${t} ${bottom+5}V${bottom+20}`;}
-    const fmt=v=>{const value=mmToUnit(v,unit,template.dpi);return unit==='in'?Number(value.toFixed(3)).toString():value.toFixed(2);};
+    const fmt=v=>{const value=mmToUnit(v,unit,template.dpi);return unit==='in'?Number(value.toFixed(2)).toString():value.toFixed(2);};
     const labelLeft=x+left*scale,labelRight=x+(w-right)*scale,labelTop=y+top*scale,labelBottom=y+(h-bottomMargin)*scale;
     let dimensions='';
     if(!workspace&&section==='Layout'){
@@ -105,8 +113,16 @@
       const focused=document.activeElement?.id;
       const horizontal=(a,b)=>({axis:'x',a,b,position:Math.max(8,y-22),reference:labelTop}),vertical=(a,b)=>({axis:'y',a,b,position:x-12,reference:labelLeft});
       const specs={pageTop:vertical(y,labelTop),pageBottom:vertical(labelBottom,bottom),pageLeft:horizontal(x,labelLeft),pageRight:horizontal(labelRight,edge),edW:horizontal(labelLeft,labelLeft+itemW*scale),edH:vertical(labelTop,labelTop+itemH*scale),pageGapX:horizontal(labelLeft+layoutCellW*scale,labelLeft+(layoutCellW+gapX)*scale),pageGapY:vertical(labelTop+layoutCellH*scale,labelTop+(layoutCellH+gapY)*scale)};
-      const spec=specs[focused];
-      if(spec&&!document.activeElement.disabled&&!document.activeElement.readOnly&&(focused!=='pageGapX'||columns>1)&&(focused!=='pageGapY'||rows>1))dimensions=focusDimension(focused,spec,id);
+      // The landscape drawing is rotated clockwise after rendering, so its
+      // pre-rotation bottom edge becomes the on-screen left edge.
+      const mapField=field=>turned?({pageLeft:'pageBottom',pageRight:'pageTop',pageTop:'pageLeft',pageBottom:'pageRight',edW:'edH',edH:'edW',pageGapX:'pageGapY',pageGapY:'pageGapX'}[field]||field):field;
+      const spec=specs[mapField(focused)];
+      if(spec&&!document.activeElement.disabled&&!document.activeElement.readOnly&&(focused!=='pageGapX'||columns>1)&&(focused!=='pageGapY'||rows>1)){
+        dimensions=focusDimension(focused,spec,id);
+        // Automatic margins follow the opposite side; show both measurements.
+        const paired=page?.manual_template===false?({pageLeft:'pageRight',pageTop:'pageBottom'}[focused]):null;
+        if(paired&&specs[mapField(paired)])dimensions+=focusDimension(paired,specs[mapField(paired)],id);
+      }
     }
     // Page tab: focusing Paper width / Paper height draws an arrow across the whole paper.
     if(!workspace&&section==='Page'){
@@ -153,11 +169,12 @@
       if(setupRoll){
         // BarTender Page Setup roll: open-ended neighbouring labels that fade into the backing, and liner edges that fade at both ends.
         // Outer fragments need visual clearance even when the actual internal row gap is zero.
-        const capH=Math.max(8,Math.min(14,rollCellH*scale*.12)),gap=3,topEnd=rollY-gap,topStart=topEnd-capH,bottomStart=rollBottom+gap,bottomEnd=bottomStart+capH;
-        if(base){base.setAttribute('y',topStart);base.setAttribute('height',bottomEnd-topStart);}
+        // Keep the physical paper rectangle at y..bottom. Neighbouring roll
+        // fragments belong outside the page, not at the inset label edges.
+        const capH=Math.max(8,Math.min(14,rollCellH*scale*.12)),gap=3,topEnd=y-gap,topStart=topEnd-capH,bottomStart=bottom+gap,bottomEnd=bottomStart+capH;
         const sideL=x-linerLeft*scale,sideR=(setupRollMedia&&!layoutSized&&rollEdge<x+w*scale?rollEdge+linerRight*scale:x+(w+linerRight)*scale),linerTop=topStart-5,linerBottom=bottomEnd+5;
         paperSvg.querySelector('defs').insertAdjacentHTML('beforeend',`<linearGradient id="${id}capFadeTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient><linearGradient id="${id}capLineTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a1a1a" stop-opacity="0"/><stop offset="1" stop-color="#1a1a1a"/></linearGradient><linearGradient id="${id}capFadeBottom" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><linearGradient id="${id}capLineBottom" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a1a1a"/><stop offset="1" stop-color="#1a1a1a" stop-opacity="0"/></linearGradient><linearGradient id="${id}linerFade" gradientUnits="userSpaceOnUse" x1="0" y1="${linerTop}" x2="0" y2="${linerBottom}"><stop offset="0" stop-color="#3a3a3a" stop-opacity="0"/><stop offset=".12" stop-color="#3a3a3a"/><stop offset=".88" stop-color="#3a3a3a"/><stop offset="1" stop-color="#3a3a3a" stop-opacity="0"/></linearGradient>`);
-        continuationInner=`<line data-paper-liner="left" x1="${sideL}" y1="${linerTop}" x2="${sideL}" y2="${linerBottom}" stroke="url(#${id}linerFade)" stroke-width=".9"/><line data-paper-liner="right" x1="${sideR}" y1="${linerTop}" x2="${sideR}" y2="${linerBottom}" stroke="url(#${id}linerFade)" stroke-width=".9"/>`;
+        continuationInner=`<rect data-roll-backing="true" x="${x}" y="${topStart}" width="${w*scale}" height="${bottomEnd-topStart}" fill="#d0d0d0"/><line data-paper-liner="left" x1="${sideL}" y1="${linerTop}" x2="${sideL}" y2="${linerBottom}" stroke="url(#${id}linerFade)" stroke-width=".9"/><line data-paper-liner="right" x1="${sideR}" y1="${linerTop}" x2="${sideR}" y2="${linerBottom}" stroke="url(#${id}linerFade)" stroke-width=".9"/>`;
         for(const [name,y1,y2]of [['capFadeTop',topStart,topEnd],['capLineTop',topStart,topEnd],['capFadeBottom',bottomStart,bottomEnd],['capLineBottom',bottomStart,bottomEnd]]){
           const gradient=paperSvg.querySelector('#'+id+name);gradient.setAttribute('gradientUnits','userSpaceOnUse');gradient.setAttribute('y1',y1);gradient.setAttribute('y2',y2);
         }
@@ -252,12 +269,12 @@
         }
         content.insertAdjacentHTML('beforeend',`<g data-die-cut-guides="true" pointer-events="none">${cuts}</g>`);
       }
-      const transforms=[];if(template.print_orientation==='inverted')transforms.push(`rotate(180 ${x+w*scale/2} ${y+h*scale/2})`);{const mirrorW=setupRollMedia&&!layoutSized&&rollEdge-x<w*scale?rollEdge-x:w*scale;if(template.mirror)transforms.push(`translate(${2*x+mirrorW} 0) scale(-1 1)`);}content.setAttribute('transform',transforms.join(' '));
+      const transforms=[];if(template.print_orientation==='inverted')transforms.push(`rotate(180 ${x+w*scale/2} ${y+h*scale/2})`);{const mirrorW=setupRollMedia&&!layoutSized&&rollEdge-x<w*scale?rollEdge-x:w*scale;if(template.mirror&&!inPageSetup)transforms.push(`translate(${2*x+mirrorW} 0) scale(-1 1)`);}content.setAttribute('transform',transforms.join(' '));
       if(template.negative){const filter=document.createElementNS('http://www.w3.org/2000/svg','filter');filter.id=id+'negative';filter.innerHTML='<feColorMatrix type="matrix" values="-1 0 0 0 1 0 -1 0 0 1 0 0 -1 0 1 0 0 0 1 0"/>';svg.querySelector('defs').append(filter);content.setAttribute('filter',`url(#${filter.id})`);}
       const stock=template.stock||{},linerLeft=Math.max(0,Number(stock.liner_left_mm)||0)*scale,linerRight=Math.max(0,Number(stock.liner_right_mm)||0)*scale;
       if(section==='Stock'){svg.insertAdjacentHTML('beforeend',`<g data-stock-type="${escape(stock.type||'die-cut')}"><rect data-liner="left" x="${x-linerLeft}" y="${y}" width="${linerLeft}" height="${h*scale}" fill="#b5c6d8" opacity=".7"/><rect data-liner="right" x="${edge}" y="${y}" width="${linerRight}" height="${h*scale}" fill="#b5c6d8" opacity=".7"/>${stock.type==='black-mark'?`<rect data-black-mark="true" x="${x}" y="${bottom+3}" width="${Math.min(w*scale,30)}" height="5" fill="#111"/>`:stock.type==='continuous'?'<text x="125" y="310" text-anchor="middle" font-size="10">Continuous media ↓</text>':`<path data-stock-gap="true" d="M${x} ${bottom+5}H${edge}" stroke="#07883f" stroke-width="1.8" stroke-dasharray="2.5 1.5"/><path data-gap-dimension="true" d="M${edge+2} ${bottom}V${bottom+7}" fill="none" stroke="#07883f" stroke-width="1.2" marker-start="url(#${id}gapArrow)" marker-end="url(#${id}gapArrow)"/><text data-gap-label="true" x="${edge+5}" y="${bottom+4}" dominant-baseline="middle" fill="#07883f" font-size="6" font-weight="700">Gap</text>`}</g>`);}
       const mode={T:'Tear-off',P:'Peel-off',C:'Cutter',R:'Rewind'}[template.print_mode||'T'];
-      if(section==='Media Handling'){const offset=Number(template.tear_off)||0;const icons={T:'<path d="M110 291h30" stroke-dasharray="3 2"/>',P:'<path d="M110 285h18q12 0 12 12M128 285v13"/>',C:'<path d="m110 283 30 13m-30 0 30-13"/><circle cx="110" cy="283" r="3"/><circle cx="110" cy="296" r="3"/>',R:'<circle cx="125" cy="288" r="9"/><circle cx="125" cy="288" r="3"/><path d="M134 288h10"/>'};svg.insertAdjacentHTML('beforeend',`<g data-media-mode="${escape(mode)}" data-tear-offset="${offset}"><path d="M${x} ${bottom+12+offset*.08}H${edge}" stroke="#15803d" stroke-dasharray="3 2"/><g fill="none" stroke="#15803d" stroke-width="1.5">${icons[template.print_mode||'T']||icons.T}</g><text x="125" y="310" text-anchor="middle" font-size="11">${mode} · ${offset} steps</text></g>`);}
+      if(section==='Page'||section==='Media Handling'){const offset=Number(template.tear_off)||0;const icons={T:'<path d="M110 291h30" stroke-dasharray="3 2"/>',P:'<path d="M110 285h18q12 0 12 12M128 285v13"/>',C:'<path d="m110 283 30 13m-30 0 30-13"/><circle cx="110" cy="283" r="3"/><circle cx="110" cy="296" r="3"/>',R:'<circle cx="125" cy="288" r="9"/><circle cx="125" cy="288" r="3"/><path d="M134 288h10"/>'};svg.insertAdjacentHTML('beforeend',`<g data-media-mode="${escape(mode)}" data-tear-offset="${offset}"><path d="M${x} ${bottom+12+offset*.08}H${edge}" stroke="#15803d" stroke-dasharray="3 2"/><g fill="none" stroke="#15803d" stroke-width="1.5">${icons[template.print_mode||'T']||icons.T}</g><text x="125" y="310" text-anchor="middle" font-size="11">${mode} · ${offset} steps</text></g>`);}
     }
     if(pageSetupSingle){
       // Native Page Setup draws the sheet and its labels without dimension ticks. Stock-type guides stay on the Stock tab.
@@ -277,7 +294,7 @@
         const stepMm=Number(document.getElementById('gridStep')?.value||.5);
         const pointerMm=window.PreviewSnap.coordinates(w*.67,h*.42,snapEnabled,stepMm);
         const pointerX=x+pointerMm.xMm*scale,pointerY=y+pointerMm.yMm*scale;
-        const pointerLabel=value=>`${mmToUnit(value,unit,template.dpi)} ${unit}`;
+        const pointerLabel=value=>`${Number(Number(mmToUnit(value,unit,template.dpi)).toFixed(2))} ${unit}`;
         const xLabel=pointerLabel(pointerMm.xMm),yLabel=pointerLabel(pointerMm.yMm),pointerColor=snapEnabled?'#16a34a':'#dc2626';
         chrome+=`<g data-pointer-preview="true" data-snap-enabled="${snapEnabled}" data-x-mm="${pointerMm.xMm}" data-y-mm="${pointerMm.yMm}" aria-label="Pointer coordinate preview" pointer-events="none"><path d="M${pointerX} ${y}V${y+h*scale} M${x} ${pointerY}H${x+w*scale}" fill="none" stroke="${pointerColor}" stroke-width=".65" stroke-dasharray="2 1" opacity=".85"/><circle cx="${pointerX}" cy="${pointerY}" r="${snapEnabled?2.4:1.6}" fill="#fff" stroke="${pointerColor}" stroke-width=".8"/>${snapEnabled?`<circle data-snap-target="true" cx="${pointerX}" cy="${pointerY}" r=".7" fill="${pointerColor}"/>`:''}<text x="${pointerX+3}" y="${y+8}" fill="${pointerColor}" font-size="5" font-weight="600" paint-order="stroke" stroke="#fff" stroke-width="2">${xLabel}</text><text x="${x+13}" y="${pointerY-2}" fill="${pointerColor}" font-size="5" font-weight="600" paint-order="stroke" stroke="#fff" stroke-width="2">${yLabel}</text></g>`;
       }
@@ -387,7 +404,7 @@
       else if(formField&&event.type==='input'&&event.target.checkValidity()&&typeof readPageSetup==='function')readPageSetup({writeDom:false});
       queueMicrotask(update);
     };
-    new MutationObserver(update).observe(dialog,{attributes:true,attributeFilter:['open']});dialog.addEventListener('input',changed);dialog.addEventListener('change',changed);dialog.addEventListener('focusin',()=>queueMicrotask(update));dialog.addEventListener('focusout',()=>queueMicrotask(update));dialog.addEventListener('click',()=>queueMicrotask(update),true);
+    new MutationObserver(update).observe(dialog,{attributes:true,attributeFilter:['open']});dialog.addEventListener('input',changed);dialog.addEventListener('change',changed);dialog.addEventListener('focusin',()=>queueMicrotask(update));dialog.addEventListener('focusout',()=>setTimeout(update,0));dialog.addEventListener('click',()=>queueMicrotask(update),true);
     const nav=dialog.querySelector('nav');if(nav)new MutationObserver(update).observe(nav,{subtree:true,attributes:true,attributeFilter:['aria-selected']});
     new MutationObserver(update).observe(document.body,{attributes:true,attributeFilter:['class']});
     document.addEventListener('preview-updated',update);

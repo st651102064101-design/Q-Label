@@ -13,6 +13,19 @@ app.on('browser-window-created',(_,win)=>{
         window.hideProjectHome();autoSaveEnabled=false;editorGrid.snap=false;
         const nativeFrame=requestAnimationFrame.bind(window),nativeCancel=cancelAnimationFrame.bind(window);
         const percentile=(list,p)=>[...list].sort((a,b)=>a-b)[Math.min(list.length-1,Math.floor(list.length*p))]||0;
+        async function measureIdleFrames(){
+          const intervals=[];
+          let last=await new Promise(nativeFrame);
+          for(let i=0;i<120;i++){
+            const time=await new Promise(nativeFrame);
+            intervals.push(time-last);
+            last=time;
+          }
+          return {
+            averageHz:1000/(intervals.reduce((sum,value)=>sum+value,0)/intervals.length),
+            p95Ms:percentile(intervals,.95)
+          };
+        }
         const axis=()=>({mode:'Fixed',size:8,min:.1,max:254,weight:100,align:'Start'});
         const scene=()=>({name:'Gesture benchmark',width_mm:150,height_mm:100,dpi:203,unit:'mm',margin_mm:{left:0,top:0},values:{},elements:[
           {type:'box',x_mm:8,y_mm:8,width_mm:18,height_mm:12,thickness_mm:.3},
@@ -21,6 +34,7 @@ app.on('browser-window-created',(_,win)=>{
           {type:'image',x_mm:90,y_mm:8,width_mm:16,height_mm:16,bitmap_width:8,bitmap_height:8,bitmap_hex:'FF818181818181FF'},
           ...Array.from({length:26},(_,i)=>({type:'box',x_mm:5+i%8*17,y_mm:55+Math.floor(i/8)*11,width_mm:10,height_mm:8,thickness_mm:.3}))]});
         const results=[];
+        const idleBefore=await measureIdleFrames();
         for(const [name,index,mode] of [['move',0,'move'],['text-move',1,'move'],['table-move',2,'move'],['box-resize',0,'resize'],['text-resize',1,'resize'],['table-resize',2,'resize'],['image-resize',3,'resize']]){
           editing=scene();current=null;editorSelection=new Set([index]);editorSel=index;drawEditorCanvas();
           const svg=liveOverlay(),rect=svg.querySelector('[data-hit="'+index+'"]').getBoundingClientRect(),x=mode==='move'?rect.left+rect.width/2:rect.right,y=mode==='move'?rect.top+rect.height/2:rect.bottom;
@@ -52,6 +66,19 @@ app.on('browser-window-created',(_,win)=>{
           }
         }
         if(${baseline?'false':'true'}){
+          const table=scene().elements[2];
+          table.table_model.cellTextStyles={'1,0':[{start:0,end:4,bold:true,text_color:'#2244aa'}]};
+          const createSVG=()=>document.createElementNS('http://www.w3.org/2000/svg','svg');
+          const live=createSVG(),full=createSVG(),cache=[];
+          const render=()=>LabelPreview.renderElement(table,203,{},qrCache,{interactive:true});
+          const cellText=node=>node.querySelector('[data-table-cell="1,0"]').firstElementChild.innerHTML;
+          live.innerHTML=render();
+          for(const width of [24,40]){
+            table.width_mm=width;
+            if(!LabelPreview.updateTableSVG(live,table,{},cache))throw Error('Styled table used a full redraw during resize');
+            full.innerHTML=render();
+            if(cellText(live)!==cellText(full))throw Error('Styled table text differs from a full render at '+width+' mm: '+JSON.stringify({live:cellText(live).slice(0,500),full:cellText(full).slice(0,500)}));
+          }
           editing=scene();editorSelection=new Set([0]);editorSel=0;drawEditorCanvas();const svg=liveOverlay(),rect=svg.querySelector('[data-hit="0"]').getBoundingClientRect(),x=rect.left+rect.width/2,y=rect.top+rect.height/2;
           const initial={x:editing.elements[0].x_mm,y:editing.elements[0].y_mm};startDrag(new PointerEvent('pointerdown',{clientX:x,clientY:y,button:0}),0,'move');window.dispatchEvent(new PointerEvent('pointermove',{clientX:x+100,clientY:y+80}));await new Promise(nativeFrame);window.dispatchEvent(new PointerEvent('pointerup',{clientX:x,clientY:y,button:0}));
           if(Math.abs(editing.elements[0].x_mm-initial.x)>.01||Math.abs(editing.elements[0].y_mm-initial.y)>.01)throw Error('Returning the pointer to its origin left a stale transform '+JSON.stringify({initial,actual:editing.elements[0],rect:{x,y}}));
@@ -74,11 +101,12 @@ app.on('browser-window-created',(_,win)=>{
           if(Math.abs((resizedOff.box.x+resizedOff.box.w)-26.4)>.03||Math.abs((resizedOff.box.y+resizedOff.box.h)-20.4)>.03)throw Error('Snap-off resize did not retain the existing 0.1 mm precision without applying the configured grid '+JSON.stringify(resizedOff));
           editorGrid.snap=false;
         }
-        return results;
+        return {results,idleBefore,idleAfter:await measureIdleFrames()};
       })()`);
-      const report={baseline,display:{id:display.id,frequency:display.displayFrequency,scaleFactor:display.scaleFactor},results:result};
-      if(!baseline&&display.displayFrequency>0){const budget=1000/display.displayFrequency;for(const sample of result){if(sample.medianMs>budget*1.15||sample.averageHz<display.displayFrequency*.95||sample.frameWorkP95Ms>budget)throw Error(sample.name+': missed display frame budget '+JSON.stringify(sample));}}
-      const destination=path.join(__dirname,baseline?'object-gesture-baseline.json':'object-gesture-result.json');fs.writeFileSync(destination,JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));clearTimeout(timeout);app.exit(0);
+      const report={baseline,display:{id:display.id,frequency:display.displayFrequency,scaleFactor:display.scaleFactor},...result};
+      console.log(JSON.stringify(report,null,2));
+      if(!baseline&&display.displayFrequency>0){const budget=1000/display.displayFrequency;for(const sample of result.results){if(sample.medianMs>budget*1.15||sample.averageHz<display.displayFrequency*.95||sample.frameWorkP95Ms>budget)throw Error(sample.name+': missed display frame budget '+JSON.stringify(sample));}}
+      const destination=path.join(__dirname,baseline?'object-gesture-baseline.json':'object-gesture-result.json');fs.writeFileSync(destination,JSON.stringify(report,null,2));clearTimeout(timeout);app.exit(0);
     }catch(error){console.error(error.stack);clearTimeout(timeout);app.exit(1);}
   });
 });

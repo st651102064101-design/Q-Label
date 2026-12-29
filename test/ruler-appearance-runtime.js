@@ -28,8 +28,10 @@ app.on('browser-window-created',(_event,win)=>{
           if(axis==='y')for(let i=0;i<pixels.length;i+=4)if(pixels[i+3]>40&&pixels[i]<100&&pixels[i+1]<100&&pixels[i+2]<100)throw Error(axis+' off-paper coordinate '+entry.label+' has a dark tick crossing its digits');
           samples.push({axis,offPaper:true,label:entry.label});
         };
-        RulerLabels.horizontal=(context,entry,top,pad)=>{originalH(context,entry,top,pad);if(entry.onPaper===false)checkOutsideNumber(context,entry,'x',top,pad);else check(context,entry.pos,top+(pad-RulerLabels.horizontalLabelBandHeight(pad))/2+1,'x');};
-        RulerLabels.vertical=(context,entry,pad)=>{verticalLabels.push(entry.label);originalV(context,entry,pad);if(entry.onPaper===false)checkOutsideNumber(context,entry,'y',0,pad);else check(context,1,entry.pos,'y');};
+        // The last number stands on the paper edge: its light half is the one on the paper.
+        const inside=entry=>Math.min(entry.pos,entry.paperEnd-1);
+        RulerLabels.horizontal=(context,entry,top,pad)=>{originalH(context,entry,top,pad);if(entry.onPaper===false)checkOutsideNumber(context,entry,'x',top,pad);else check(context,inside(entry),top+(pad-RulerLabels.horizontalLabelBandHeight(pad))/2+1,'x');};
+        RulerLabels.vertical=(context,entry,pad)=>{verticalLabels.push(entry.label);originalV(context,entry,pad);if(entry.onPaper===false)checkOutsideNumber(context,entry,'y',0,pad);else check(context,1,inside(entry),'y');};
         drawPreviewRuler();
         const frameForZero=document.getElementById('previewFrame');
         const runtimeWrap=frameForZero.querySelector('.canvaswrap'),savedRulerTransform=runtimeWrap.style.transform,initialFrame=frameForZero.getBoundingClientRect(),initialSvg=runtimeWrap.querySelector('svg').getBoundingClientRect(),visibleOriginTop=Math.max(0,(Number(document.getElementById('previewRuler').dataset.pointerTop)||0)-frameForZero.clientTop),initialOrigin=RulerLabels.verticalOrigin(initialSvg.top,initialFrame.top,frameForZero.clientTop);
@@ -60,6 +62,26 @@ app.on('browser-window-created',(_event,win)=>{
         if(sample(ruler,outsideX,rulerTop+pad-1).slice(0,3).join(',')!=='209,213,219')throw Error('Horizontal ruler outside paper uses workspace strip tone: '+sample(ruler,outsideX,rulerTop+pad-1));
         if(alpha(ruler,(paperLeft+paperRight)/2,rulerTop+pad-1)!==255)throw Error('Horizontal ruler over the paper lost its background');
         if(sample(ruler,(paperLeft+paperRight)/2,rulerTop+pad-1).slice(0,3).join(',')!=='243,244,246')throw Error('Horizontal ruler over paper keeps light paper tone');
+        // The light strip starts and ends exactly at the paper, also behind the numbers on its edges ("0" and the last one).
+        const isLight=(canvas,x,y)=>sample(canvas,x,y).slice(0,3).join(',')==='243,244,246',edges=[],edgeNumbers=new Set();
+        const paperWrap=frame.querySelector('.canvaswrap'),paperMove=paperWrap.style.transform,shift=Math.max(0,rulerTop+pad+30-oy);
+        paperWrap.style.transform='translate(0px, '+shift+'px)';
+        RulerLabels.horizontal=(context,entry,top,thickness)=>{originalH(context,entry,top,thickness);if(Math.min(Math.abs(entry.pos-entry.paperStart),Math.abs(entry.pos-entry.paperEnd))<1)edgeNumbers.add('x'+entry.label);};
+        RulerLabels.vertical=(context,entry,thickness)=>{originalV(context,entry,thickness);if(Math.min(Math.abs(entry.pos-entry.paperStart),Math.abs(entry.pos-entry.paperEnd))<1)edgeNumbers.add('y'+entry.label);};
+        for(const unit of ['in','mm']){
+          settings.unit=unit;editing.unit=unit;drawPreviewRuler();
+          const box=svg.getBoundingClientRect(),left=box.left-fr.left-frame.clientLeft,top=RulerLabels.verticalOrigin(box.top,fr.top,frame.clientTop),right=left+box.width,bottom=top+box.height;
+          for(let d=1;d<=9;d+=.5){
+            if(left-d>inset+pad&&isLight(ruler,left-d,rulerTop+pad/2))edges.push(unit+' '+d+' px left of the paper');
+            if(right+d<w-17-pad&&isLight(ruler,right+d,rulerTop+pad/2))edges.push(unit+' '+d+' px right of the paper');
+            if(top-d>rulerTop+pad&&isLight(leftRuler,1,top-d))edges.push(unit+' '+d+' px above the paper');
+            if(bottom+d<h-17-pad&&isLight(leftRuler,1,bottom+d))edges.push(unit+' '+d+' px below the paper');
+          }
+          if(!isLight(ruler,left+1,rulerTop+pad-1)||!isLight(leftRuler,1,top+1))edges.push(unit+' not light at the first pixel of the paper');
+        }
+        RulerLabels.horizontal=originalH;RulerLabels.vertical=originalV;paperWrap.style.transform=paperMove;drawPreviewRuler();
+        for(const name of ['x0','y0'])if(!edgeNumbers.has(name))throw Error('The check needs the number 0 on both paper edges: '+[...edgeNumbers]);
+        if(edges.length)throw Error('The light ruler strip reaches past the paper: '+edges.join('; '));
         const cornerTone='209,213,219',cornerX=inset+pad/2,cornerY=rulerTop+Math.max(1,pad/2);
         if(sample(ruler,cornerX,cornerY).slice(0,3).join(',')!==cornerTone)throw Error('Ruler intersection corner must stay a plain strip without unit badge or ticks: '+sample(ruler,cornerX,cornerY));
         for(let dx=0;dx<pad;dx+=2){const tick=sample(ruler,inset+dx,rulerTop+pad/2);if(tick[0]<120&&tick[1]<120&&tick[2]<120)throw Error('Horizontal ruler ticks must not cross the intersection corner');}
@@ -80,7 +102,7 @@ app.on('browser-window-created',(_event,win)=>{
         wrap.style.transform=savedTransform;frame.style.height=originalFrameHeight;frame.style.flex=originalFrameFlex;drawPreviewRuler();
         const thickness=parseFloat(document.getElementById('previewLeftRuler').style.width);
         if(thickness!==19.5)throw Error('Ruler strip was not enlarged by 50%');
-        return {thickness,fontSize:15,samples:samples.length,axes:['x','y'],units:['in','mm','dots'],paperBackground:true,outsidePaperOpaqueStrip:true,verticalRulerFillsViewport:true,zeroLabel:true,extendsToVisiblePaperBottom:true,outsidePaperNumbers:outsideLabels.length,visibleSpan:expectedSpan};
+        return {thickness,fontSize:15,samples:samples.length,axes:['x','y'],units:['in','mm','dots'],paperBackground:true,lightStripEndsAtPaper:[...edgeNumbers],outsidePaperOpaqueStrip:true,verticalRulerFillsViewport:true,zeroLabel:true,extendsToVisiblePaperBottom:true,outsidePaperNumbers:outsideLabels.length,visibleSpan:expectedSpan};
       })()`);
       win.removeListener('show',hide);win.showInactive();await new Promise(resolve=>setTimeout(resolve,200));
       const shot=await win.webContents.capturePage();fs.mkdirSync(path.join(__dirname,'..','test-results'),{recursive:true});fs.writeFileSync(path.join(__dirname,'..','test-results','ruler-appearance.png'),shot.toPNG());

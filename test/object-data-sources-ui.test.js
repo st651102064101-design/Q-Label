@@ -156,6 +156,12 @@ test('global data source field picker starts with [none]',()=>{
   const h=harness(),type=h.root.querySelector('[name="source.kind"]');type.value='global';type.dispatchEvent(new h.dom.window.Event('change'));
   const key=h.root.querySelector('[name="source.key"]');assert.ok(key&&key.tagName==='SELECT');assert.equal(key.options[0].textContent,'[none]');assert.equal(key.value,'');h.dom.window.close();
 });
+test('a list in which nothing is chosen yet does not show its first entry as if it was',()=>{
+  const h=harness(),type=h.root.querySelector('[name="source.kind"]');type.value='object';type.dispatchEvent(new h.dom.window.Event('change'));
+  const list=()=>h.root.querySelector('[name="source.objectId"]');assert.deepEqual([list().value,list().selectedOptions[0].textContent],['','Choose…']);
+  const first=list().options[1].value;list().value=first;list().dispatchEvent(new h.dom.window.Event('change'));
+  const id=h.session.draft.elements[0].dataSourceRefs[0];assert.equal(h.session.draft.sourceDefinitions[id].config.objectId,first);h.dom.window.close();
+});
 test('clock source exposes and saves the unavailable-printer-clock policy',()=>{
   const h=harness(),type=h.root.querySelector('[name="source.kind"]');type.value='clock';type.dispatchEvent(new h.dom.window.Event('change'));
   const policy=h.root.querySelector('[name="source.fallback"]');assert.ok(policy);policy.value='omit';policy.dispatchEvent(new h.dom.window.Event('change'));
@@ -213,3 +219,19 @@ test('non-Text menus preserve configured extensions without modifying evaluation
 for(const type of ['text','number','date'])test('native Print Job Fields limit new transforms to Suppression: '+type,()=>{const h=harness(),id=h.session.draft.elements[0].dataSourceRefs[0];try{h.session.update(doc=>{const source=doc.sourceDefinitions[id];source.kind='job';source.config={field:'page'};source.dataType={kind:type};});h.editor.refresh();click(h,'Transforms');assert.deepEqual([...h.root.querySelectorAll('[data-transform-kind]')].map(row=>row.dataset.transformKind),['suppression']);}finally{h.dom.window.close();}});
 
 test('Print Job Field legacy extensions remain editable without model mutation',()=>{const h=harness(),id=h.session.draft.elements[0].dataSourceRefs[0];try{h.session.update(doc=>{const source=doc.sourceDefinitions[id];source.kind='job';source.config={field:'page'};source.transforms=[{kind:'serialization',enabled:false,start:'1'},{kind:'prefix-suffix',prefix:'P'}];});const before=structuredClone(h.session.draft);h.editor.refresh();click(h,'Transforms');assert.deepEqual([...h.root.querySelectorAll('[data-transform-kind]')].map(row=>row.dataset.transformKind),['suppression','serialization','prefix-suffix']);assert.deepEqual(h.session.draft,before);}finally{h.dom.window.close();}});
+
+test('context menu inside a translated floating window stays in viewport',()=>{
+ const h=harness(),win=h.dom.window;
+ const rect=win.HTMLElement.prototype.getBoundingClientRect;
+ win.HTMLElement.prototype.getBoundingClientRect=function(){
+   if(!this.matches('.ose-context-menu'))return rect.call(this);
+   const left=50+parseFloat(this.style.left||0),top=100+parseFloat(this.style.top||0);
+   return {left,top,width:240,height:200,right:left+240,bottom:top+200};
+ };
+ try{
+   h.root.querySelector('[role=option]').dispatchEvent(new win.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:win.innerWidth-10,clientY:win.innerHeight-10}));
+   const bounds=h.root.querySelector('[role=menu]').getBoundingClientRect();
+   assert.equal(bounds.right,win.innerWidth);
+   assert.equal(bounds.bottom,win.innerHeight);
+ }finally{win.HTMLElement.prototype.getBoundingClientRect=rect;h.dom.window.close();}
+});

@@ -2,6 +2,36 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const vm = require('node:vm');
+const { createCanvas } = require('@napi-rs/canvas');
+
+test('italic background follows the actual skewed ink through width changes and repeats', () => {
+  const window = {};
+  const document = {createElement: () => createCanvas(1, 1)};
+  vm.runInNewContext(fs.readFileSync(require.resolve('../gui/preview.js'), 'utf8'), {window, document});
+  for (const [text, stretch] of [['Italic', 1], ['Italic', 1.4], ['flying', 1], ['Long text with curved end c', .75]]) {
+    const element = {type:'text', font_family:'Arial', italic:true, text_background:'#fff', font_size_pt:36, text_width_percent:stretch*100};
+    const frame = window.LabelPreview.textBackgroundFrameLabelMm(element, text);
+    const anchor = window.LabelPreview.textInkOriginLabelMm(element, text);
+    const px = 10, margin = 80;
+    const canvas = createCanvas(2000, 300), ctx = canvas.getContext('2d');
+    ctx.font = '400 ' + (anchor.fontSizeMm * px) + 'px "Arial"';
+    ctx.textBaseline = 'hanging';
+    ctx.translate(margin + anchor.x*px, margin + anchor.y*px);
+    ctx.scale(stretch, 1);
+    ctx.transform(1, 0, Math.tan(-14*Math.PI/180), 1, 0, 0);
+    ctx.fillText(text, 0, 0);
+    const rgba = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    let left = Infinity, right = -Infinity;
+    for (let i = 3; i < rgba.length; i += 4) if (rgba[i] >= 32) {
+      const x = (i-3)/4 % canvas.width;
+      left = Math.min(left, x);
+      right = Math.max(right, x+1);
+    }
+    assert.ok(Math.abs(left - margin - frame.x*px)<3, text + ' left edge follows the tilted glyph');
+    assert.ok(Math.abs(right - margin - (frame.x+frame.w)*px)<3, text + ' right edge excludes the empty top corner');
+  }
+});
 
 test('formatted text layout includes bold and italic flags', () => {
   const source = fs.readFileSync(require.resolve('../gui/preview.js'), 'utf8');

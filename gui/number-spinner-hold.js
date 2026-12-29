@@ -20,11 +20,9 @@
     } catch (_error) {}
     const min = input.min !== '' ? Number(input.min) : -Infinity;
     const max = input.max !== '' ? Number(input.max) : Infinity;
-    // A box starts with one decimal (0.0, step 0.1). Whatever decimals the user types are kept: 0.127 moves by 0.001, 0.0000 by 0.0001.
-    const typed = /\.(\d+)/.exec(String(input.value));
-    const places = Math.min(6, Math.max(1, typed ? typed[1].length : 1));
-    const next = Math.min(max, Math.max(min, (parseFloat(input.value) || 0) + direction * Math.pow(10, -places)));
-    input.value = next.toFixed(places);
+    const increment = 0.1;
+    const next = Math.min(max, Math.max(min, (parseFloat(input.value) || 0) + direction * increment));
+    input.value = String(Number(next.toFixed(4)));
   }
 
   function bind(input) {

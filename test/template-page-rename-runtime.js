@@ -15,8 +15,8 @@ app.on('browser-window-created',(_e,win)=>{win.on('show',()=>win.hide());win.web
     await wait(300);
     const names=()=>run("JSON.stringify(editing.template_pages.map(p=>p.name))").then(JSON.parse);
     const openRename=async(index)=>{
-      await run(`(()=>{const tab=document.querySelectorAll('.template-page-tabs [role=tab]')[${index}];tab.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:60,clientY:60}));})()`);await wait(100);
-      await run("[...document.querySelectorAll('.template-page-menu [role=menuitem]')].find(i=>/^Rename/.test(i.textContent.trim())).click()");await wait(200);
+      await run(`document.querySelectorAll('.template-page-tabs [role=tab]')[${index}].focus();void 0`);
+      await key('F2');
     };
     const waitFocus=async()=>{for(let i=0;i<40;i++){if(await run("document.activeElement?.classList.contains('template-page-rename-input')")){await wait(150);return true;}await wait(50);}return false;};// settle: the pending animation-frame select() must run before typing
     const inputState=()=>run("JSON.stringify({exists:!!document.querySelector('.template-page-rename-input'),focused:document.activeElement?.classList.contains('template-page-rename-input'),value:document.querySelector('.template-page-rename-input')?.value})").then(JSON.parse);

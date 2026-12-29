@@ -1,0 +1,16 @@
+PASS print-footer-runtime.js 3182
+PASS print-history-chrome-runtime.js 3583
+PASS print-pdf-runtime.js 4714
+PASS printer-resolution-runtime.js 3192
+PASS printer-selection-runtime.js 1329
+PASS wizard-banner-height-runtime.js 2531
+PASS wizard-branding-runtime.js 764
+PASS wizard-label-layout-runtime.js 910
+PASS wizard-library-artwork-runtime.js 952
+PASS wizard-preview-runtime.js 1353
+PASS wizard-printed-item-shape-runtime.js 1040
+PASS wizard-roll-reference-runtime.js 1417
+PASS wizard-side-edges-runtime.js 1052
+PASS wizard-unit-chrome-runtime.js 2198
+PASS zpl-printer-page-runtime.js 974
+PASS zpl-wizard-flow-runtime.js 3200

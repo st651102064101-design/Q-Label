@@ -1,7 +1,7 @@
 {
   "baseline": false,
   "display": {
-    "id": 278937180,
+    "id": 692800216,
     "frequency": 120,
     "scaleFactor": 1
   },
@@ -13,12 +13,12 @@
       "scenePreserved": true,
       "unrelatedNodePreserved": true,
       "medianMs": 8.300000000000182,
-      "p95Ms": 8.400000000000091,
-      "averageHz": 119.99677860997022,
-      "frameWorkP95Ms": 1,
-      "maxFrameWorkMs": 3.0999999940395355,
+      "p95Ms": 8.400000000000546,
+      "averageHz": 119.20953676294101,
+      "frameWorkP95Ms": 0.7999999970197678,
+      "maxFrameWorkMs": 9.400000005960464,
       "finalWidth": 18,
-      "finalX": 13
+      "finalX": 15
     },
     {
       "name": "text-move",
@@ -28,10 +28,10 @@
       "unrelatedNodePreserved": true,
       "medianMs": 8.300000000000182,
       "p95Ms": 8.400000000000546,
-      "averageHz": 119.9871154775326,
-      "frameWorkP95Ms": 0.6000000238418579,
-      "maxFrameWorkMs": 1.9000000059604645,
-      "finalX": 12.510309435657625
+      "averageHz": 119.99677860997022,
+      "frameWorkP95Ms": 0.5,
+      "maxFrameWorkMs": 1,
+      "finalX": 15.299193216924365
     },
     {
       "name": "table-move",
@@ -40,12 +40,12 @@
       "scenePreserved": true,
       "unrelatedNodePreserved": true,
       "medianMs": 8.300000000000182,
-      "p95Ms": 8.400000000000546,
-      "averageHz": 119.99677860997022,
-      "frameWorkP95Ms": 0.7999999821186066,
-      "maxFrameWorkMs": 1.5999999940395355,
+      "p95Ms": 8.400000000001455,
+      "averageHz": 120.00644329896903,
+      "frameWorkP95Ms": 0.5999999940395355,
+      "maxFrameWorkMs": 4.0999999940395355,
       "finalWidth": 32,
-      "finalX": 50
+      "finalX": 52.281553059444335
     },
     {
       "name": "box-resize",
@@ -53,12 +53,12 @@
       "bakes": 0,
       "scenePreserved": true,
       "unrelatedNodePreserved": true,
-      "medianMs": 8.300000000000182,
-      "p95Ms": 8.400000000000546,
-      "averageHz": 120.00644329896903,
-      "frameWorkP95Ms": 2.4000000059604645,
-      "maxFrameWorkMs": 3.300000011920929,
-      "finalWidth": 22.5,
+      "medianMs": 8.299999999999272,
+      "p95Ms": 8.400000000001455,
+      "averageHz": 119.99677860997012,
+      "frameWorkP95Ms": 0.3999999910593033,
+      "maxFrameWorkMs": 2.199999988079071,
+      "finalWidth": 25.299999999999997,
       "finalX": 8
     },
     {
@@ -68,11 +68,11 @@
       "scenePreserved": true,
       "unrelatedNodePreserved": true,
       "medianMs": 8.300000000001091,
-      "p95Ms": 8.5,
-      "averageHz": 120.00644329896903,
-      "frameWorkP95Ms": 3.100000023841858,
-      "maxFrameWorkMs": 3.899999976158142,
-      "finalX": 7.964432989690722
+      "p95Ms": 8.400000000001455,
+      "averageHz": 120.00644329896922,
+      "frameWorkP95Ms": 0.4000000059604645,
+      "maxFrameWorkMs": 1.5999999940395355,
+      "finalX": 8.006088536721492
     },
     {
       "name": "table-resize",
@@ -82,11 +82,11 @@
       "unrelatedNodePreserved": true,
       "tableGeometryMatchesFullRender": true,
       "medianMs": 8.300000000001091,
-      "p95Ms": 8.5,
-      "averageHz": 119.99677860997012,
-      "frameWorkP95Ms": 4.300000011920929,
-      "maxFrameWorkMs": 5.4000000059604645,
-      "finalWidth": 36.5,
+      "p95Ms": 8.400000000001455,
+      "averageHz": 117.62848346096148,
+      "frameWorkP95Ms": 1.7000000029802322,
+      "maxFrameWorkMs": 18.900000005960464,
+      "finalWidth": 39.3,
       "finalX": 45
     },
     {
@@ -97,11 +97,19 @@
       "unrelatedNodePreserved": true,
       "medianMs": 8.300000000001091,
       "p95Ms": 8.400000000001455,
-      "averageHz": 119.9967786099703,
-      "frameWorkP95Ms": 1.9000000059604645,
-      "maxFrameWorkMs": 2.300000011920929,
-      "finalWidth": 20.51,
+      "averageHz": 120.00644329896922,
+      "frameWorkP95Ms": 0.4000000059604645,
+      "maxFrameWorkMs": 1.2000000029802322,
+      "finalWidth": 23.282,
       "finalX": 90
     }
-  ]
+  ],
+  "idleBefore": {
+    "averageHz": 102.13635202996,
+    "p95Ms": 8.5
+  },
+  "idleAfter": {
+    "averageHz": 119.98800119988019,
+    "p95Ms": 8.400000000001455
+  }
 }

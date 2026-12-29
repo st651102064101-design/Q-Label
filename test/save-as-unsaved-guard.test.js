@@ -20,3 +20,23 @@ test('Save As clears unsaved state before selecting the saved copy', async () =>
   });
   assert.deepEqual(stages, ['read', 'reload', 'clear-unsaved', 'select:My Copy.qlabel', 'finalize:My Copy.qlabel']);
 });
+
+test('First Save remembers the selected printer on the actual saved file before reopening', async () => {
+  let printer='Zebra fixture';
+  const events=[];
+  const options={
+    getEditing:()=>({name:'Untitled',elements:[]}),
+    isFirstSave:()=>true, readEditorIntoDraft(){}, getPrinter:()=>printer,
+    rememberPrinter:async (name,file)=>events.push([name,file]),
+    saveFile:async ()=>{printer='Changed';return {path:'Q:/new-label (2).qlabel',file:'new-label (2).qlabel'}},
+    reloadTemplates:async()=>{},selectTemplate:async file=>events.push(['opened',file]),
+    setEditorStatus(){}
+  };
+  await flow.saveAs(options);
+  assert.deepEqual(events,[['Zebra fixture','new-label (2).qlabel'],['opened','new-label (2).qlabel']]);
+  events.length=0;
+  await flow.saveAs({...options,saveFile:async()=>({canceled:true})});
+  assert.deepEqual(events,[]);
+  await flow.saveAs({...options,isFirstSave:()=>false});
+  assert.deepEqual(events,[['opened','new-label (2).qlabel']]);
+});

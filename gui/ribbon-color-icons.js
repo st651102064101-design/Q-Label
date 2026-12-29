@@ -160,7 +160,7 @@
       if(paintColorIcon(button,LABEL_ICONS[label]))n++;
     }
     for(const button of scope.querySelectorAll('.text-format-row button[aria-label]')){
-      if(button.classList.contains('canvas-home-tool-toggle'))continue;
+      if(button.classList.contains('canvas-home-tool-toggle')||button.closest('.format-align-group'))continue;
       const label=cleanKey(button.getAttribute('aria-label'));
       if(['Bold','Italic','Underline','White text on black','No fill / transparent'].includes(label))continue;
       const svg=LABEL_ICONS[FORMAT_ICON_ALIASES[label]||label];

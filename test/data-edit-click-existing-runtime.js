@@ -72,14 +72,13 @@ app.on('browser-window-created', (_e, win) => {
       s = await state(); assert.equal(s.editor, false, 'Select closes the inline editor after committing');
       assert.equal(s.texts.at(-1), 'second round', 'Select retains the typed Data Edit text');
 
-      // 8. Editing an existing selected text arms Data Edit asynchronously. One Escape must close
-      // both the editor and Data Edit even though the editor began before Data Edit was active.
+      // 8. Editing an existing object in Select keeps the current tool.
       await run(`focusTextProperty(0, true);`); await wait(180);
       s = await state(); assert.equal(s.editor, true, 'existing text opens an editor');
-      assert.equal(await run('window.DataEditTool.isActive()'), true, 'existing text enters Data Edit');
+      assert.equal(await run('window.DataEditTool.isActive()'), false, 'existing text keeps Select');
       await key('Escape');
       s = await state(); assert.equal(s.editor, false, 'one Escape closes the existing-text editor');
-      assert.equal(await run('window.DataEditTool.isActive()'), false, 'one Escape also returns to Select');
+      assert.equal(await run('window.DataEditTool.isActive()'), false, 'one Escape leaves Select active');
       assert.deepEqual(errors, [], 'no console errors: ' + errors.join(' | '));
       console.log('Data Edit click runtime: PASS');
       clearTimeout(timer); app.exit(0);

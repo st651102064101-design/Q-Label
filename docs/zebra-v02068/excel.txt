@@ -1,0 +1,23 @@
+✔ odbc reads Excel .xlsx mixed columns and long labels exactly (10721.4986ms)
+✔ oledb reads Excel .xlsx mixed columns and long labels exactly (7658.0339ms)
+✔ udl reads Excel .xlsx mixed columns and long labels exactly (6025.6401ms)
+✔ odbc reads Excel .xls mixed columns and long labels exactly (5455.6334ms)
+✔ oledb reads Excel .xls mixed columns and long labels exactly (5553.9201ms)
+✔ odbc reads Excel .xlsb mixed columns and long labels exactly (7373.0688ms)
+✔ oledb reads Excel .xlsb mixed columns and long labels exactly (5514.6272ms)
+✔ odbc reads Excel .xlsm mixed columns and long labels exactly (6383.6463ms)
+✔ oledb reads Excel .xlsm mixed columns and long labels exactly (6729.8227ms)
+✔ UDL with HDR=NO includes the first row and reads the exact defined range (3158.6226ms)
+✔ File DSN respects a quoted worksheet, an offset header and blank records (4723.9363ms)
+✔ odbc refreshes OFFSET and INDEX workbook ranges without exposing other cells (16310.1531ms)
+✔ oledb refreshes OFFSET and INDEX workbook ranges without exposing other cells (16427.8064ms)
+✔ odbc imports complete large worksheets with one selection each and refreshes legacy batch views (14153.6035ms)
+✔ oledb imports complete large worksheets with one selection each and refreshes legacy batch views (13519.2973ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 15
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 130109.5044

@@ -45,66 +45,77 @@ app.whenReady().then(async () => {
     await wait(300);
     await click('nwNext');
     assert.equal(await step(), 2, 'driver printers keep the Stock Selection page: ' + await run(`document.getElementById('nwError').textContent+' | printer='+document.getElementById('nwPrinter').value+' | opts='+document.getElementById('nwPrinter').options.length+' | aria='+nwNext.getAttribute('aria-disabled')`));
-    assert.deepEqual(await run(`({yes:nwSideEdgesYes.checked,left:nwEdgeLeft.value})`), { yes: true, left: '0.127' }, 'driver printers keep the usual default side edges');
+    assert.deepEqual(await run(`({yes:nwSideEdgesYes.checked,left:nwEdgeLeft.value})`), { yes: true, left: '0.2' }, 'driver printers keep the usual default side edges');
     await click('nwBack');
     assert.equal(await step(), 1);
 
-    // Not ready: Next explains what is missing and stays on the page.
+    // ZPL uses a manual stock step and validates dimensions on Side Edges.
     await click('nwMethodZpl');
     await wait(800);
     await click('nwNext');
+    await click('nwNext');
+    await click('nwNext');
     const blocked = await run(`({step:Number(document.querySelector('.nw-body').dataset.step),error:document.getElementById('nwError').textContent})`);
-    assert.equal(blocked.step, 1, 'Next without a sticker width stays on the printer page');
-    assert.match(blocked.error, /width/i, `blocked Next says what is missing: ${blocked.error}`);
+    assert.equal(blocked.step, 4, 'ZPL skips stock selection and enters label size on Side Edges: '+JSON.stringify(blocked));
+    assert.equal(await run('nwNext.disabled'),true,'width is required on the size page');
 
     await typeInto('nwZplWidth', '7.6');
-    await click('nwNext');
-    assert.equal(await step(), 3, 'ZPL skips Stock Selection: printer page goes straight to Items Per Page');
     await click('nwBack');
-    assert.equal(await step(), 1, 'Back from Items Per Page skips Stock Selection too');
+    await click('nwBack');
+    await click('nwBack');
+    await click('nwNext');
+    assert.equal(await step(),2,'ZPL includes Stock Selection');
+    await click('nwNext');
+    assert.equal(await step(),3);
+    await click('nwBack');
+    assert.equal(await step(), 2, 'Back from Items Per Page goes to Stock Selection');
     await click('nwNext');
     assert.equal(await step(), 3);
     await click('nwNext');
     assert.equal(await step(), 4, 'Side Edges page');
 
     const edgesDefault = await run(`({yes:nwSideEdgesYes.checked,left:nwEdgeLeft.value,right:nwEdgeRight.value,width:nwWidth.value})`);
-    assert.deepEqual(edgesDefault, { yes: false, left: '0', right: '0', width: '7.6' }, 'ZPL starts with no side edges and the typed sticker width');
+    assert.deepEqual(edgesDefault, { yes: true, left: '0.2', right: '0.2', width: '7.2' }, 'ZPL starts with 2 mm side edges cut out of the liner width');
 
     await click('nwSideEdgesYes');
     await typeInto('nwEdgeLeft', '0.2');
     await typeInto('nwEdgeRight', '0.2');
     const edged = await run(`({width:nwWidth.value,left:nwEdgeLeft.value,right:nwEdgeRight.value,size:nwSize.textContent})`);
-    assert.equal(edged.width, '7.6', `side edges must not shrink the sticker width: ${JSON.stringify(edged)}`);
-    assert.match(edged.size, /^Template Size: 7\.6 x 12\.683 cm$/, 'preview still reports the sticker size');
+    assert.equal(edged.width, '7.2', `side edges come out of the liner once: ${JSON.stringify(edged)}`);
+    assert.match(edged.size, /^Template Size: 7\.2 x 12\.483 cm$/, 'preview still reports the sticker size');
 
     // Going back to the printer page and forward again keeps the edges.
-    await click('nwBack'); await click('nwBack');
+    await click('nwBack'); await click('nwBack'); await click('nwBack');
     assert.equal(await step(), 1);
+    await click('nwNext');
     await click('nwNext'); await click('nwNext');
     assert.equal(await step(), 4);
-    assert.deepEqual(await run(`({yes:nwSideEdgesYes.checked,left:nwEdgeLeft.value,right:nwEdgeRight.value,width:nwWidth.value})`), { yes: true, left: '0.2', right: '0.2', width: '7.6' }, 'edges survive Back/Next through the printer page');
+    assert.deepEqual(await run(`({yes:nwSideEdgesYes.checked,left:nwEdgeLeft.value,right:nwEdgeRight.value,width:nwWidth.value})`), { yes: true, left: '0.2', right: '0.2', width: '7.2' }, 'edges survive Back/Next through the printer page');
 
     const seen = [4];
-    for (const expected of [5, 6, 7, 8]) { await click('nwNext'); seen.push(await step()); assert.equal(seen.at(-1), expected, `Next walks to step ${expected}`); }
-    await click('nwBack'); await click('nwBack'); await click('nwBack'); await click('nwBack');
+    for (const expected of [5, 6, 7]) { await click('nwNext'); seen.push(await step()); assert.equal(seen.at(-1), expected, `Next walks to step ${expected}`); }
+    await click('nwBack'); await click('nwBack'); await click('nwBack');
     assert.equal(await step(), 4, 'Back walks the same pages in reverse');
-    for (let i = 0; i < 4; i++) await click('nwNext');
-    assert.equal(await step(), 8);
+    for (let i = 0; i < 3; i++) await click('nwNext');
+    assert.equal(await step(), 7);
 
-    // Template Size page must not ask for the size again.
-    await click('nwBack'); await click('nwBack');
+    // The size page must show the computed sticker dimensions without resetting the liner.
+    await click('nwBack');
     assert.equal(await step(), 6);
     const sizePage = await run(`(()=>{const hidden=sel=>getComputedStyle(document.querySelector(sel)).display==='none';return {preset:hidden('.nw-template-preset'),dims:hidden('.nw-template-dims'),note:hidden('.nw-template-note')}})()`);
-    assert.deepEqual(sizePage, { preset: true, dims: true, note: true }, 'ZPL Template Size page hides the duplicate size inputs');
-    await click('nwNext'); await click('nwNext');
+    assert.deepEqual(sizePage, { preset: false, dims: false, note: false }, 'ZPL Template Size page exposes size options '+JSON.stringify(sizePage));
+    await click('nwNext');
 
+    assert.equal(await run('Number(nwWidth.value)'),7.2);
     const created = JSON.parse(await run(`(async()=>{await document.querySelector('#newLabelWizard form').onsubmit({preventDefault(){}});const t=window.createdTemplate||{};return JSON.stringify({width_mm:t.width_mm,height_mm:t.height_mm,page:t.page,stock:t.stock,error:document.getElementById('nwError').textContent})})()`));
-    assert.equal(created.error, '', `finish succeeds: ${created.error}`);
-    assert.equal(created.width_mm, 76, 'template is the 7.6 cm sticker');
-    assert.equal(created.page.width_mm, 80, 'paper is the whole 8.0 cm roll');
+    assert.equal(created.error, '', `finish succeeds: ${JSON.stringify(created)}`);console.log('Created',JSON.stringify(created));
+    assert.equal(created.width_mm, 72, 'template is the 7.2 cm sticker');
+    assert.equal(created.page.width_mm, 76, 'paper is the whole 7.6 cm roll');
     assert.equal(created.page.left_mm, 2); assert.equal(created.page.right_mm, 2);
     assert.equal(created.page.gap_y_mm, 2, 'vertical gap 0.2 cm');
-    assert.equal(created.stock.liner_left_mm + created.stock.liner_right_mm, 0, 'edges are page margins, not counted again as liner');
+    assert.equal(created.stock.liner_left_mm,created.page.left_mm);assert.equal(created.stock.liner_right_mm,created.page.right_mm);
+    assert.equal(created.width_mm+created.page.left_mm+created.page.right_mm,created.page.width_mm,'liner counted exactly once');
+    assert.equal(created.height_mm,124.83);assert.equal(created.page.height_mm,126.83);
 
     console.log('PASS zpl wizard flow');
     app.exit(0);

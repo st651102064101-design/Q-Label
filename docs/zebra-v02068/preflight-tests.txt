@@ -1,0 +1,17 @@
+✔ quiet zones detect intrusions, not touching edges, for Code128, EAN and QR (20.8857ms)
+✔ snap rounds print copy origins at each resolution and preserves source (21.339ms)
+✔ record errors include name and record, respect print selection and page offsets (4.453ms)
+✔ thermal method respects default and rejects injected command text (0.6956ms)
+✔ single backfeed for tear-off, none for unsupported and accessory modes (0.8687ms)
+✔ printable sides include rotated geometry and offsets at one dot (0.6534ms)
+✔ an overflow on record 257 can cancel the whole spool before any dispatch (1006.1218ms)
+✔ disabled and unbounded text do not trigger guessed text frame warnings (1.2653ms)
+✔ disabled backfeed capability on a manual printer profile suppresses ~JSB (1.0896ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4093.6772

@@ -1,0 +1,2 @@
+1 ok page-setup-runtime.js 22931
+total 1 failed 0

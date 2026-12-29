@@ -117,8 +117,9 @@ test('page margin and tab captions use the unit the user chose',()=>{
   const page={enabled:true,width_mm:70,height_mm:49.6,left_mm:3.333,right_mm:3.333,top_mm:0,bottom_mm:0,rows:1,columns:1};
   const text=unit=>[...PageGap.render({show:true,page,templateWidth:63.3,templateHeight:49.6,unit}).matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map(match=>match[1]);
   const mm=text('mm'),inch=text('in');
-  assert.ok(mm.includes('Left 3.333 mm')&&mm.includes('Top 1.27 mm'),'millimetres by default: '+mm.join('|'));
-  assert.ok(inch.includes('Left 0.131 in')&&inch.includes('Top 0.05 in')&&inch.includes('Bottom 0.05 in'),'inches when the user works in inches: '+inch.join('|'));
+  assert.ok(mm.includes('Left 3.33 mm')&&mm.includes('Top 1.27 mm'),'millimetres by default: '+mm.join('|'));
+  assert.ok(inch.includes('Left 0.13 in')&&inch.includes('Top 0.05 in')&&inch.includes('Bottom 0.05 in'),'inches when the user works in inches: '+inch.join('|'));
+  assert.equal(page.left_mm,3.333,'formatting captions preserves exact geometry');
   assert.ok(!inch.some(caption=>/ mm$/.test(caption)),'no millimetre caption is left when the unit is inches');
 });
 

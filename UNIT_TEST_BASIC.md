@@ -1,3 +1,80 @@
+## Zebra v0.2068
+
+- `test/zebra-preflight.test.js` ตรวจขอบพื้นที่พิมพ์ ระยะว่างบาร์โค้ด ข้อมูลระเบียน การปัดจุดพิมพ์ Thermal Method และ Backfeed
+- `test/zebra-status-quality.test.js` ตรวจสถานะเครื่องจำลองและถอดรหัสจากภาพ Code 128, EAN-13 และ QR หลายระเบียน
+- `test/zebra-design-runtime.js` ทดสอบการจัดข้อความ แป้นลัด และขนาดวัตถุในแอปแยกโปรไฟล์
+
+## เทสต์ของ v0.2067 · เตือนเมื่ออ่านค่าของแหล่งข้อมูลไม่ได้
+
+- `test/source-problems.test.js` ตรวจข้อความสาเหตุ รายการวัตถุที่ค่าใช้ไม่ได้ หน้าต่างถาม เครื่องหมายบนฉลาก ฉลากรูปแบบเก่า และข้อผิดพลาดที่เกิดเฉพาะตอนพิมพ์
+- `test/modal-stack.test.js` ตรวจว่าปุ่ม × ถามก่อนปิดแบบเดียวกับ Esc
+- `test/image-export.test.js` และ `test/label-export-values.test.js` ตรวจการถามก่อนส่งออก ค่าล่าสุดของฉลาก และการยกเลิกระหว่างรออ่านค่า
+- `test/object-data-sources-ui.test.js` ตรวจว่ารายการที่ยังไม่ได้เลือกแสดง Choose…
+- `test/source-adapters.test.js` และ `test/native-source-picture.test.js` ตรวจว่าบาร์โค้ดหรือรูปที่ผิดเป็นปัญหาของวัตถุนั้น ไม่ใช่ของแหล่งข้อมูล
+- `test/source-serial-print-dialog.test.js` ตรวจข้อความในหน้าต่างพิมพ์เมื่อไฟล์หาย
+- `test/unreadable-source-runtime.js` ใช้เมาส์และแป้นพิมพ์จริงใน Electron 30 ฉาก กับไฟล์หาย ไฟล์ที่ตอบช้า server ที่ไม่ตอบ สคริปต์ บาร์โค้ด Print when และ Undo
+
+## v0.2063 · แหล่งข้อมูลเทียบกับ BarTender
+
+- Print Job Fields มีค่าจริงทั้งชื่อเครื่อง ผู้ใช้ รุ่นโปรแกรม ชื่อ driver และ port ของเครื่องพิมพ์ ชื่อไฟล์ฐานข้อมูล และจำนวน record ทั้งใน preview และงานพิมพ์ เลข record เป็น 0 เมื่อไม่มีฐานข้อมูล จำนวนชิ้นนับทุกดวง และเวลาเริ่มพิมพ์แสดงเป็นเวลาท้องถิ่น
+- Table Data Field ที่สร้างจากหน้าต่างเลือกชนิดอ่านตารางที่เชื่อมไว้ได้ Clock เริ่มเป็นวันที่ 28/12/2026 แทนข้อความ UTC
+- External File อ่านรหัสอักษร Windows ได้เพิ่ม รวมภาษาไทย (874)
+- ปิดหน้าต่าง Properties ทันทีหลังเลือกไฟล์ สคริปต์ หรือช่องงานพิมพ์ ค่าที่ตั้งไว้ไม่หาย
+
+- `test/print-job-environment.test.js` เทียบค่า Print Job Fields กับค่าที่อ่านจาก BarTender 12.2
+- `test/data-source-kinds.test.js` ตรวจ Table Data Field จากตารางที่เชื่อม และค่าเริ่มต้นของ Clock
+- `test/source-adapters.test.js` ตรวจไฟล์ภาษาไทยรหัส Windows 874
+- `test/data-source-kinds-runtime.js` ผูกแหล่งข้อมูลผ่านหน้าต่างจริง แล้วเทียบ preview กับงานพิมพ์จำลอง
+
+## v0.2062 · จัดขอบให้ตรงเมื่อกระจายวัตถุ
+
+- ปุ่มลอยกระจายแนวตั้งจัดขอบซ้ายพร้อมทำระยะบนล่างเท่ากัน ปุ่มกระจายแนวนอนจัดขอบบนพร้อมทำระยะซ้ายขวาเท่ากัน
+
+- `test/object-alignment-runtime.js` ตรวจสามกล่องที่เยื้องกันและช่องว่างเท่ากัน
+
+## v0.2061 · จัดตำแหน่งชุดวัตถุบนฉลาก
+
+- หกปุ่มลอยย้ายชุดวัตถุไปยังขอบหรือกึ่งกลางฉลากโดยเก็บระยะเดิม ปุ่มกระจายแยกวัตถุที่ซ้อนกันเมื่อฉลากมีพื้นที่
+
+- `test/object-alignment-runtime.js` ตรวจจัดกลางแล้วชิดขวา คงการเลือกสามกล่อง ระยะเดิม และกระจายกล่องที่ซ้อน
+
+## v0.2060 · ปุ่มจัดแนวและกระจายวัตถุ
+
+- ปุ่มลอยทั้ง 8 ปุ่มใช้ขอบที่มองเห็นและแกนกลางของวัตถุ ปุ่มกระจายวัดช่องว่างระหว่างขอบ ใช้ได้เมื่อเลือกวัตถุที่ขยับได้อย่างน้อย 3 ชิ้น วัตถุที่ล็อกคงตำแหน่งเดิม
+
+- `test/object-alignment-runtime.js` ตรวจตำแหน่งวัตถุต่างขนาดหลังเรียกปุ่มทั้ง 8 ใน Electron
+
+## v0.2059 · ภาพฉลากหน้าเครื่องพิมพ์
+
+- ใน Page Setup ตัวเครื่องพิมพ์ตั้งตรง หมุนเฉพาะฉลากและตัวอย่างข้อความ รวมทั้งใช้ Mirror และ Negative บนฉลาก
+
+- `test/page-setup.test.js` ตรวจทั้งสี่แนว ตัวเครื่องคงที่ และผลของ Mirror/Negative
+
+## v0.2058 · Page Setup และตำแหน่งไฟล์ส่งออก
+
+- ยืนยันการบันทึกสต็อกในแท็บ Stock ซ่อน Group ที่ไม่มีรายการ หมุนภาพเครื่องพิมพ์ตามแนวที่เลือก และจัด Wizard ชิดซ้าย
+- Save as new template เปิดกล่องเลือกไฟล์และรายงานพาธของสำเนา ส่วน Export PNG และ PDF ขอที่บันทึกก่อนสร้างไฟล์
+
+- `test/page-setup.test.js`, `test/page-layout-actions-runtime.js`, `test/image-export.test.js` ตรวจภาพเครื่องพิมพ์ กลุ่มสต็อก สำเนาเทมเพลต ตำแหน่งปุ่ม และการเลือกปลายทางก่อนเขียน
+
+## v0.2057 · บันทึกสต็อกใน Page Setup
+
+- แสดง Group เฉพาะคลังที่มีหมวดให้เลือก เพิ่มช่องชื่อสต็อกและแสดงผลบันทึกหรือลบในแท็บ Stock หลังอ่านค่ากลับจากการตั้งค่า
+
+- `test/page-setup.test.js` ตรวจ Group, บันทึกไม่สำเร็จ, อ่านกลับ, เลือกและลบสต็อก
+
+## v0.2056 · คีย์ลัดหน้าต่างเตือนวัตถุล้นขอบ
+
+- แสดง Ctrl+Enter สำหรับ Save anyway หรือ Print anyway และ Enter สำหรับ Go back and fix โดยเรียกคำสั่งเดียวกับการคลิก
+
+- `test/object-overflow-warning.test.js` ตรวจข้อความคีย์ลัด การเลือกทั้งสองคำสั่ง และป้องกันการกดยืนยันซ้ำหรือระหว่างป้อนข้อความด้วย IME
+
+## กรอบข้อความและ Page Setup v0.2055
+
+- `test/page-setup.test.js` ตรวจ Fit ทั้งสองแบบ ปุ่มขนาดกระดาษ ความละเอียดขอบ และระยะกรอบจากขอบตัวอักษร
+- `test/page-setup-wizard.test.js` ตรวจเลือกสต็อก กำหนดขนาดและจำนวนช่องเอง และยกเลิก
+- `test/page-layout-actions-runtime.js` ตรวจทั้งสองแท็บ ปุ่มสามตัว ขอบสองตำแหน่ง และ Wizard Finish แล้ว Cancel เพื่อคืนค่าในหน้าต่าง Electron แยก
+
 ## การตอบสนองของปุ่มลูกศร v0.2054 (2026-12-25)
 
 - เมื่อกดลูกศรเลื่อนภาพคงที่ซึ่งใช้ภาพเดิมได้ โปรแกรมขยับภาพ พื้นที่รับคลิก และกรอบเลือกทันทีในเหตุการณ์เดียวกัน กรณีที่ต้องวาดฉากใหม่ยังรวมคำสั่งเพื่อวาดครั้งเดียวต่อเฟรม
@@ -15777,3 +15854,21 @@ Full basic suite run-start v1.301: FAIL, 1371/1380 passed, 9 failed, 0 skipped; 
 - [x] `test/serial-trailing-number.test.js`: Serialization แบบ Automatic นับเลขท้ายค่า (ABCDE9 เป็น ABCDE10 ไม่ใช่ ABCDF0), padding, rollover, วิธีอื่นไม่เปลี่ยน และผ่านงานพิมพ์จริง
 - [x] `test/hide-disabled-tools.test.js`: ซ่อนเครื่องมือที่ใช้ไม่ได้ใน ribbon, แถวจัดรูปแบบข้อความและเมนูคลิกขวา (ซ่อนกลุ่มที่ว่าง, ตัดเส้นคั่นซ้ำ) และปุ่มเลือกเส้น 2 ปุ่มใช้ไอคอนต่างกัน (เส้นประ, เส้นคู่) ตรวจในแอปจริงด้วยภาพ
 - [x] `test/startup-splash.test.js`: หน้าจอเริ่มต้น (splash) เปิดทันทีเมื่อ Electron พร้อม ปิดเมื่อหน้าต่างหลักแสดง และใช้เฉพาะตอนเปิดผ่านตัวเปิดโปรแกรมหรือรุ่นติดตั้ง ตรวจเวลาด้วยสคริปต์ Electron
+
+## v0.2065 regression checks
+
+- `test/editor-shortcuts-matrix.test.js` runs the shipped clipboard handlers with empty and mixed locked selections. It checks the document, clipboard and Undo.
+- `test/layer-order.test.js` checks protected layer reordering by command and drag.
+- `test/runtime-ui.js` checks Ctrl+click selection and Edit from the object menu. Edit must focus the inline text editor and keep the selected tool.
+- In Electron, check Hide and Lock on the first click after leaving Preview, then check Unicode Auto Save and two files with the same base name and different extensions.
+
+- `test/source-problems.test.js` checks guidance for a missing named source and an unavailable printer clock.
+
+- `test/a4a-native-package.test.js` verifies that changes to both imported entry fields survive a project round trip and reach the same referenced sources in text and Data Matrix.
+- `test/svg-selection-handles.test.js` checks that resize geometry and artwork stroke styles are read once per gesture. Compare `test/object-gesture-runtime.js` with the visible Electron window and record the monitor refresh rate and callback timing.
+- `test/ruler-stability-runtime.js` checks idle ruler stability. During a gesture the ruler values may refresh at 30 Hz while the dragged artwork follows the native frame clock.
+
+## v0.2066 table resize
+
+- `test/table-content-fit.test.js` compares cached measurement with a full fit for changing and repeated widths, and starts a new cache after changing a cell.
+- `test/object-gesture-runtime.js` checks live table geometry against a full render, measures frame timing on the active monitor, and verifies the final table raster after release.

@@ -17,7 +17,7 @@ app.on('browser-window-created',(_event,win)=>{
         win.setSize(...size);await wait(250);
         const g=await geometry();
         await move(g.right+100,g.centerY);assert.equal((await state()).opacity,'0','away from sidebar hides arrow');
-        const hideCenterOffset=(root.RulerLabels?.THICKNESS??20)+6+14;
+        const hideCenterOffset=await run('window.RulerVisibility.edgeClearance()')+14;
         await move(g.left+35,g.centerY);let s=await state();assert.equal(s.opacity,'1','sidebar hover shows arrow '+JSON.stringify({size,g,s}));assert.ok(Math.abs(s.hideX-(g.right+hideCenterOffset))<3);assert.ok(Math.abs(s.hideY-g.centerY)<2);
         await move(g.right+hideCenterOffset,g.centerY-80);assert.equal((await state()).opacity,'1','control hover shows arrow');
         await move(g.right+hideCenterOffset+40,g.centerY-80);assert.equal((await state()).opacity,'0','outside strip hides arrow');

@@ -31,8 +31,18 @@ app.on('browser-window-created',(_event,win)=>{win.webContents.on('console-messa
     assert.equal(result[0].resolved,result[0].text);assert.equal(result[1].resolved,result[1].text);
     const lines=await run(`[...liveOverlay().querySelectorAll('[data-label-element="0"] text')].map(n=>({text:n.textContent,y:Number(n.getAttribute('y'))}))`);
     assert.equal(lines.length,2,'committed multiline text renders as two paper lines');assert.ok(lines[1].y>lines[0].y);
-    assert.ok(Math.abs(result[0].x-20)<1&&Math.abs(result[0].y-25)<1);assert.ok(Math.abs(result[1].x-65)<1&&Math.abs(result[1].y-65)<1);
-    await run(`focusTextProperty(0,false);const input=document.getElementById('canvasTextEditor');input.value='cancelled';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));await new Promise(r=>setTimeout(r,100));`);
+    // The stored y includes the font's baseline offset. Measure the actual
+    // rendered text origin against the clicked paper position instead.
+    const origins=await run(`[0,1].map(i=>{
+      const svg=liveOverlay(),r=svg.querySelector('[data-label-element="'+i+'"] text').getBoundingClientRect();
+      const p=new DOMPoint(r.left,r.top).matrixTransform(svg.getScreenCTM().inverse());
+      return {x:p.x,y:p.y};
+    })`);
+    for(const [i,x,y] of [[0,20,25],[1,65,65]]){
+      assert.ok(Math.abs(origins[i].x-x)<1&&Math.abs(origins[i].y-y)<1,JSON.stringify(origins));
+      assert.ok(Math.abs(result[i].x-x)<1);
+    }
+    await run(`(async()=>{focusTextProperty(0,false);const input=document.getElementById('canvasTextEditor');input.value='cancelled';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));await new Promise(r=>setTimeout(r,100));})()`);
     assert.equal(await run('editing.elements[0].text'),'cancelled','Escape commits typed text in Data Edit mode');
     const escapeCommit=await run(`(()=>{focusTextProperty(1,false);const i=document.getElementById('canvasTextEditor');i.value=['one','สอง'].join(String.fromCharCode(10));i.dispatchEvent(new Event('input',{bubbles:true}));const promoted=!!editing.elements[1].font_family;i.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));return{promoted,text:editing.elements[1].text,family:editing.elements[1].font_family};})()`);
     await wait(100);

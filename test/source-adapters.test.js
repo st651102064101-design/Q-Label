@@ -65,7 +65,7 @@ test('native UPC source artwork keeps the original bar anchor while outside digi
   doc.sourceDefinitions[id].config.value='1234567890';const changed=await collectInputs(doc,{mode:'print'});
   assert.equal(changed.sourceBitmaps[element.id].barcode_display_text,'012345678905');assert.notEqual(changed.sourceBitmaps[element.id].bitmap_hex,image.bitmap_hex);
   doc.sourceDefinitions[id].config.value='123456789019';const invalid=await collectInputs(doc,{mode:'print'});
-  assert.match(invalid.sourceErrors[id],/check digit/i);assert.equal(invalid.sourceBitmaps[element.id],undefined);
+  assert.match(invalid.objectErrors[element.id],/check digit/i);assert.equal(invalid.sourceErrors[id],undefined,'the data source itself is fine: another object can show the same value');assert.equal(invalid.sourceBitmaps[element.id],undefined);
 });
 test('native A4A DataMatrix source redraws editable values inside its verified measured object bounds',async()=>{
  const native=JSON.parse(await fs.readFile(path.join(__dirname,'fixtures/native-a4a/datamatrix.json'),'utf8'));
@@ -124,4 +124,20 @@ test('phrase library files reject missing inherited names and oversized data whi
     doc.sourceDefinitions[id].config.phrase='__proto__';doc.sourceDefinitions[id].config.language='en';await fs.writeFile(file,'{"phrases":{"__proto__":{"en":"OWN VALUE"}}}');inputs=await collectInputs(doc,{mode:'print'});assert.equal(inputs.preparedSources[id],'OWN VALUE');
     await fs.truncate(file,17*1024*1024);inputs=await collectInputs(doc,{mode:'print'});assert.match(inputs.sourceErrors[id],/library.*exceeds.*16 MB/i);
   }finally{await fs.rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:40});}
+});
+
+test('external files read the Windows code pages that BarTender offers, Thai included',async()=>{
+  const ui=require('node:fs').readFileSync(path.join(__dirname,'..','gui','object-data-sources-ui.js'),'utf8'),offered=/\['encoding','Encoding','select',\[(.*?)\]\]\]/.exec(ui)[1];
+  for(const name of ['windows-874','windows-1250','windows-1251','windows-1252','windows-1253','windows-1254','windows-1255','windows-1256','windows-1257','windows-1258','shift_jis','euc-kr','gbk','gb18030','big5']){assert.ok(offered.includes("'"+name+"'"),name);new TextDecoder(name,{fatal:true});}
+  const file=path.join(require('node:os').tmpdir(),'qlabel-thai-874-'+process.pid+'.txt');require('node:fs').writeFileSync(file,Buffer.from([0x4c,0x4f,0x54,0x2d,0xe4,0xb7,0xc2]));
+  try{const {doc,id}=fixture('file',{pathMode:'literal',path:file,encoding:'windows-874'});const prepared=await collectInputs(doc,{});assert.equal(prepared.preparedSources[id],'LOT-ไทย');}finally{require('node:fs').unlinkSync(file);}
+});
+test('VBScript preview uses the Windows host budget and honors an explicit shorter limit',{skip:process.platform!=='win32'},async()=>{
+  const {doc,id}=fixture('vbscript',{code:'WScript.Sleep 3200\nValue = "Sample Text"'});
+  const result=await collectInputs(doc,{mode:'preview'});
+  assert.equal(result.sourceErrors[id],undefined);
+  assert.equal(result.preparedSources[id],'Sample Text');
+  doc.sourceDefinitions[id].config.timeoutMs=200;
+  const limited=await collectInputs(doc,{mode:'preview'});
+  assert.match(limited.sourceErrors[id],/VBScript timed out/);
 });

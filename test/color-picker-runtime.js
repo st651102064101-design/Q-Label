@@ -5,15 +5,26 @@ app.setPath('appData',fs.mkdtempSync(path.join(os.tmpdir(),'qlabel-color-picker-
 const timer=setTimeout(()=>app.exit(1),60000);
 app.on('browser-window-created',(_e,win)=>{win.on('show',()=>win.hide());win.webContents.once('did-finish-load',async()=>{
   try{
+    // Colour controls have been removed from the monochrome ribbon. Verify
+    // this boundary, then exercise the standalone palette on fixture buttons.
+    for(let i=0;i<250&&await win.webContents.executeJavaScript('appInitializing');i++)await new Promise(r=>setTimeout(r,30));
+    assert.equal(await win.webContents.executeJavaScript("!!document.querySelector('#ribbon-home input[type=color]')"),false);
+    await win.webContents.executeJavaScript(fs.readFileSync(require.resolve('../gui/color-picker.js'),'utf8')+';void 0');
     const result=await win.webContents.executeJavaScript(`(async()=>{
       while(appInitializing)await new Promise(r=>setTimeout(r,25));
       hideProjectHome();autoSaveEnabled=false;
       const wait=ms=>new Promise(r=>setTimeout(r,ms)),out={};
       editing={width_mm:100,height_mm:60,dpi:203,elements:[{type:'box',x_mm:10,y_mm:10,width_mm:30,height_mm:20,thickness_mm:.3,stroke_color:'#111111',fill_color:'#ffffff'}]};
       editorSel=0;editorSelection=new Set([0]);refreshEditorUI();drawEditorCanvas();
-      const stroke=document.querySelector('[aria-label="Outline / line color"],input[type=color][title*="utline"]'),fill=document.querySelector('input[type=color][title*="fill"]');
-      out.found=!!stroke&&!!fill;
       const e=()=>editing.elements[0];
+      function trigger(key){
+        const button=document.createElement('button');button.textContent=key;document.body.append(button);
+        button.onclick=()=>ColorPicker.open(button,{value:e()[key],onPick:color=>e()[key]=color,onNone:()=>{
+          if(key==='fill_color')e()[key]='none';else e().line_style='erase';
+        }});
+        return button;
+      }
+      const stroke=trigger('stroke_color'),fill=trigger('fill_color');out.found=stroke.isConnected&&fill.isConnected;
       stroke.click();await wait(50);
       let panel=document.querySelector('.color-picker-panel');
       out.hexes=panel?panel.querySelectorAll('.cp-hex').length:0;
@@ -36,16 +47,16 @@ app.on('browser-window-created',(_e,win)=>{win.on('show',()=>win.hide());win.web
       panel.querySelector('.cp-ok').click();await wait(100);
       out.customStroke=e().stroke_color;
       fill.click();await wait(50);
-      document.querySelector('.cp-none').click();await wait(100);
+      document.querySelector('.cp-none').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true}));await wait(100);
       out.fillNone=e().fill_color;
       stroke.click();await wait(50);
-      document.querySelector('.cp-none').click();await wait(100);
+      document.querySelector('.cp-none').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true}));await wait(100);
       out.lineStyleAfterNone=e().line_style;
       out.recent=ColorPicker.recentColors();
       return JSON.stringify(out);
     })()`);
     const r=JSON.parse(result);
-    assert.ok(r.found,'color inputs found');
+    assert.ok(r.found,'standalone palette buttons mounted');
     assert.equal(r.hexes,127+15);
     assert.deepEqual(r.tabs,['STANDARD','PALETTES']);assert.equal(r.paletteCount,36,'first palette lists colors');assert.match(r.searchFirst,/^Blue Dark #[0-9a-f]{6}$/);assert.ok(r.searchCount<=3);
     assert.match(r.gradientDisabled,/Gradient/);

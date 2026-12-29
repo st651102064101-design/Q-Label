@@ -17,7 +17,7 @@ app.on('browser-window-created',(_,win)=>{
   win.webContents.once('did-finish-load',async()=>{
     const evaluate=source=>win.webContents.executeJavaScript(source);
     try{
-      await evaluate(`(async()=>{while(appInitializing)await new Promise(r=>setTimeout(r,25));hideProjectHome();openEditor(await window.zebra.loadTemplateRaw('Shortcut fixture.json'));await new Promise(r=>setTimeout(r,100));
+      await evaluate(`(async()=>{while(appInitializing)await new Promise(r=>setTimeout(r,25));await selectTemplate('Shortcut fixture.json',true);hideProjectHome();openEditor(rawTemplate);await new Promise(r=>setTimeout(r,100));
         window.newShortcutChecks={clicks:0,domKeys:0};
         document.getElementById('newTemplateBtn').addEventListener('click',()=>newShortcutChecks.clicks++);
         document.addEventListener('keydown',e=>{if(e.code==='KeyN')newShortcutChecks.domKeys++;},true);
@@ -31,8 +31,16 @@ app.on('browser-window-created',(_,win)=>{
       }
       async function expectOpen(label,action=nativeNew){
         const before=await evaluate('newShortcutChecks.clicks');await action();
+        if(label==='canvas text'||label==='table cell'){
+          check(await evaluate("!!document.querySelector('[data-close-cancel]')"),label+': unsaved prompt expected');
+          check(!await evaluate("newLabelWizard.open"),label+': an unsaved edit must be confirmed first');
+          await evaluate("document.querySelector('[data-close-cancel]').click()");
+          check(await evaluate("hasUnsavedEditorChanges()"),label+': cancel must preserve pending changes');
+          check(await evaluate("newShortcutChecks.clicks")===before+1,label+': shortcut triggered twice');
+          return;
+        }
         const result=await evaluate(`({open:document.getElementById('newLabelWizard').open,clicks:newShortcutChecks.clicks})`);
-        check(result.open,label+': wizard did not open');check(result.clicks===before+1,label+': duplicate/missing New dispatch');
+        check(result.open,label+': wizard did not open '+JSON.stringify(await evaluate("({clicks:newShortcutChecks.clicks,modals:[...document.querySelectorAll('dialog[open]')].map(x=>x.getAttribute('aria-labelledby')),dirty:hasUnsavedEditorChanges(),startup:document.documentElement.className,suppressed:window.shouldSuppressNewLabelWizard?.()})")));check(result.clicks===before+1,label+': duplicate/missing New dispatch');
         await evaluate(`document.getElementById('nwCancel').click()`);
         check(!await evaluate(`document.getElementById('newLabelWizard').open`),label+': Cancel did not close');
       }
@@ -42,6 +50,7 @@ app.on('browser-window-created',(_,win)=>{
       await evaluate(`editorSel=1;editorSelection=new Set([1]);drawEditorCanvas();TableTools.editCell(1,0,0);const cell=document.querySelector('.table-cell-editor');if(!cell||document.activeElement!==cell)throw Error('Table cell did not focus');cell.value='Edited cell before New';cell.dispatchEvent(new Event('input',{bubbles:true}));`);
       await expectOpen('table cell');
       check(await evaluate(`editing.elements[1].table_model.values[0][0]==='Edited cell before New'`),'New/Cancel lost table edits');
+      await evaluate(`window.discardChangesBeforeClose();new Promise(r=>setTimeout(r,50))`);
       await evaluate(`const field=document.getElementById('edName');field.addEventListener('keydown',e=>e.stopImmediatePropagation());field.focus();`);
       await expectOpen('property input');
       check(await evaluate('newShortcutChecks.domKeys===0'),'native Ctrl+N also reached DOM fallback');
@@ -51,7 +60,7 @@ app.on('browser-window-created',(_,win)=>{
       await expectOpen('fresh key after repeat');
       await evaluate(`openObjectProperties(0)`);await nativeNew();
       check(await evaluate(`document.getElementById('objectProperties').open&&!document.getElementById('newLabelWizard').open`),'Ctrl+N escaped an active modal');
-      await evaluate(`document.getElementById('objectProperties').close();showProjectHome();`);
+      await evaluate(`document.getElementById('objectProperties').close();window.discardChangesBeforeClose();showProjectHome();`);
       await expectOpen('Project Home');
       await expectOpen('Home repeat open/cancel');
       check(fs.readFileSync(originalFile,'utf8')===fixture,'Cancel changed the original document on disk');

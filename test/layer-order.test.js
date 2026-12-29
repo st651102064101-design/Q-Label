@@ -37,3 +37,10 @@ test('drag reordering moves one layer to a valid index and leaves invalid moves 
   assert.deepEqual(move(elements, -1, 2), elements);
   assert.deepEqual(elements, ['A', 'B', 'C']);
 });
+
+test('locked layers cannot be moved by shortcuts or by drag',()=>{
+  const list=[{locked:true},{},{}];
+  assert.equal(reorder(list,[0],'front').changed,false);
+  assert.deepEqual(move(list,0,2),list);
+  assert.deepEqual(reorder(list,[0,1],'front').elements,[list[0],list[2],list[1]]);
+});

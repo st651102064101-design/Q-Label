@@ -58,6 +58,27 @@ test('vertical ruler numbers are 50% larger with a matching light background',()
   assert.ok(calls.some(call=>call.type==='rotate'&&call.value===-Math.PI/2));
 });
 
+test('the light area behind an edge number stops exactly at the paper, on both rulers and at both ends',()=>{
+  const pad=RulerLabels.THICKNESS,band=RulerLabels.horizontalLabelBandHeight(pad),bandTop=4+(pad-band)/2;
+  // "0" is 6 px wide in this test context, so its box is 9 px: 4.5 px on each side of the tick.
+  for(const [name,pos,light,outside] of [
+    ['zero at the start of the paper',100,[100,4.5],[95.5,4.5]],
+    ['last number at the end of the paper',300,[295.5,4.5],[300,4.5]],
+    ['number close to the end of the paper',298,[293.5,6.5],[300,2.5]],
+    ['number inside the paper',200,[195.5,9],null],
+  ]){
+    const across=context(),down=context(),entry={pos,label:'0',onPaper:true,paperStart:100,paperEnd:300};
+    RulerLabels.horizontal(across.value,entry,4,pad);
+    RulerLabels.vertical(down.value,entry,pad);
+    const painted=(calls,colour)=>calls.filter(call=>call.type==='fillRect'&&call.fillStyle===colour).map(call=>call.args);
+    assert.deepEqual(painted(across.calls,RulerLabels.BACKGROUND),[[light[0],bandTop,light[1],band]],'horizontal, light part: '+name);
+    assert.deepEqual(painted(across.calls,RulerLabels.STRIP_OUTSIDE),outside?[[outside[0],bandTop,outside[1],band]]:[],'horizontal, part off the paper: '+name);
+    assert.deepEqual(painted(down.calls,RulerLabels.BACKGROUND),[[0,light[0],pad,light[1]]],'vertical, light part: '+name);
+    assert.deepEqual(painted(down.calls,RulerLabels.STRIP_OUTSIDE),outside?[[0,outside[0],pad,outside[1]]]:[],'vertical, part off the paper: '+name);
+    assert.deepEqual(across.calls.find(call=>call.type==='fillText').args,['0',pos,4+pad/2],'the number stays centred on its tick: '+name);
+  }
+});
+
 test('off-paper ruler numbers clear tick marks beneath text without painting a background strip',()=>{
   const horizontal=context(),vertical=context();
   RulerLabels.horizontal(horizontal.value,{pos:40,label:'-1',onPaper:false},4,RulerLabels.THICKNESS);

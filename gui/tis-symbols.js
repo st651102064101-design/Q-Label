@@ -15,22 +15,106 @@
   const symbols=Array.from({length:5},(_,i)=>({name:`TIS Mark 0${i+1}`,category:'TIS',src:`assets/TIS/mark0${i+1}.png`}));
   // Standard symbol fonts (Wingdings, Webdings, Symbol ...) store only character codes. The picture is drawn from the font installed on this computer.
   // The glyph is drawn with a canvas, which uses the same installed font lookup as the page text, and cached as a PNG.
-  function glyphSource(family,codepoint){let cached;return ()=>{if(cached!==undefined)return cached;const canvas=document.createElement('canvas');canvas.width=100;canvas.height=100;const ctx=canvas.getContext('2d');ctx.fillStyle='#000';ctx.textAlign='center';ctx.textBaseline='alphabetic';ctx.font=`72px "${String(family).replace(/["\\]/g,'')}"`;ctx.fillText(String.fromCodePoint(codepoint),50,78);cached=canvas.toDataURL('image/png');return cached;};}
-  function catalogEntry(font,symbol){const entry={...symbol,category:font.name};if(!symbol.src&&font.font&&symbol.codepoint!=null){const source=glyphSource(font.font,symbol.codepoint);Object.defineProperty(entry,'src',{enumerable:true,get:source});}return entry;}
+  function drawGlyph(family, codepoint, monochrome = false) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 100;
+    const ctx = canvas.getContext('2d', {willReadFrequently:true});
+    const text = String.fromCodePoint(codepoint);
+    const font = JSON.stringify(family);
+    ctx.font = `72px ${font}`;
+    const measure = () => ctx.measureText(text);
+    let bounds = measure();
+    const scale = Math.min(1, 88 / Math.max(1, bounds.actualBoundingBoxLeft + bounds.actualBoundingBoxRight, bounds.actualBoundingBoxAscent + bounds.actualBoundingBoxDescent));
+    if (scale < 1) {
+      ctx.font = `${72 * scale}px ${font}`;
+      bounds = measure();
+    }
+    ctx.fillText(text, 50 + (bounds.actualBoundingBoxLeft - bounds.actualBoundingBoxRight) / 2,
+      50 + (bounds.actualBoundingBoxAscent - bounds.actualBoundingBoxDescent) / 2);
+    if (monochrome) {
+      // The source cloud is pale enough to disappear at the print threshold.
+      // Preserve its shape using the source glyph's alpha channel.
+      ctx.globalCompositeOperation = 'source-in';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    return canvas;
+  }
+  function catalogEntry(font, symbol) {
+    const entry = {...symbol, category:font.name};
+    if (!symbol.src && font.font && symbol.codepoint != null) {
+      entry.recentKey = `font:${encodeURIComponent(font.font)}:${symbol.codepoint}`;
+      const renderFamily = () => symbolFonts.get(font.name)?.family || font.font;
+      entry.drawGlyph = () => drawGlyph(renderFamily(), symbol.codepoint,
+        font.name === 'Segoe UI Emoji' && symbol.codepoint === 0x2601);
+      let preview;
+      let previewFamily;
+      Object.defineProperty(entry, 'src', {get:() => {
+        const family = renderFamily();
+        if (family !== previewFamily) {
+          preview = entry.drawGlyph().toDataURL('image/png');
+          previewFamily = family;
+        }
+        return preview;
+      }});
+    }
+    return entry;
+  }
   // Standard fonts list code point ranges; each code point becomes one symbol.
-  function symbolsOf(font){if(font.symbols)return font.symbols;const out=[];for(const [start,end] of font.ranges||[])for(let code=start;code<=end;code++)out.push({name:`${font.name} U+${code.toString(16).toUpperCase().padStart(4,'0')}`,codepoint:code});return out;}
+  const symbolSpaceFonts=new Set(['Wingdings','Wingdings 2','Wingdings 3','Webdings','Symbol','MT Extra','Bookshelf Symbol 7']);
+  // The picker inserts pictures, so spacing/control code points with no visible
+  // glyph are not useful symbol choices.
+  const invisibleArialCodes=new Set([0xA0,0xAD,0x115F,0x1160,0x2000,0x2001,0x2002,0x2003,0x2004,0x2005,0x2006,0x2007,0x2008,0x2009,0x200A,0x200B,0x200C,0x200D,0x2028,0x2029,0x3000,0x3164,0xFFA0,0xFFFC]);
+  function symbolsOf(font){if(font.symbols)return font.symbols;const out=[];for(const [start,end] of font.ranges||[])for(let code=start;code<=end;code++){const labelFont=/^Label symbols \(s_[a-z]+\)$/.test(font.name);if(code===0xF020&&(labelFont||symbolSpaceFonts.has(font.name)))continue;if(code===0xF0A0&&['Label symbols (s_adr)','Label symbols (s_haz)'].includes(font.name))continue;if(font.name==='Arial Unicode MS (all characters)'&&invisibleArialCodes.has(code))continue;if(font.name==='Segoe UI Symbol'&&code===0x2800)continue;out.push({name:`${font.name} U+${code.toString(16).toUpperCase().padStart(4,'0')}`,codepoint:code});}return out;}
   const fontCatalog=[...(window.WordSymbols||[]),...(window.StandardSymbols||[]),...(window.HalalSymbols||[])];
   for(const font of fontCatalog)for(const symbol of symbolsOf(font))symbols.push(catalogEntry(font,symbol));
   const baseSymbols=symbols.slice();
   const categories=[...new Set([...symbols.map(symbol=>symbol.category),customCategory])];
+  // These label-symbol fonts are shipped with Q-Label but are not installed
+  // as Windows system fonts. Load the chosen family before rasterizing glyphs.
+  const bundledFontNames=new Set(['s_adr','s_ele','s_emr','s_ghs','s_haz','s_ivd','s_lgo','s_pkg','s_pnt','s_rcy','s_rph','s_txc','s_wrn']);
+  // Some Windows families resolve to a different face or fall back when
+  // selected by name. Use the source face for the symbol catalog.
+  const windowsSymbolFiles = new Map([
+    ['Segoe MDL2 Assets', 'segmdl2.ttf'], ['Segoe UI Emoji', 'seguiemj.ttf'], ['Bahnschrift', 'bahnschrift.ttf'],
+    ['Sitka', 'SitkaVF.ttf'], ['Mongolian Baiti', 'monbaiti.ttf'], ['Segoe UI Variable', 'SegUIVar.ttf']
+  ]);
+  const symbolFonts = new Map();
+  let fontDirectory;
+  function ensureSymbolFont(category){
+    const match=/^Label symbols \((s_[a-z]+)\)$/.exec(category);
+    const bundled = match && bundledFontNames.has(match[1]);
+    const windowsFile = windowsSymbolFiles.get(category);
+    if (!bundled && (!windowsFile || !window.zebra?.getWindowsFontDirectory)) return null;
+    if (symbolFonts.has(category)) return symbolFonts.get(category);
+    const state = {status:'loading'};
+    symbolFonts.set(category, state);
+    const family = bundled ? category : `QLabelSymbolFace${symbolFonts.size}`;
+    state.promise = (async () => {
+      try {
+        const directory = bundled ? 'assets/Seagull/' : await (fontDirectory ??= window.zebra.getWindowsFontDirectory());
+        if (directory) {
+          const file = bundled ? `${match[1]}.ttf` : windowsFile;
+          const face = await new FontFace(family, `url(${JSON.stringify(directory + file)})`).load();
+          document.fonts.add(face);
+          state.family = family;
+        }
+        state.status = 'ready';
+      } catch (error) {
+        state.status = 'error';
+        console.warn('Unable to load symbol font:', category, error);
+      }
+      if (modal && activeCategory === category) renderCards();
+    })();
+    return state;
+  }
   let fontCatalogFlight;
   function ensureFontCatalog(){
     if((window.WordSymbols&&window.StandardSymbols)||!window.QLabelStartup)return Promise.resolve();
     return fontCatalogFlight||(fontCatalogFlight=Promise.all([window.QLabelStartup.loadScript('word-symbols.js'),window.QLabelStartup.loadScript('standard-symbols.js')]).then(()=>{
       const selectedKey=symbolKey(symbols[selected]);
       for(const font of [...(window.WordSymbols||[]),...(window.StandardSymbols||[])])for(const symbol of symbolsOf(font))baseSymbols.push(catalogEntry(font,symbol));
-      symbols.splice(0,symbols.length,...baseSymbols,...customSymbols);
-      selected=selectedKey?symbols.findIndex(symbol=>symbolKey(symbol)===selectedKey):-1;
+      replaceSymbols();
+      selected=symbolIndices.get(selectedKey)??-1;
       categories.splice(0,categories.length,...new Set([...symbols.map(symbol=>symbol.category),customCategory]));
       const select=modal?.querySelector('.tis-category-select');
       if(select){for(const category of categories){if([...select.options].some(option=>option.value===category))continue;const option=document.createElement('option');option.value=category;option.textContent=category;select.append(option);}window.SvgSelect?.enhance(select,{iconFor:(value,text)=>window.SvgSelect.blockIcon(text)});}
@@ -41,11 +125,31 @@
   const recentKey='bratender.recentSymbols.v1';
   let recent=[];
   let customSymbols=[];
-  const symbolKey=symbol=>symbol?.id||symbol?.src;
-  async function loadCustomSymbols(){try{const stored=await window.zebra.getSettings();customSymbols=(Array.isArray(stored?.customSymbols)?stored.customSymbols:[]).filter(s=>s&&typeof s.id==='string'&&typeof s.name==='string'&&typeof s.src==='string'&&/^data:image\/(?:svg\+xml|png|jpeg|webp);base64,/i.test(s.src)).map(s=>({...s,category:customCategory,imported:true}));}catch{customSymbols=[];}symbols.splice(0,symbols.length,...baseSymbols,...customSymbols);}
+  const symbolKey=symbol=>symbol?.id||symbol?.recentKey||symbol?.src;
+  const symbolIndices=new Map();
+  function indexSymbols(){
+    symbolIndices.clear();
+    for(const [index,symbol] of symbols.entries()){
+      const key=symbolKey(symbol);
+      if(!symbolIndices.has(key))symbolIndices.set(key,index);
+    }
+  }
+  function replaceSymbols(){
+    symbols.splice(0,symbols.length,...baseSymbols,...customSymbols);
+    indexSymbols();
+  }
+  indexSymbols();
+  async function loadCustomSymbols(){try{const stored=await window.zebra.getSettings();customSymbols=(Array.isArray(stored?.customSymbols)?stored.customSymbols:[]).filter(s=>s&&typeof s.id==='string'&&typeof s.name==='string'&&typeof s.src==='string'&&/^data:image\/(?:svg\+xml|png|jpeg|webp);base64,/i.test(s.src)).map(s=>({...s,category:customCategory,imported:true}));}catch{customSymbols=[];}replaceSymbols();}
   function rememberSymbol(symbol){const key=symbolKey(symbol);recent=[key,...recent.filter(src=>src!==key)].slice(0,16);try{localStorage.setItem(recentKey,JSON.stringify(recent));}catch{}renderRecent();}
-  function loadRecent(){try{const stored=JSON.parse(localStorage.getItem(recentKey)||'[]');if(Array.isArray(stored))recent=[...new Set(stored.filter(key=>typeof key==='string'&&symbols.some(s=>symbolKey(s)===key)))].slice(0,16);}catch{recent=[];}}
-  function symbolArtwork(symbol,card){const thumb=document.createElement('span');thumb.className='tis-symbol-thumb';const image=document.createElement('img');image.alt='';image.draggable=false;image.src=symbol.src;thumb.append(image);card.append(thumb);}
+  function loadRecent(){try{const stored=JSON.parse(localStorage.getItem(recentKey)||'[]');if(Array.isArray(stored)){const keys=[...new Set(stored.filter(key=>typeof key==='string').map(key=>key.replace(/^font:Arial%20Unicode%20MS%20\(all%20characters\):/,'font:Arial%20Unicode%20MS:')))].slice(0,16),known=symbolIndices;for(const key of keys)if(!known.has(key)&&/^data:image\/png;base64,/i.test(key)){symbols.push({id:key,name:'Previously used symbol',category:'Recent',src:key});known.set(key,symbols.length-1);}recent=keys.filter(key=>known.has(key));}}catch{recent=[];}}
+  function symbolArtwork(symbol,card){
+    const thumb=document.createElement('span');thumb.className='tis-symbol-thumb';
+    const image=document.createElement('img');image.alt='';image.draggable=false;
+    const font = symbol.drawGlyph && ensureSymbolFont(symbol.category);
+    if (font?.status === 'loading') void font.promise.then(() => { if(font.status === 'ready') image.src=symbol.src; });
+    else if (font?.status !== 'error') image.src=symbol.src;
+    thumb.append(image);card.append(thumb);
+  }
   let suppressSymbolCardClick=false,symbolPointerDrag=null;
   function symbolDragPayload(index){return{kind:'tis-symbol',value:index};}
   function setSymbolDragLayer(active){if(modal)modal.classList.toggle('tis-dragging',active);document.body.classList.toggle('tis-symbol-drag-active',active);}
@@ -112,7 +216,7 @@
   function createSymbolCard(extraClass=''){
     const card=document.createElement('div');card.className=`tis-symbol-card${extraClass?` ${extraClass}`:''}`;card.setAttribute('role','option');return card;
   }
-  function renderRecent(){if(!modal)return;const row=modal.querySelector('.tis-recent-list');if(!row)return;row.replaceChildren();if(!recent.length){const empty=document.createElement('span');empty.className='tis-recent-empty';empty.textContent='Symbols you insert will appear here.';row.append(empty);return;}for(const key of recent){const index=symbols.findIndex(s=>symbolKey(s)===key);if(index<0)continue;const symbol=symbols[index],card=createSymbolCard('tis-recent-card');symbolArtwork(symbol,card);attachSymbolCard(card,index,{label:symbol.name,onClick:()=>{}});row.append(card);}updateSelection();}
+  function renderRecent(){if(!modal)return;const row=modal.querySelector('.tis-recent-list');if(!row)return;row.replaceChildren();if(!recent.length){const empty=document.createElement('span');empty.className='tis-recent-empty';empty.textContent='Symbols you insert will appear here.';row.append(empty);return;}for(const key of recent){const index=symbolIndices.get(key);if(index===undefined)continue;const symbol=symbols[index],card=createSymbolCard('tis-recent-card');symbolArtwork(symbol,card);attachSymbolCard(card,index,{label:symbol.name,onClick:()=>{}});row.append(card);}updateSelection();}
 
   let modal=null,selected=0,activeCategory='TIS',inserting=false;
   function placeSymbolsMenu(){
@@ -137,7 +241,7 @@
       const recentLabel=document.createElement('small');recentLabel.textContent='Recently used symbols';menu.append(recentLabel);
       const recentRow=document.createElement('div');recentRow.className='symbols-menu-recent';
       for(const key of recent.slice(0,8)){
-        const index=symbols.findIndex(s=>symbolKey(s)===key);if(index<0)continue;
+        const index=symbolIndices.get(key);if(index===undefined)continue;
         const symbol=symbols[index],tile=createSymbolCard('symbols-menu-tile symbols-menu-recent-tile');symbolArtwork(symbol,tile);
         attachSymbolCard(tile,index,{label:symbol.name,title:'Drag onto the label or click to insert',onClick:()=>activateSymbolFromMenu(index)});
         recentRow.append(tile);
@@ -215,26 +319,60 @@
       }
       if(!imported.length){status.textContent='No symbol files were selected.';return;}
       const next=[...customSymbols,...imported],saved=await window.zebra.saveSettings({customSymbols:next});if(saved?.error)throw new Error(saved.error);
-      customSymbols=next;symbols.splice(0,symbols.length,...baseSymbols,...customSymbols);activeCategory=customCategory;const categorySelect=modal.querySelector('.tis-category-select');categorySelect.value=customCategory;selected=-1;renderCards();renderRecent();status.textContent=`Imported ${imported.length} symbol${imported.length===1?'':'s'} into ${customCategory}.`;
+      customSymbols=next;replaceSymbols();activeCategory=customCategory;const categorySelect=modal.querySelector('.tis-category-select');categorySelect.value=customCategory;selected=-1;renderCards();renderRecent();status.textContent=`Imported ${imported.length} symbol${imported.length===1?'':'s'} into ${customCategory}.`;
     }catch(error){status.textContent=error.message||'Could not import symbols.';}finally{if(importButton.isConnected)importButton.disabled=false;}
   }
   function matchingIndices(){return symbols.map((symbol,index)=>({symbol,index})).filter(({symbol})=>symbol.category===activeCategory).map(item=>item.index);}
-  function renderCards(){if(!modal)return;const grid=modal.querySelector('.tis-symbol-grid');grid.replaceChildren();const indices=matchingIndices();if(!indices.includes(selected))selected=indices[0]??-1;if(!indices.length){const empty=document.createElement('div');empty.className='tis-symbol-empty';empty.textContent=activeCategory===customCategory?'No custom symbols yet. Choose Import symbols to add SVG, PNG, JPG, or WebP artwork.':'No symbols found';grid.append(empty);updateSelection();return;}let loaded=0;const layout=modal.querySelector('.tis-category-layout');layout.scrollTop=0;const appendBatch=()=>{const batch=indices.slice(loaded,loaded+200);loaded+=batch.length;batch.forEach(index=>{const symbol=symbols[index],card=createSymbolCard();card.setAttribute('aria-selected',String(index===selected));symbolArtwork(symbol,card);attachSymbolCard(card,index,{title:'Drag this symbol onto the label to place it',label:symbol.name,onClick:()=>{}});grid.append(card);});updateSelection();};grid._appendSymbols=appendBatch;appendBatch();layout.onscroll=()=>{if(layout.scrollTop+layout.clientHeight>=layout.scrollHeight-100&&loaded<indices.length)appendBatch();};}
+  function renderCards(){if(!modal)return;const grid=modal.querySelector('.tis-symbol-grid');grid.replaceChildren();const font=ensureSymbolFont(activeCategory);if(font&&font.status!=='ready'){const message=document.createElement('div');message.className='tis-symbol-empty';message.textContent=font.status==='error'?'This symbol font could not be loaded.':'Loading symbols…';grid.append(message);selected=-1;updateSelection();return;}const indices=matchingIndices();if(!indices.includes(selected))selected=indices[0]??-1;if(!indices.length){const empty=document.createElement('div');empty.className='tis-symbol-empty';empty.textContent=activeCategory===customCategory?'No custom symbols yet. Choose Import symbols to add SVG, PNG, JPG, or WebP artwork.':'No symbols found';grid.append(empty);updateSelection();return;}let loaded=0;const layout=modal.querySelector('.tis-category-layout');layout.scrollTop=0;const appendBatch=()=>{const batch=indices.slice(loaded,loaded+200);loaded+=batch.length;batch.forEach(index=>{const symbol=symbols[index],card=createSymbolCard();card.setAttribute('aria-selected',String(index===selected));symbolArtwork(symbol,card);attachSymbolCard(card,index,{title:'Drag this symbol onto the label to place it',label:symbol.name,onClick:()=>{}});grid.append(card);});updateSelection();};grid._appendSymbols=appendBatch;appendBatch();layout.onscroll=()=>{if(layout.scrollTop+layout.clientHeight>=layout.scrollHeight-100&&loaded<indices.length)appendBatch();};}
   function updateSelection(){if(!modal)return;modal.querySelectorAll('.tis-symbol-card').forEach(card=>{const isSelected=Number(card.dataset.tisSymbolIndex)===selected;card.classList.toggle('selected',isSelected);card.setAttribute('aria-selected',String(isSelected));});const description=modal.querySelector('footer > span');if(description)description.textContent=symbols[selected]?.name||'';const insert=modal.querySelector('.tis-insert');if(insert)insert.disabled=inserting||selected<0;}
   function select(index){selected=index;updateSelection();}
-  function moveSelection(step){const indices=matchingIndices();if(!indices.length)return;const current=indices.indexOf(selected),next=current<0?0:(current+step+indices.length)%indices.length;select(indices[next]);const grid=modal.querySelector('.tis-symbol-grid');while(!grid.querySelector(`[data-tis-symbol-index="${selected}"]`))grid._appendSymbols();modal.querySelector(`[data-tis-symbol-index="${selected}"]`)?.focus();}
+  function moveSelection(step){const font=ensureSymbolFont(activeCategory);if(font&&font.status!=='ready')return;const indices=matchingIndices();if(!indices.length)return;const current=indices.indexOf(selected),next=current<0?0:(current+step+indices.length)%indices.length;select(indices[next]);const grid=modal.querySelector('.tis-symbol-grid');while(!grid.querySelector(`[data-tis-symbol-index="${selected}"]`))grid._appendSymbols();modal.querySelector(`[data-tis-symbol-index="${selected}"]`)?.focus();}
   function closePicker(){if(modal){window.ModalWindowStack?.closeCustom(modal.querySelector('[role="dialog"]'));modal.remove();modal=null;}button.focus();}
   window.TisSymbolMenu={isOpen:()=>!menu.hidden,open:openSymbolsMenu,openPicker,close:closeSymbolsMenu,toggle:toggleSymbolsMenu};
   window.TisSymbolPicker={isOpen:()=>!!modal,close:closePicker};
   document.addEventListener('pointerdown',event=>{if(!menu.hidden&&!menu.contains(event.target)&&!button.contains(event.target))closeSymbolsMenu();});
   document.addEventListener('keydown',event=>{if(event.key==='Escape')closeSymbolsMenu();},true);
-  function loadBitmap(src){return new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>{try{const scale=Math.min(1,1024/Math.max(image.naturalWidth,image.naturalHeight));const width=Math.max(1,Math.round(image.naturalWidth*scale)),height=Math.max(1,Math.round(image.naturalHeight*scale));const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);ctx.drawImage(image,0,0,width,height);const pixels=ctx.getImageData(0,0,width,height).data;const bytes=new Uint8Array(Math.ceil(width/8)*height);for(let y=0;y<height;y++)for(let x=0;x<width;x++){const p=(y*width+x)*4;const luminance=pixels[p]*.299+pixels[p+1]*.587+pixels[p+2]*.114;if(luminance<200)bytes[y*Math.ceil(width/8)+(x>>3)]|=0x80>>(x&7);}resolve({width,height,hex:Array.from(bytes,value=>value.toString(16).padStart(2,'0')).join('')});}catch(error){reject(error);}};image.onerror=()=>reject(new Error('Could not load symbol artwork'));image.src=src;});}
+  const hexByte = Array.from({length:256}, (_, value) => value.toString(16).padStart(2,'0'));
+  function rasterizeSymbol(source, width, height) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d', {willReadFrequently:true});
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(source, 0, 0, width, height);
+    const pixels = ctx.getImageData(0, 0, width, height).data;
+    const stride = Math.ceil(width / 8);
+    const bytes = new Uint8Array(stride * height);
+    for (let y = 0, p = 0; y < height; y++) {
+      for (let x = 0; x < width; x++, p += 4) {
+        if (pixels[p]*.299 + pixels[p+1]*.587 + pixels[p+2]*.114 < 200) {
+          bytes[y * stride + (x >> 3)] |= 128 >> (x & 7);
+        }
+      }
+    }
+    return {width, height, hex:Array.from(bytes, value => hexByte[value]).join('')};
+  }
+  async function loadBitmap(symbol) {
+    if (symbol.drawGlyph) {
+      const font = ensureSymbolFont(symbol.category);
+      if (font) await font.promise;
+      if (font?.status === 'error') throw new Error('Could not load symbol font');
+      const canvas = symbol.drawGlyph();
+      return rasterizeSymbol(canvas, canvas.width, canvas.height);
+    }
+    const image = new Image();
+    image.src = symbol.src;
+    await image.decode();
+    const scale = Math.min(1, 1024 / Math.max(image.naturalWidth, image.naturalHeight));
+    return rasterizeSymbol(image, Math.max(1, Math.round(image.naturalWidth * scale)), Math.max(1, Math.round(image.naturalHeight * scale)));
+  }
   async function insertSelected(point=null){
     if(inserting||selected<0||!symbols[selected])return;
     if(typeof editing==='undefined'||!editing||!Array.isArray(editing.elements)){alert('Open a label before inserting a symbol.');return;}
     inserting=true;const symbol=symbols[selected];const insertButton=modal?.querySelector('.tis-insert');if(insertButton)insertButton.disabled=true;
     try{
-      const bitmap=await loadBitmap(symbol.src);
+      const bitmap=await loadBitmap(symbol);
       const labelW=Math.max(1,Number(editing.width_mm)||50),labelH=Math.max(1,Number(editing.height_mm)||25);
       let width=Math.min(30,labelW),height=width*bitmap.height/bitmap.width;if(height>labelH){height=labelH;width=height*bitmap.width/bitmap.height;}
       const element={type:'image',label:symbol.name,transparent_background:true,picture_ink_preview:true,x_mm:0,y_mm:0,width_mm:width,height_mm:height,bitmap_width:bitmap.width,bitmap_height:bitmap.height,bitmap_hex:bitmap.hex};

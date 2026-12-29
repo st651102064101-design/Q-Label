@@ -57,7 +57,7 @@ function pageSetup({ enabled = false, stock, paper = '60' } = {}) {
   const inputs = {}, el = id => inputs[id] || (inputs[id] = { value: '0', checked: false, disabled: false, hidden: false });
   const editing = { width_mm: 76, height_mm: 125, dpi: 203, stock, page: { enabled, width_mm: 76, height_mm: 125, rows: 1, columns: 1, left_mm: 0, right_mm: 0, top_mm: 0, bottom_mm: 0, gap_x_mm: 0, gap_y_mm: 0 }, elements: [] };
   el('pageEnabled').checked = enabled; el('pageTemplateManual').checked = true; el('pageW').value = paper; el('pageH').value = '125'; el('pageRows').value = '1'; el('pageCols').value = '1'; el('edW').value = '76'; el('edH').value = '125';
-  const context = { editing, el, settings: { unit: 'mm' }, window: { PrintGeometry: require('../gui/print-geometry') }, document: { getElementById: () => null, activeElement: null }, mmToUnit: v => String(Number(v)), unitToMm: v => Number(v), mmPerUnit: () => 1, setEditorStatus() {}, pageSetupFocusedFieldId: () => null,
+  const context = { editing, el, settings: { unit: 'mm' }, window: { PrintGeometry: require('../gui/print-geometry') }, document: Object.assign(new EventTarget(), { getElementById: () => null, activeElement: null }), mmToUnit: v => String(Number(v)), unitToMm: v => Number(v), mmPerUnit: () => 1, setEditorStatus() {}, pageSetupFocusedFieldId: () => null,
     pageFields: { pageW: 'width_mm', pageH: 'height_mm', pageTop: 'top_mm', pageBottom: 'bottom_mm', pageLeft: 'left_mm', pageRight: 'right_mm', pageGapX: 'gap_x_mm', pageGapY: 'gap_y_mm' } };
   vm.createContext(context); vm.runInContext(code, context);
   return { context, editing, inputs };

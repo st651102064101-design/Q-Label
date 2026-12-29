@@ -35,8 +35,8 @@ test('formatting font picker loads installed families and uses a fast custom dro
   w.eval(fs.readFileSync(require.resolve('../gui/formatting-capabilities'),'utf8'));
   require('./helpers/renderer-selection').installWindow(w);w.eval(fs.readFileSync(require.resolve('../gui/formatting-toolbar'),'utf8'));
   w.eval(fs.readFileSync(require.resolve('../gui/font-family-picker'),'utf8'));
-  await new Promise(resolve=>w.setTimeout(resolve,60));
   const picker=w.document.querySelector('.format-font');
+  for(let i=0;i<100&&![...picker.options].some(option=>option.value==='Aptos');i++)await new Promise(resolve=>w.setTimeout(resolve,25));
   assert.deepEqual([...picker.options].map(option=>option.value),['Aptos','Arial','Arial Unicode MS','Cambria','Cambria Math','Segoe UI Emoji','Segoe UI Historic','Segoe UI Symbol','Symbol','Webdings','Wingdings','Wingdings 2','Wingdings 3']);
   assert.equal(picker.value,'Cambria','the selected object font remains selected after the system list loads');
   const trigger=w.document.querySelector('.format-font-trigger');

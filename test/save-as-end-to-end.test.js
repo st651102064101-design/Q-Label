@@ -39,7 +39,7 @@ function harness(t, options = {}) {
       if (options.dialogError) throw new Error(options.dialogError);
       return options.dialog ? options.dialog(args) : { canceled: false, filePath };
     } },
-    BrowserWindow: {}, Menu: {}, shell: {}, clipboard: {},
+    BrowserWindow:{fromWebContents:()=>null}, Menu: {}, shell: {}, clipboard: {},
   };
   const fileSystem = new Proxy(fs, { get(target, key) {
     if (key !== 'writeFileSync') return target[key];

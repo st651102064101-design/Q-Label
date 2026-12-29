@@ -36,12 +36,13 @@ app.whenReady().then(async () => {
       const measured = get('nwZplHeight').value;
       get('nwZplRefresh').click();
       await new Promise(resolve => setTimeout(resolve, 0));
-      const ready = !get('nwZplReady').hidden;
+      const waitingForWidth = get('nwZplReady').hidden;
       get('nwZplWidth').value = '3';
       get('nwZplWidth').dispatchEvent(new Event('input'));
       get('nwZplHeight').value = '2';
       get('nwZplHeight').dispatchEvent(new Event('input'));
       const preset = wizard.values();
+      const dismissedOnInput = get('nwZplReady').hidden;
       const display = [get('nwZplWidth').value, get('nwZplHeight').value];
       get('nwZplHeight').value = '2.5';
       get('nwZplHeight').dispatchEvent(new Event('input'));
@@ -58,7 +59,7 @@ app.whenReady().then(async () => {
       const items = [...menu.querySelectorAll('.nw-zpl-menu-item')].map(item => item.dataset.ip);
       const current = [...menu.querySelectorAll('.nw-zpl-menu-item.is-current')].map(item => item.dataset.ip);
       const header = menu.querySelector('.nw-zpl-menu-status').textContent;
-      const footer = menu.querySelector('.nw-zpl-menu-footer').textContent;
+      const footer = menu.querySelector('.nw-zpl-menu-footer:not(.nw-zpl-menu-search)').textContent;
       const menuShown = !menu.hidden;
       get('nwZplPick').click();
       await new Promise(resolve => setTimeout(resolve, 0));
@@ -79,10 +80,10 @@ app.whenReady().then(async () => {
         invalid: get('nwZplWidth').getAttribute('aria-invalid')
       };
       const layout = {hints: document.querySelectorAll('.nw-size-field small').length, diagram: !!document.querySelector('.nw-size-diagram svg')};
-      return {measured,ready,preset,display,custom,writes,loadingBeforeSearch,recentsOnly,loading,items,current,header,footer,menuShown,closedAfterToggle,chosen,quiet,problem,layout};
+      return {measured,waitingForWidth,dismissedOnInput,preset,display,custom,writes,loadingBeforeSearch,recentsOnly,loading,items,current,header,footer,menuShown,closedAfterToggle,chosen,quiet,problem,layout};
     })()`);
     assert.deepEqual(result, {
-      measured: '7.485', ready: true,
+      measured: '7.48', waitingForWidth:true, dismissedOnInput:true,
       preset: {ok:true,ip:'192.168.254.254',dpi:300,width_mm:30,height_mm:18,gap_mm:2},
       display: ['3','2'], custom: 23, writes: 0, loadingBeforeSearch: undefined, loading: 'Loading\u2026',
       recentsOnly: ['192.168.1.100','192.168.254.254'],
@@ -93,8 +94,8 @@ app.whenReady().then(async () => {
       menuShown: true, closedAfterToggle: true,
       chosen: {ip:'192.168.9.9',menuHidden:true},
       quiet: false,
-      problem: {text:true,inPrinterCard:false,focus:'nwZplWidth',invalid:'true'},
-      layout: {hints:3,diagram:false}
+      problem: {text:true,inPrinterCard:true,focus:'nwZplWidth',invalid:'true'},
+      layout: {hints:2,diagram:false}
     });
     console.log('Printer page runtime passed');
     app.exit(0);

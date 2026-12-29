@@ -120,7 +120,7 @@
     "Click selected green cell opens text editor",
     "Clicking another cell commits text and moves selection {\"editor\":false,\"keys\":[\"0,1\"],\"first\":\"Single click input\"}",
     "Single click text persists to table",
-    "Click outside table clears selected cell",
+    "Click outside table clears selected cell, outline and editor",
     "Selected cell stays inside table bounds"
   ]
 }

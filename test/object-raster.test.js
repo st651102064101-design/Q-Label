@@ -13,3 +13,24 @@ test('the print border draws inside its inset instead of failing the whole raste
  assert.equal(out.print_border,false,'the border is in the bitmap, so it is not drawn twice');assert.equal(image.bitmap_width,300);assert.equal(image.bitmap_height,200);
  assert.equal(black(image,17,100),true,'the border line runs 1.5 mm inside the left edge');assert.equal(black(image,5,100),false,'nothing is drawn outside the inset');assert.equal(black(image,50,75),true,'the objects are still drawn');
 });
+test('the printed picture places the readable text of a barcode with a font by its vertical alignment',()=>{
+ // 254 dpi is 10 dots per mm: bars down to 15 mm, a readable text box of 12 mm and one text line of 12 pt (4.23 mm).
+ const inkTop=align=>{
+  const image=Raster.compileTemplate({width_mm:60,height_mm:40,dpi:254,elements:[{type:'barcode128',text:'12345678',x_mm:5,y_mm:5,bar_height_mm:10,module_width:3,font_family:'Arial',font_size_pt:12,hri_height_mm:4,hri_box_height_mm:12,vertical_align:align}]},{}).elements[0];
+  const bytes=Buffer.from(image.bitmap_hex,'hex'),stride=Math.ceil(image.bitmap_width/8);
+  for(let y=151;y<image.bitmap_height;y++)if(bytes.subarray(y*stride,(y+1)*stride).some(value=>value!==0))return y;
+  return null;
+ };
+ const top=inkTop('top'),room=(12-12*25.4/72)*10;
+ assert.ok(top>151&&top<190,'the readable text starts right under the bars (row '+top+')');
+ assert.ok(Math.abs(inkTop('middle')-(top+room/2))<=1.5,'middle: row '+inkTop('middle')+' instead of '+Math.round(top+room/2));
+ assert.ok(Math.abs(inkTop('bottom')-(top+room))<=1.5,'bottom: row '+inkTop('bottom')+' instead of '+Math.round(top+room));
+});
+test('the background of the readable text leaves the bars alone in the printed picture',()=>{
+ const bars={bitmap_width:8,bitmap_height:4,bitmap_hex:'AAAAAAAA'},base={x_mm:5,y_mm:5,font_family:'Arial',font_size_pt:12};
+ for(const [name,barcode] of [['linear',{type:'barcode128',text:'12345678',bar_height_mm:10,module_width:3,hri_height_mm:4,...base}],['catalog',{type:'image',width_mm:30,height_mm:10,...bars,barcode_bars:bars,bar_height_mm:10,barcode_spec:{bcid:'code128',text:'12345678',show_text:true},...base}]])for(const colours of [{text_inverse:true},{text_background:'#ffffff'}]){
+  const image=Raster.compileTemplate({width_mm:60,height_mm:40,dpi:254,elements:[{...barcode,...colours}]},{}).elements[0],stride=Math.ceil(image.bitmap_width/8),row=y=>image.bitmap_hex.slice(y*stride*2,(y+1)*stride*2);
+  assert.match(row(60),/[1-9A-F]/,name+': the bars are drawn');
+  assert.equal(row(147),row(60),name+' '+Object.keys(colours)[0]+': the bars look the same just above the readable text as at their top');
+ }
+});

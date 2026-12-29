@@ -31,39 +31,53 @@ async function harness(){
   return {w,set,tab,preview,close:()=>dom.window.close()};
 }
 async function tick(){await new Promise(resolve=>setTimeout(resolve,8));}
-test('layout margins retain four-decimal inches after blur, refresh and save',async()=>{
+test('layout margins truncate pasted inches to two decimals after blur, refresh and save',async()=>{
   const h=await harness(),w=h.w;w.settings.unit='in';w.editing.unit='in';w.refreshEditorUI();await h.tab('Layout');
   for(const [id,key] of [['pageTop','top_mm'],['pageBottom','bottom_mm'],['pageLeft','left_mm'],['pageRight','right_mm']]){
     const input=w.el(id);input.focus();await h.set(id,'0.0787');
-    assert.equal(input.checkValidity(),true,id+' accepts four decimal places');
-    input.blur();assert.equal(input.value,'0.0787',id+' remains visible after blur');
-    assert.ok(Math.abs(w.editing.page[key]-1.99898)<0.00011,id+' retains the entered measurement');
+    assert.equal(input.checkValidity(),true,id+' accepts the truncated value');
+    input.blur();assert.equal(input.value,'0.07',id+' remains visible after blur');
+    assert.ok(Math.abs(w.editing.page[key]-1.778)<0.00011,id+' retains the entered measurement');
   }
-  assert.equal(w.settings.unit,'in','selected unit remains inches');w.refreshPageSetup();for(const id of ['pageTop','pageBottom','pageLeft','pageRight'])assert.equal(w.el(id).value,'0.0787',id+' survives refresh');
+  assert.equal(w.settings.unit,'in','selected unit remains inches');w.refreshPageSetup();for(const id of ['pageTop','pageBottom','pageLeft','pageRight'])assert.equal(w.el(id).value,'0.07',id+' survives refresh');
   w.el('setupDone').click();await tick();await tick();w.el('pageSetupOpen').click();await tick();
-  for(const id of ['pageTop','pageBottom','pageLeft','pageRight'])assert.equal(w.el(id).value,'0.0787',id+' survives reopening');
+  for(const id of ['pageTop','pageBottom','pageLeft','pageRight'])assert.equal(w.el(id).value,'0.07',id+' survives reopening');
   h.close();
 });
 test('layout margins preserve fractional millimetres and mirrored values',async()=>{
   const h=await harness(),w=h.w;await h.tab('Layout');
-  await h.set('pageTemplateManual',true);
+  await h.set('pageTemplateManual',false);
   for(const [id,mirror,value] of [['pageTop','pageBottom','1.2345'],['pageLeft','pageRight','2.3456']]){
     const input=w.el(id);input.focus();await h.set(id,value);input.blur();
-    assert.equal(input.value,value);assert.equal(w.el(mirror).value,value);
+    assert.equal(input.value,value.slice(0,4));assert.equal(w.el(mirror).value,value.slice(0,4));
   }
-  w.refreshPageSetup();assert.equal(w.el('pageBottom').value,'1.2345');assert.equal(w.el('pageRight').value,'2.3456');
+  w.refreshPageSetup();assert.equal(w.el('pageBottom').value,'1.23');assert.equal(w.el('pageRight').value,'2.34');
   h.close();
 });
-test('inch page dimensions accept their displayed four-decimal precision',async()=>{
+
+test('Set Manually unlocks independent right and bottom margins and preserves them on refresh',async()=>{
+  const h=await harness(),w=h.w;w.editing.page={...w.editing.page,width_mm:100,height_mm:80,left_mm:2,right_mm:2,top_mm:3,bottom_mm:3,manual_template:false};w.refreshEditorUI();await h.tab('Layout');
+  assert.equal(w.el('pageRight').disabled,true);assert.equal(w.el('pageBottom').disabled,true);
+  await h.set('pageTemplateManual',true);assert.equal(w.el('pageRight').disabled,false);assert.equal(w.el('pageBottom').disabled,false);
+  await h.set('pageRight',5);await h.set('pageBottom',7);
+  assert.deepEqual([w.editing.page.left_mm,w.editing.page.right_mm,w.editing.page.top_mm,w.editing.page.bottom_mm],[2,5,3,7]);
+  w.refreshPageSetup();assert.equal(Number(w.el('pageRight').value),5);assert.equal(Number(w.el('pageBottom').value),7);
+  await h.set('pageTemplateManual',false);assert.equal(w.el('pageRight').disabled,true);assert.equal(w.el('pageBottom').disabled,true);
+  assert.equal(w.editing.page.right_mm,w.editing.page.left_mm);assert.equal(w.editing.page.bottom_mm,w.editing.page.top_mm);
+  h.close();
+});
+test('paper sizes show two decimals and preserve original values until edited',async()=>{
+  const h=await harness(),w=h.w;w.settings.unit='in';w.editing.unit='in';Object.assign(w.editing.page,{width_mm:105.6,height_mm:103.6});w.refreshEditorUI();await h.tab('Page');
+  assert.equal(w.el('pageW').value,'4.16');assert.equal(w.el('pageH').value,'4.08');
+  w.readPageSetup();assert.equal(w.editing.page.width_mm,105.6);assert.equal(w.editing.page.height_mm,103.6);
+  await h.set('pageW','4.1575');assert.equal(w.el('pageW').value,'4.15');assert.equal(w.editing.page.width_mm,105.41);h.close();
+});
+test('inch page dimensions show two decimals and truncate pasted values',async()=>{
   const h=await harness(),w=h.w;w.settings.unit='in';w.editing.unit='in';w.editing.page.enabled=false;w.refreshEditorUI();w.updateMeasureLabels();w.readingForSave=false;
-  const width=w.el('edW'),height=w.el('edH');width.value='2.0079';height.value='0.9843';
-  assert.equal(width.step,'0.0001','inch dimensions allow the four decimal places displayed by the editor');
-  assert.equal(height.step,'0.0001','height uses the same inch precision as width');
-  assert.equal(width.checkValidity(),true,'2.0079 in is a valid width');
-  assert.equal(height.checkValidity(),true,'0.9843 in is a valid height');
+  const width=w.el('edW'),height=w.el('edH');
+  assert.equal(width.step,'0.01');assert.equal(height.step,'0.01');
   await h.set('edW',2.0079);await h.set('edH',0.9843);
-  assert.equal(w.editing.width_mm,51.0007,'width retains four-decimal inch precision as millimetres');
-  assert.equal(w.editing.height_mm,25.0012,'height retains four-decimal inch precision as millimetres');
+  assert.equal(w.editing.width_mm,50.8);assert.equal(w.editing.height_mm,24.892);
   h.close();
 });
 test('changing columns on another page then restoring one column does not enlarge retained artwork',async()=>{
@@ -147,11 +161,11 @@ test('Page template prints one page object plus all label instances and survives
 test('Page: paper dimensions, orientation, mirror and negative update the blank paper preview and ZPL',async()=>{
   const h=await harness();await h.tab('Page');await h.set('pageW',100);await h.set('pageH',80);assert.equal(h.w.editing.width_mm,100);assert.match(h.preview().textContent,/100.00 × 80.00/);assert.equal(h.preview().querySelector('[data-label-element]'),null,'Page Setup shows no objects inside the paper');assert.equal(h.preview().querySelector('svg svg[viewBox]'),null,'Page Setup does not embed the label artwork SVG');
   await h.set('setupOrientation','inverted');assert.match(h.preview().querySelector('svg > g[clip-path]').getAttribute('transform'),/rotate\(180/);assert.match(renderLabelBody(h.w.editing,{}),/\^POI/);
-  const effectImage=h.w.el('setupEffectsImage');assert.equal(effectImage.dataset.effect,'normal');assert.match(effectImage.getAttribute('src'),/\/normal\.png$/);assert.equal(h.w.getComputedStyle(effectImage).backgroundColor,'rgba(0, 0, 0, 0)');
-  await h.set('setupMirror',true);assert.match(h.preview().querySelector('svg > g[clip-path]').getAttribute('transform'),/scale\(-1 1\)/);assert.match(renderLabelBody(h.w.editing,{}),/\^PMY/);assert.equal(effectImage.dataset.effect,'mirror');assert.match(effectImage.getAttribute('src'),/\/mirror\.png$/);
+  const effectImage=h.w.el('setupEffectsImage');assert.equal(effectImage.dataset.effect,'normal');assert.equal(h.w.getComputedStyle(effectImage).backgroundColor,'rgba(0, 0, 0, 0)');
+  await h.set('setupMirror',true);assert.doesNotMatch(h.preview().querySelector('svg > g[clip-path]').getAttribute('transform'),/scale\(-1 1\)/,'mirror does not move physical stock cells');assert.match(renderLabelBody(h.w.editing,{}),/\^PMY/);assert.equal(effectImage.dataset.effect,'mirror');
   await h.set('setupNegative',true);assert.ok(h.preview().querySelector('feColorMatrix'));assert.match(renderLabelBody(h.w.editing,{}),/\^LRY/);
-  assert.equal(effectImage.dataset.effect,'mirror-negative');assert.match(effectImage.getAttribute('src'),/\/mirror-negative\.png$/);
-  await h.set('setupMirror',false);assert.equal(effectImage.dataset.effect,'negative');assert.match(effectImage.getAttribute('src'),/\/negative\.png$/);
+  assert.equal(effectImage.dataset.effect,'mirror-negative');
+  await h.set('setupMirror',false);assert.equal(effectImage.dataset.effect,'negative');
   await h.set('setupOrientation','normal');await h.set('setupMirror',false);await h.set('setupNegative',false);assert.equal(h.preview().querySelector('svg > g[clip-path]').getAttribute('transform'),'');assert.equal(h.preview().querySelector('feColorMatrix'),null);
   assert.equal(effectImage.dataset.effect,'normal');for(const state of ['normal','mirror','negative','mirror-negative'])assert.ok(fs.existsSync(path.join(__dirname,'../gui/assets/page-effects',state+'.png')));
   await h.set('pageEnabled',false);assert.equal(h.w.editing.page.enabled,false);assert.equal(h.w.el('edW').readOnly,false);h.close();
@@ -177,7 +191,7 @@ test('Page orientation rotates template objects into the portrait sheet and back
 test('Layout: every margin, row, column, gap, preset and fit changes calculated template geometry',async()=>{
   const h=await harness();await h.tab('Layout');await h.set('pageW',120);await h.set('pageH',90);await h.set('pageRows',2);await h.set('pageCols',3);
   for(const id of ['pageTop','pageBottom','pageLeft','pageRight'])await h.set(id,3);await h.set('pageGapX',2);await h.set('pageGapY',4);assert.equal(h.w.editing.width_mm,110/3);assert.equal(h.w.editing.height_mm,40);assert.equal(h.preview().querySelectorAll('[data-preview-cell]').length,6);assert.equal(h.preview().querySelectorAll('.margin-dimension-label').length,0);
-  h.w.el('pageFit').click();await tick();assert.equal(h.w.editing.height_mm,40);h.w.el('pagePreset').click();await tick();assert.equal(h.w.editing.page.width_mm,63.5);assert.equal(h.preview().querySelectorAll('[data-preview-cell]').length,1);
+  assert.equal(h.w.el('pageFit'),null);assert.equal(h.w.el('pagePreset'),null);assert.equal(h.preview().querySelectorAll('[data-preview-cell]').length,6);
   const old=h.w.editing.page.top_mm;await h.set('pageTop',1000);assert.equal(h.w.editing.page.top_mm,old);assert.match(h.w.lastStatus.text,/no printable/);h.close();
 });
 
@@ -187,18 +201,44 @@ test('Layout enables multi-column paper layout and exposes applicable gap contro
   assert.equal(h.w.el('pageGapX').disabled,true,'one column has no horizontal gap');
   await h.set('pageCols',2);
   assert.equal(h.w.editing.page.enabled,true,'choosing multiple columns enables the paper layout');
-  assert.equal(h.w.el('pageGapX').disabled,false,'horizontal gap becomes editable immediately');
+  assert.equal(h.w.el('pageGapManual').disabled,false,'gap manual toggle unlocks with multiple columns');
+  assert.equal(h.w.el('pageGapManual').checked,true,'choosing more columns ticks Set Manually for the user');
+  assert.equal(h.w.editing.page.manual_gap,true,'the tick is part of the label');
+  assert.equal(h.w.el('pageGapX').disabled,false,'so the horizontal gap can be typed at once');
   assert.equal(h.w.el('pageGapY').disabled,true,'vertical gap remains unavailable with one row');
   await h.set('pageGapX',3);assert.equal(h.w.editing.page.gap_x_mm,3);
   assert.equal(h.preview().querySelectorAll('[data-preview-cell]').length,2);
-  await h.set('pageRows',2);assert.equal(h.w.el('pageGapY').disabled,false);
+  await h.set('pageRows',2);assert.equal(h.w.el('pageGapY').disabled,false,'vertical gap is editable with manual gaps and multiple rows');
   await h.set('pageCols',1);assert.equal(h.w.el('pageGapX').disabled,true);
   assert.equal(h.w.el('pageGapY').disabled,false);h.close();
 });
 
+test('changing the rows or columns ticks Set Manually; gaps that nobody has set still follow the new numbers',async()=>{
+  const h=await harness(),w=h.w;Object.assign(w.editing,{width_mm:20,height_mm:15});Object.assign(w.editing.page,{manual_template:true,manual_gap:false,columns:2,width_mm:100,height_mm:80,gap_x_mm:60});w.refreshEditorUI();await h.tab('Layout');
+  const gap=()=>[w.el('pageGapManual').checked,w.editing.page.gap_x_mm,w.editing.page.gap_y_mm,w.el('pageGapX').disabled,w.el('pageGapY').disabled],near=(actual,expected,message)=>{assert.deepEqual([actual[0],actual[3],actual[4]],[expected[0],expected[3],expected[4]],message);for(const i of [1,2])if(expected[i]!=null)assert.ok(Math.abs(actual[i]-expected[i])<1e-6,message+': '+actual);};
+  near(gap(),[false,60,null,true,true],'opening a label with calculated gaps ticks nothing');
+  await h.set('pageCols',3);near(gap(),[true,20,null,false,true],'three labels of 20 mm share 100 mm paper');assert.equal(w.el('pageGapX').value,w.formatPageGapInput(20,'mm',203));
+  await h.set('pageRows',2);near(gap(),[true,20,50,false,false],'the rows get their own calculated gap');
+  await h.set('pageGapX',5);await h.set('pageRows',3);near(gap(),[true,5,17.5,false,false],'the typed gap stays, the other one still follows');
+  await h.set('pageCols',2);near(gap(),[true,5,17.5,false,false],'a typed gap is never replaced by a calculated one');
+  await h.set('pageRows',1);await h.set('pageRows',2);near(gap(),[true,5,5,false,false],'a new row starts with the gap that the user typed for the columns');
+  await h.set('pageRows',3);near(gap(),[true,5,5,false,false],'and keeps it');await h.set('pageCols',3);
+  await h.set('pageGapManual',false);near(gap(),[false,20,17.5,true,true],'the user can go back to calculated gaps');
+  w.el('pageCols').dispatchEvent(new w.Event('input',{bubbles:true}));await tick();assert.equal(w.el('pageGapManual').checked,false,'the same number again changes nothing');
+  await h.set('pageCols',4);near(gap(),[true,20/3,17.5,false,false],'a new number ticks it again');
+  await h.set('pageCols',1);near(gap(),[true,null,17.5,true,false],'one column has no horizontal gap');
+  await h.set('pageRows',1);assert.equal(w.el('pageGapManual').checked,false,'a single label needs no gap');assert.equal(w.el('pageGapManual').disabled,true);h.close();
+});
+
+test('labels that share the whole paper keep their gap when Set Manually is ticked for them',async()=>{
+  const h=await harness(),w=h.w;Object.assign(w.editing.page,{manual_template:false,columns:2,gap_x_mm:3,manual_gap:false});w.refreshEditorUI();await h.tab('Layout');
+  assert.equal(w.el('pageGapManual').checked,false,'opening a label does not tick it');
+  await h.set('pageCols',3);assert.equal(w.el('pageGapManual').checked,true);assert.equal(w.editing.page.gap_x_mm,3);assert.equal(w.editing.width_mm,23);h.close();
+});
+
 test('all Page Setup tabs show solid label edges independently of Print borders',async()=>{
   const h=await harness(),w=h.w,target=h.preview();
-  const tabs=['Stock','Page','Layout','Shape','Media Handling','Printing Order','Templates','Background'];
+  const tabs=['Stock','Page','Layout','Shape','Printing Order','Templates','Background'];
   const template={width_mm:50.8,height_mm:50.8,dpi:203,elements:[],corner_radius_mm:4.4,border_width_mm:2,stock:{printer_type:'Roll',type:'die-cut'},page:{enabled:true,width_mm:101.6,height_mm:101.6,rows:2,columns:2,gap_x_mm:0,gap_y_mm:0}};
   for(const shape of ['rectangle','rounded','ellipse','circle'])for(const printed of [false,true]){
     template.label_shape=shape;template.print_border=printed;
@@ -244,8 +284,9 @@ test('Page Setup roll preview repeats neighbouring labels per column and preserv
     assert.equal(top.getAttribute('rx'),cells[0].getAttribute('rx'),'the clipped neighbouring face keeps the configured radius');
     assert.ok(Math.abs(Number(top.dataset.seamY)-(n(cells[0],'y')-3))<.001,'neighbouring paper keeps visible clearance even with zero physical row gap');
       const svg=h.preview().querySelector('svg'),backing=svg.querySelector(':scope > rect:nth-of-type(2)'),topExtent=svg.querySelector('clipPath[id$="capTop"] rect'),bottomExtent=svg.querySelector('clipPath[id$="capBottom"] rect');
-      assert.ok(Number(backing.getAttribute('y'))<=Number(topExtent.getAttribute('y')),'white roll backing extends above the previous label fragment');
-      assert.ok(Number(backing.getAttribute('y'))+Number(backing.getAttribute('height'))>=Number(bottomExtent.getAttribute('y'))+Number(bottomExtent.getAttribute('height')),'white roll backing extends below the next label fragment');
+      const rollBacking=svg.querySelector('[data-roll-backing]');
+      assert.ok(Number(rollBacking.getAttribute('y'))<=Number(topExtent.getAttribute('y')),'roll backing extends above the previous label fragment');
+      assert.ok(Number(rollBacking.getAttribute('y'))+Number(rollBacking.getAttribute('height'))>=Number(bottomExtent.getAttribute('y'))+Number(bottomExtent.getAttribute('height'))-.5,'roll backing extends below the next label fragment');
       assert.equal(backing.getAttribute('fill'),'#d0d0d0','roll backing matches the light grey stock in the reference');
       assert.ok([...svg.querySelectorAll('[data-preview-cell]')].every(label=>label.getAttribute('fill')==='white'),'individual labels remain white against the grey backing');
       assert.equal(backing.getAttribute('stroke'),'none','roll has label outlines and liner edges instead of a square sheet border');
@@ -286,7 +327,7 @@ test('Page Setup keeps outer paper fragments clear without changing label layout
   for(const count of [1,2]){
     const template={...base(),width_mm:99.06/count,height_mm:101.6/count,label_shape:'rounded',corner_radius_mm:3.175,page:{enabled:true,width_mm:101.6,height_mm:101.6,rows:count,columns:count,top_mm:0,bottom_mm:0,left_mm:1.27,right_mm:1.27,gap_x_mm:0,gap_y_mm:0}};
     const before=JSON.stringify(template),printed=renderLabelBody(template,{});
-    for(const section of ['Stock','Page','Layout','Printed Item Shape','Media Handling','Printing Order','Templates','Background']){
+    for(const section of ['Stock','Page','Layout','Printed Item Shape','Printing Order','Templates','Background']){
       w.PaperPreview.render(h.preview(),template,'in',false,false,section);
       const cells=[...h.preview().querySelectorAll('[data-preview-cell]')],first=cells[0],last=cells.at(-1),top=h.preview().querySelector('[data-paper-sliver="top"]'),bottom=h.preview().querySelector('[data-paper-sliver="bottom"]');
       const n=(el,key)=>Number(el.getAttribute(key));
@@ -300,6 +341,12 @@ test('Page Setup keeps outer paper fragments clear without changing label layout
   h.close();
 });
 
+test('Page focus shows the paper dimension value beside the arrow',async()=>{
+  const h=await harness(),w=h.w;await h.tab('Page');
+  for(const id of ['pageW','pageH']){w.el(id).focus();await tick();const group=h.preview().querySelector('[data-layout-dimension="'+id+'"]');assert.ok(group,id+' guide exists');assert.equal(group.querySelector('[data-dimension-value]')?.textContent,w.el(id).value+' mm');}
+  h.close();
+});
+
 test('Layout focus displays exactly one of eight measurements with dashed references and visible zero arrows',async()=>{
   const h=await harness(),w=h.w;await h.tab('Layout');await h.set('pageCols',2);await h.set('pageRows',2);await h.set('pageTemplateManual',true);await h.set('pageGapManual',true);
   for(const id of ['pageTop','pageLeft','pageBottom','pageRight','edW','edH','pageGapX','pageGapY']){
@@ -308,6 +355,7 @@ test('Layout focus displays exactly one of eight measurements with dashed refere
     const group=groups[0];assert.equal(group.dataset.layoutDimension,id);assert.equal(group.querySelectorAll('[data-dimension-extension]').length,2,id+' has two reference lines');
     for(const line of group.querySelectorAll('[data-dimension-extension]'))assert.equal(line.getAttribute('stroke-dasharray'),'2 2');
     const span=group.querySelector('[data-measure-span]');assert.ok(span,id+' has a measurable span');
+    assert.equal(group.querySelector('[data-dimension-value]')?.textContent,w.el(id).value+' mm',id+' shows the focused value and unit');
     if(['pageTop','pageBottom','pageLeft','pageRight','pageGapX','pageGapY'].includes(id)){assert.equal(group.querySelectorAll('[data-external-arrow]').length,2,id+' zero distance stays visibly marked');}
     assert.equal(JSON.stringify(w.editing),before,'focus alone does not commit or alter the document');
   }
@@ -324,6 +372,67 @@ test('Layout measurement endpoints follow actual margins, item dimensions and ph
   for(const [id,[axis,a,b]] of Object.entries(expected)){w.el(id).disabled=false;w.el(id).focus();await tick();const span=h.preview().querySelector('[data-measure-span]');assert.ok(span,id);assert.ok(Math.abs(n(span,axis+'1')-a)<.001,id+' starts at correct edge');assert.ok(Math.abs(n(span,axis+'2')-b)<.001,id+' ends at correct edge');}
   w.el('pageTop').focus();await h.set('pageTop',5);assert.equal(h.preview().querySelector('[data-layout-dimension]').dataset.layoutDimension,'pageTop');const span=h.preview().querySelector('[data-measure-span]');assert.ok(n(span,'y2')>n(span,'y1'),'editing updates the live span');
   await h.tab('Page');assert.equal(h.preview().querySelector('[data-layout-dimension]'),null,'other tabs clear Layout measurements');h.close();
+});
+
+test('automatic margins show both linked measurements, manual margins only the focused one',async()=>{
+  const h=await harness(),w=h.w;await h.tab('Layout');
+  for(const orientation of ['normal','landscape']){
+    w.editing.page_orientation=orientation;w.editing.page={...w.editing.page,enabled:true,manual_template:false,width_mm:100,height_mm:80,left_mm:10,right_mm:10,top_mm:8,bottom_mm:8,rows:1,columns:1};w.refreshPageSetup();
+    for(const [id,other] of [['pageLeft','pageRight'],['pageTop','pageBottom']]){
+      w.el(id).focus();w.PaperPreview.render(h.preview(),w.editing,'mm',false,false,'Layout');
+      const groups=[...h.preview().querySelectorAll('[data-layout-dimension]')];assert.deepEqual(groups.map(g=>g.dataset.layoutDimension),[id,other],orientation+' '+id+' shows both sides');
+      for(const group of groups){assert.equal(group.querySelectorAll('[data-dimension-extension]').length,2);assert.ok(group.querySelector('[data-dimension-value]'));}
+    }
+    w.editing.page.manual_template=true;w.refreshPageSetup();w.el('pageLeft').focus();w.PaperPreview.render(h.preview(),w.editing,'mm',false,false,'Layout');
+    assert.deepEqual([...h.preview().querySelectorAll('[data-layout-dimension]')].map(g=>g.dataset.layoutDimension),['pageLeft'],orientation+' manual shows only the edited side');
+  }
+  h.close();
+});
+
+test('roll preview retains the paper bounds when margins are large',async()=>{
+  const h=await harness(),w=h.w;
+  w.editing={...base(),width_mm:60,height_mm:50,label_shape:'rounded',stock:{printer_type:'Roll',type:'die-cut'},page:{enabled:true,manual_template:false,width_mm:105.6,height_mm:103.6,rows:1,columns:1,left_mm:30,right_mm:2,top_mm:20,bottom_mm:36,gap_x_mm:0,gap_y_mm:0}};
+  w.refreshEditorUI();await h.tab('Layout');
+  const n=(node,key)=>Number(node.getAttribute(key));
+  for(const [id,axis,near] of [['pageLeft','x',true],['pageRight','x',false],['pageTop','y',true],['pageBottom','y',false]]){
+    w.el(id).disabled=false;w.el(id).focus();await tick();
+    const svg=h.preview().querySelector('svg'),paper=svg.querySelector(':scope > rect:nth-of-type(2)'),cell=svg.querySelector('[data-layout-cell] [data-preview-cell]'),span=svg.querySelector('[data-measure-span]');
+    const size=axis==='x'?'width':'height',paperStart=n(paper,axis),paperEnd=paperStart+n(paper,size),cellStart=n(cell,axis),cellEnd=cellStart+n(cell,size);
+    assert.ok(Math.abs(n(span,axis+'1')-(near?paperStart:cellEnd))<.001,id+' begins at the visible edge');
+    assert.ok(Math.abs(n(span,axis+'2')-(near?cellStart:paperEnd))<.001,id+' ends at the visible edge');
+    assert.ok(cellStart>=paperStart&&cellEnd<=paperEnd,id+' label stays within the paper');
+  }
+  h.close();
+});
+
+test('landscape left and right margins meet the matching label and paper edges',async()=>{
+  const h=await harness(),w=h.w;await h.tab('Layout');
+  const doc={...base(),page_orientation:'landscape',label_shape:'rounded',stock:{printer_type:'Roll'},page:{enabled:true,manual_template:false,width_mm:105.6,height_mm:103.6,rows:1,columns:1,left_mm:30,right_mm:2,top_mm:20,bottom_mm:36,gap_x_mm:0,gap_y_mm:0}};
+  const n=(node,key)=>Number(node.getAttribute(key));
+  for(const [id,isLeft] of [['pageLeft',true],['pageRight',false]]){
+    w.el(id).disabled=false;w.el(id).focus();w.PaperPreview.render(h.preview(),doc,'mm',false,false,'Layout');
+    const svg=h.preview().querySelector('svg'),group=svg.querySelector('[data-turned-preview]'),paper=group.querySelector(':scope > rect'),cell=group.querySelector('[data-layout-cell] [data-preview-cell]'),span=group.querySelector('[data-measure-span]');
+    assert.ok(group&&paper&&cell&&span,id+' contains a rotated paper, label and dimension');
+    const p=n(paper,'y'),end=p+n(paper,'height'),c=n(cell,'y'),cellEnd=c+n(cell,'height');
+    // Clockwise rotation reverses the vertical coordinate into horizontal.
+    assert.ok(Math.abs(n(span,'y1')-(isLeft?cellEnd:p))<.001,id+' begins at its paper/label edge');
+    assert.ok(Math.abs(n(span,'y2')-(isLeft?end:c))<.001,id+' ends at its paper/label edge');
+  }
+  h.close();
+});
+
+test('Mirror image keeps physical sticker and left margin aligned on Page and Layout',async()=>{
+  const h=await harness(),w=h.w;
+  w.editing={...base(),mirror:true,label_shape:'rounded',stock:{printer_type:'Roll'},page:{enabled:true,manual_template:false,width_mm:105.6,height_mm:103.6,rows:1,columns:1,left_mm:30,right_mm:2,top_mm:20,bottom_mm:36,gap_x_mm:0,gap_y_mm:0}};
+  w.refreshEditorUI();
+  for(const section of ['Page','Layout']){
+    await h.tab(section);const svg=h.preview().querySelector('svg'),paper=svg.querySelector(':scope > rect:nth-of-type(2)'),cell=svg.querySelector('[data-preview-cell]'),content=svg.querySelector(':scope > g[clip-path]');
+    assert.doesNotMatch(content.getAttribute('transform'),/scale\(-1 1\)/,section+' does not mirror the physical sticker');
+    const x=Number(paper.getAttribute('x')),width=Number(paper.getAttribute('width')),cellX=Number(cell.getAttribute('x'));
+    assert.ok(Math.abs((cellX-x)/width-30/105.6)<.001,section+' shows the physical 30 mm left margin');
+  }
+  w.el('pageLeft').focus();await tick();const span=h.preview().querySelector('[data-measure-span]'),cell=h.preview().querySelector('[data-preview-cell]');assert.ok(Math.abs(Number(span.getAttribute('x2'))-Number(cell.getAttribute('x')))<.001,'left arrow meets the visible sticker');
+  h.close();
 });
 
 test('Layout horizontal focus guides stay inside the viewport for tall sheet stock',async()=>{
@@ -353,7 +462,7 @@ test('Layout shares the live paper preview and respects manual template dimensio
   const workspacePreview=h.w.document.createElement('div');
   h.w.PaperPreview.render(workspacePreview,h.w.editing,'mm',true,false,'Page');
   assert.equal(workspacePreview.querySelectorAll('[data-label-element]').length,6,'the editor design preview still renders all three objects on both labels');
-  for(const section of ['Stock','Shape','Media Handling','Printing Order','Templates','Background']){
+  for(const section of ['Stock','Shape','Page','Printing Order','Templates','Background']){
     await h.tab(section);
     assert.equal(h.preview().querySelector('[data-label-element]'),null,section+' Page Setup preview hides all user objects');
     assert.equal(h.preview().textContent.includes('ABC →'),false,section+' Page Setup preview hides text');
@@ -374,7 +483,7 @@ test('paper preview shows only template size, hides margin measurements, and mat
   template.label_shape='ellipse';
   w.PaperPreview.render(target,template,'mm',false,false,'Layout');
   assert.ok(target.querySelector('[data-preview-cell][data-label-shape="ellipse"]')?.localName==='ellipse','elliptical labels remain elliptical');
-  for(const section of ['Page','Stock','Shape','Media Handling','Printing Order','Templates','Background']){
+  for(const section of ['Page','Stock','Shape','Printing Order','Templates','Background']){
     w.PaperPreview.render(target,template,'mm',false,false,section);
     assert.equal(target.querySelectorAll('small').length,1,section+' preview has one concise caption');
     assert.match(target.querySelector('small').textContent,/^Template Size:/,section+' preview reports template size only');
@@ -389,7 +498,8 @@ test('Layout column selection survives an unusable saved gap and re-enables the 
   assert.equal(h.w.el('pageGapX').disabled,true,'horizontal gap is unavailable with one column');
   await h.set('pageCols',2);
   assert.equal(h.w.editing.page.columns,2,'column count commits even if the saved gap does not fit the paper');
-  assert.equal(h.w.el('pageGapX').disabled,false,'the gap can be edited as soon as there are two columns');
+  await h.set('pageGapManual',true);
+  assert.equal(h.w.el('pageGapX').disabled,false,'the gap can be edited once manual gaps are enabled with two columns');
   assert.equal(h.w.editing.page.gap_x_mm,0,'an unusable saved gap is omitted from the committed layout');
   assert.equal(h.w.el('pageGapX').value,'76.20','the invalid gap draft remains available for correction');
   assert.equal(h.preview().querySelectorAll('[data-layout-cell]').length,2,'the preview follows the committed column count');
@@ -414,9 +524,9 @@ test('OK recovers an unusable gap draft and saves the selected column count',asy
 
 test('automatic template restores editable gap from saved automatic-gap state',async()=>{
   const h=await harness();Object.assign(h.w.editing.page,{columns:2,manual_template:false,manual_gap:false,gap_x_mm:2});h.w.refreshEditorUI();await h.tab('Layout');
-  assert.equal(h.w.el('pageGapX').disabled,false);assert.equal(h.w.el('pageGapY').disabled,true);assert.equal(h.w.el('pageGapManual').checked,true);
+  assert.equal(h.w.el('pageGapManual').checked,false);assert.equal(h.w.el('pageGapManual').disabled,false);assert.equal(h.w.el('pageGapX').disabled,true);
   const toggle=h.w.el('pageGapManual').closest('label');assert.ok(toggle.compareDocumentPosition(h.w.el('pageGapXField'))&h.w.Node.DOCUMENT_POSITION_FOLLOWING);
-  await h.set('pageGapX',5);assert.equal(h.w.editing.page.gap_x_mm,5);assert.equal(h.w.editing.page.manual_gap,true);assert.equal(h.w.editing.width_mm,35);
+  await h.set('pageGapManual',true);await h.set('pageGapX',5);assert.equal(h.w.editing.page.gap_x_mm,5);assert.equal(h.w.editing.page.manual_gap,true);assert.equal(h.w.editing.width_mm,35);
   assert.equal(h.preview().querySelectorAll('[data-layout-cell]').length,2);h.close();
 });
 
@@ -429,7 +539,7 @@ test('editing a gap preserves exact saved margins until a margin field changes',
   assert.deepEqual(['left_mm','right_mm','top_mm','bottom_mm'].map(key=>w.editing.page[key]),[1.27,2.54,1.27,2.54],'editing a gap does not round unchanged margins');
   await h.set('pageLeft',4.6);await h.set('pageGapY',2);
   assert.equal(w.editing.page.left_mm,4.6,'a deliberate margin edit still commits');
-  assert.equal(w.editing.page.right_mm,2.54,'other margins retain their exact values');
+  assert.equal(w.editing.page.right_mm,4.6,'automatic right margin follows the changed left margin');
   h.close();
 });
 
@@ -450,12 +560,12 @@ test('Printing Order: both directions and all four corners number every cell in 
   h.close();
 });
 test('Page units and invalid input: inches convert to millimetres and invalid tear-off cannot be saved',async()=>{
-  const h=await harness();h.w.settings.unit='in';h.w.refreshEditorUI();await h.tab('Page');await h.set('pageW',4);await h.set('pageH',3);assert.equal(h.w.editing.page.width_mm,101.6);assert.match(h.preview().textContent,/4 × 3 in/);assert.doesNotMatch(h.preview().textContent,/4\.000|3\.000/);await h.tab('Media Handling');await h.set('edTear',121);h.w.el('setupDone').click();await tick();assert.equal(h.w.el('pageSetupDialog').open,true);assert.equal(h.w.persisted,undefined);h.close();
+  const h=await harness();h.w.settings.unit='in';h.w.refreshEditorUI();await h.tab('Page');await h.set('pageW',4);await h.set('pageH',3);assert.equal(h.w.editing.page.width_mm,101.6);assert.match(h.preview().textContent,/4 × 3 in/);assert.doesNotMatch(h.preview().textContent,/4\.000|3\.000/);await h.set('edTear',121);h.w.el('setupDone').click();await tick();assert.equal(h.w.el('pageSetupDialog').open,true);assert.equal(h.w.persisted,undefined);h.close();
 });
 
-test('manual horizontal and vertical gaps display two decimals and step by 0.01 display units',async()=>{
-  const h=await harness();h.w.settings.unit='in';h.w.editing.page.columns=2;h.w.editing.page.rows=2;h.w.refreshEditorUI();await h.tab('Layout');
-  for(const id of ['pageGapX','pageGapY']){assert.equal(h.w.el(id).value,'0.00');assert.equal(h.w.el(id).step,'0.01');}
+test('manual horizontal and vertical gaps display two decimals and step by 0.1 display units',async()=>{
+  const h=await harness();h.w.settings.unit='in';h.w.editing.page.columns=2;h.w.editing.page.rows=2;h.w.editing.page.manual_gap=true;h.w.refreshEditorUI();await h.tab('Layout');
+  for(const id of ['pageGapX','pageGapY']){assert.equal(h.w.el(id).value,'0.00');assert.equal(h.w.el(id).step,'any');}
   await h.set('pageGapX',0.1);assert.equal(h.w.editing.page.gap_x_mm,2.54);assert.equal(h.w.el('pageGapX').value,'0.1');
   await h.set('pageGapY',0.1);assert.equal(h.w.editing.page.gap_y_mm,2.54);assert.equal(h.w.el('pageGapY').value,'0.1');h.close();
 });
@@ -466,8 +576,8 @@ test('inch size captions remove zero decimals while preserving meaningful fracti
   assert.equal(h.w.formatSize(88.9,57.15,'in',203),'3.5 × 2.25 in');
   h.close();
 });
-test('Media Handling: all modes and tear offsets update status preview and printer commands',async()=>{
-  const h=await harness();await h.tab('Media Handling');for(const mode of ['T','P','C','R']){await h.set('setupPrintMode',mode);assert.ok(h.preview().querySelector('[data-media-mode]'));assert.match(renderLabelBody(h.w.editing,{}),new RegExp('\\^MM'+mode));}
+test('Page: print modes and tear offsets update preview and printer commands',async()=>{
+  const h=await harness();await h.tab('Page');for(const mode of ['T','P','C','R']){await h.set('setupPrintMode',mode);assert.ok(h.preview().querySelector('[data-media-mode]'));assert.match(renderLabelBody(h.w.editing,{}),new RegExp('\\^MM'+mode));}
   for(const offset of [-120,0,120]){await h.set('edTear',offset);assert.equal(h.preview().querySelector('[data-tear-offset]').getAttribute('data-tear-offset'),String(offset));assert.match(renderLabelBody(h.w.editing,{}),new RegExp('~TA'+offset));}h.close();
 });
 test('Stock: every label type, liner edge and predefined stock updates preview and media detection',async()=>{
@@ -475,7 +585,7 @@ test('Stock: every label type, liner edge and predefined stock updates preview a
   await h.set('stockName','Custom name');assert.equal(h.w.el('stockName').value,'Custom name');assert.equal(h.preview().querySelectorAll('small').length,1);await h.set('stockLeft',4);await h.set('stockRight',6);assert.ok(Number(h.preview().querySelector('[data-liner=right]').getAttribute('width'))>Number(h.preview().querySelector('[data-liner=left]').getAttribute('width')));
   await h.set('stockCategory','standard');assert.match(h.w.el('stockList').options[1].title,/51\.00 × 25\.00 mm/,'stock dimensions use readable fixed precision');for(let i=1;i<5;i++){await h.set('stockList',i);assert.equal(h.w.editing.width_mm,[0,51,63.5,102,102][i]);assert.equal(h.w.el('stockList').value,String(i));}
   await h.set('stockCategory','catalog');await h.set('stockManufacturer','Roll labels (mm)');const catalogStock=h.w.QLabelStockCatalog.getStock('Roll labels (mm)','100 x 150 mm');const catalogIndex=h.w.el('stockList')._items.findIndex(item=>item.name==='100 x 150 mm');await h.set('stockList',Math.max(0,catalogIndex));assert.equal(h.w.editing.page.width_mm,catalogStock.paper_width_mm);assert.equal(h.w.editing.page.height_mm,catalogStock.paper_height_mm);assert.ok(h.preview().querySelector('[data-paper-continuation][data-paper-style="bartender-roll"]'),'catalog roll uses the shared stock illustration');assert.equal(h.preview().querySelectorAll('[data-paper-sliver]').length,2*catalogStock.columns,'catalog continuation preserves the selected column count');assert.ok(h.preview().querySelector('clipPath'),'label clipping remains present');
-  h.w.el('stockSave').click();await tick();assert.equal(h.w.settings.stockLibrary.length,1);await h.set('stockCategory','user');h.w.el('stockDelete').click();await tick();assert.equal(h.w.settings.stockLibrary.length,0);assert.equal(h.w.el('stockDelete').disabled,true);h.close();
+  h.w.el('stockSave').click();await tick();assert.equal(h.w.settings.stockLibrary.length,1);await h.set('stockCategory','user');await h.set('stockList','0');h.w.el('stockDelete').click();await tick();assert.equal(h.w.settings.stockLibrary.length,0);assert.equal(h.w.el('stockDelete').disabled,true);h.close();
 });
 
 test('Stock list does not auto-select a saved stock when the document has no stock name',async()=>{
@@ -489,17 +599,22 @@ test('Shape: all outlines, border toggle and width update actual SVG and printed
   const beforeWidth=Number(h.preview().querySelector('[data-label-shape]:not([data-preview-cell])')?.getAttribute('stroke-width'));
   await h.set('shapeThickness',1);assert.equal(h.w.editing.border_width_mm,1);const afterWidth=Number(h.preview().querySelector('[data-label-shape]:not([data-preview-cell])')?.getAttribute('stroke-width'));assert.ok(afterWidth>beforeWidth*3,'Border width updates the actual printed outline in the preview');await h.set('shapeBorder',false);const face=h.preview().querySelector('[data-preview-cell]');assert.equal(face.getAttribute('stroke'),'#222');assert.equal(face.hasAttribute('stroke-dasharray'),false,'the preview edge stays visible when printed borders are disabled');assert.equal(h.preview().querySelector('[data-label-shape]:not([data-preview-cell])'),null,'disabling Print borders removes only the printed outline');assert.doesNotMatch(renderLabelBody(h.w.editing,{}),/\^GE|\^GB/,'turning off Print borders removes the actual printed outline');h.close();
 });
-test('Shape: inch corner radius accepts and stores four decimal places such as 0.0472 in',async()=>{
+test('Shape: inch corner radius truncates to two decimals',async()=>{
   const h=await harness();h.w.settings.unit='in';h.w.editing.label_shape='rounded';h.w.el('pageSetupOpen').click();await tick();await h.tab('Shape');
-  const radius=h.w.el('shapeRadius');assert.ok(radius,[...h.w.document.querySelectorAll('[id]')].map(node=>node.id).filter(id=>/radius|shape/i.test(id)).join(', '));assert.equal(radius.step,'0.0001');
-  await h.set('shapeRadius','0.0472');assert.equal(radius.checkValidity(),true);assert.equal(h.w.editing.corner_radius_mm,1.1989);h.close();
+  const radius=h.w.el('shapeRadius');assert.ok(radius);assert.equal(radius.step,'0.01');
+  await h.set('shapeRadius','0.0472');assert.equal(radius.checkValidity(),true);assert.equal(h.w.editing.corner_radius_mm,1.016);h.close();
 });
-test('Shape saves and reopens exact eighth-inch radius and border width',async()=>{
+test('Border width displays two decimals without changing an untouched saved width',async()=>{
+  const h=await harness(),w=h.w;w.settings.unit='in';w.editing.border_width_mm=5;w.el('pageSetupOpen').click();await tick();await h.tab('Shape');
+  const input=w.el('shapeThickness');assert.equal(input.value,'0.19');assert.equal(input.step,'0.01');input.focus();input.blur();assert.equal(w.editing.border_width_mm,5,'focus and blur must preserve the saved width');
+  await h.set('shapeThickness','0.1769');assert.equal(input.value,'0.17');assert.equal(w.editing.border_width_mm,4.318);h.close();
+});
+test('Shape saves two-decimal radius and border width in inches',async()=>{
   const h=await harness(),w=h.w;w.settings.unit='in';Object.assign(w.editing,{width_mm:76.2,height_mm:50.8,label_shape:'rounded'});Object.assign(w.editing.page,{width_mm:76.2,height_mm:50.8});w.refreshEditorUI();w.el('pageSetupOpen').click();await tick();await h.tab('Shape');
   await h.set('shapeRadius','0.125');await h.set('shapeThickness','0.125');
-  for(const id of ['shapeRadius','shapeThickness']){assert.equal(w.el(id).checkValidity(),true,id+' accepts 0.125 in');assert.equal(w.el(id).value,'0.125');}
-  w.el('setupDone').click();await tick();assert.equal(w.el('pageSetupDialog').open,false,JSON.stringify([...w.el('pageSetupDialog').querySelectorAll('input')].filter(el=>!el.checkValidity()).map(el=>({id:el.id,value:el.value,min:el.min,step:el.step}))));assert.equal(w.persisted.corner_radius_mm,3.175);assert.equal(w.persisted.border_width_mm,3.175);
-  w.el('pageSetupOpen').click();await tick();await h.tab('Shape');for(const id of ['shapeRadius','shapeThickness']){assert.equal(w.el(id).value,'0.125');assert.equal(w.el(id).checkValidity(),true);}
+  assert.equal(w.el('shapeRadius').value,'0.12');assert.equal(w.el('shapeThickness').value,'0.12');assert.equal(w.el('shapeThickness').step,'0.01');
+  w.el('setupDone').click();await tick();assert.equal(w.el('pageSetupDialog').open,false,JSON.stringify([...w.el('pageSetupDialog').querySelectorAll('input')].filter(el=>!el.checkValidity()).map(el=>({id:el.id,value:el.value,min:el.min,step:el.step}))));assert.equal(w.persisted.corner_radius_mm,3.048);assert.equal(w.persisted.border_width_mm,3.048);
+  w.el('pageSetupOpen').click();await tick();await h.tab('Shape');assert.equal(w.el('shapeRadius').value,'0.12');assert.equal(w.el('shapeThickness').value,'0.12');assert.equal(w.el('shapeThickness').checkValidity(),true);
   h.close();
 });
 
@@ -507,8 +622,29 @@ test('Background: file import, print toggle, opacity and removal update actual a
   const h=await harness();await h.tab('Background');const file=h.w.el('backgroundFile');Object.defineProperty(file,'files',{value:[{name:'background.png'}]});file.dispatchEvent(new h.w.Event('change',{bubbles:true}));await tick();assert.ok(h.w.editing.background?.bitmap_hex);await h.set('backgroundOpacity',75);assert.equal(h.w.el('backgroundOpacity').value,'75');await h.set('printBackground',true);assert.equal(h.w.el('printBackground').checked,true);assert.match(renderLabelBody(h.w.editing,{}),/\^GFA/);h.w.el('clearBackgroundBtn').click();await tick();assert.equal(h.w.editing.background,undefined);assert.equal(h.preview().querySelector('small')?.textContent,'Template Size: 75.00 × 53.00 mm');h.close();
 });
 test('Templates and footer: select, copy, Help, OK, Cancel and Escape perform their actions',async()=>{
-  const h=await harness();const layoutCss=[...h.w.document.querySelectorAll('style')].map(s=>s.textContent).join('');const dialogStyle=h.w.getComputedStyle(h.w.el('pageSetupDialog'));assert.equal(dialogStyle.display,'grid');assert.equal(dialogStyle.gridTemplateRows,'auto auto minmax(0,1fr) auto');assert.equal(dialogStyle.overflow,'hidden');assert.match(layoutCss,/#pageSetupDialog>footer\{align-self:end/);await h.tab('Templates');await h.set('setupTemplateSelect','other.json');assert.equal(h.w.el('setupTemplateSelect').value,'other.json');assert.equal(h.w.editing.elements[0].text,'Changed template');assert.equal(h.preview().querySelector('[data-label-element]'),null,'selecting a template does not place its artwork into the paper preview');assert.equal(h.preview().textContent.includes('Changed template'),false);h.w.el('setupTemplateCopy').click();await tick();assert.equal(h.w.editing.name,'Copy');h.w.el('setupHelp').click();assert.match(h.w.alerted,/Page Setup/);h.w.el('setupDone').click();await tick();assert.equal(h.w.persisted.name,'Copy');assert.equal(h.w.el('pageSetupDialog').open,false);
+  const h=await harness();const layoutCss=[...h.w.document.querySelectorAll('style')].map(s=>s.textContent).join('');const dialogStyle=h.w.getComputedStyle(h.w.el('pageSetupDialog'));assert.equal(dialogStyle.display,'grid');assert.equal(dialogStyle.gridTemplateRows,'auto auto minmax(0,1fr) auto');assert.equal(dialogStyle.overflow,'hidden');assert.match(layoutCss,/#pageSetupDialog>footer\{align-self:end/);await h.tab('Templates');await h.set('setupTemplateSelect','other.json');assert.equal(h.w.el('setupTemplateSelect').value,'other.json');assert.equal(h.w.editing.elements[0].text,'Changed template');assert.equal(h.preview().querySelector('[data-label-element]'),null,'selecting a template does not place its artwork into the paper preview');assert.equal(h.preview().textContent.includes('Changed template'),false);const originalName=h.w.editing.name;let request;h.w.labelForSave=doc=>doc;h.w.reloadTemplates=async()=>{};h.w.zebra.saveFile=async args=>{request=args;return {path:'C:/test/Copy.qlabel',file:'Copy.qlabel'};};await h.w.el('setupTemplateCopy').onclick();assert.equal(request.documentKind,'label');assert.match(request.defaultName,/-copy.qlabel$/);assert.match(h.w.el('setupTemplateCopy').nextElementSibling.textContent,/Copy.qlabel/);assert.equal(h.w.editing.name,originalName);assert.equal(h.w.el('setupWizard').parentElement.className,'setup-footer-start');h.w.el('setupHelp').click();assert.match(h.w.alerted,/Page Setup/);h.w.el('setupDone').click();await tick();assert.equal(h.w.persisted.name,originalName);assert.equal(h.w.el('pageSetupDialog').open,false);
   h.w.el('pageSetupOpen').click();await tick();await h.set('setupNegative',true);h.w.el('setupCancel').click();await tick();assert.equal(h.w.editing.negative,undefined);h.w.el('pageSetupOpen').click();await tick();await h.set('setupMirror',true);h.w.el('pageSetupDialog').dispatchEvent(new h.w.Event('cancel',{cancelable:true}));await tick();assert.equal(h.w.editing.mirror,undefined);h.close();
+});
+test('Templates: a × after every saved label deletes it after a question; the open label cannot be deleted',async()=>{
+  const h=await harness(),w=h.w;w.eval(read('svg-select.js'));w.Element.prototype.scrollIntoView=()=>{};
+  let templates=[{file:'original.json',name:'Original',editable:true},{file:'other.json',name:'Other',editable:true},{file:'sample.json',name:'Sample',editable:false},{file:'gone.qlabel',name:'Gone',editable:true,missing:true}],answer=false,reloads=0,result={ok:true};
+  const asked=[],deleted=[],purged=[],drop=file=>{templates=templates.filter(item=>item.file!==file);};
+  w.projectHomeData=()=>({templates});w.confirmAction=async request=>{asked.push(request);return answer;};
+  w.deleteProjectTemplate=async item=>{deleted.push(item.file);if(result.ok)drop(item.file);return result;};
+  w.removeProjectFromRecent=async file=>{purged.push(file);return {ok:true};};w.reloadTemplates=async()=>{reloads++;for(const file of purged)drop(file);};
+  w.el('pageSetupOpen').click();await tick();await h.tab('Templates');
+  const button=w.el('setupTemplateButton'),names=()=>[...w.document.querySelectorAll('.svg-select-list [role=option]')].map(row=>row.textContent.trim()),cross=name=>[...w.document.querySelectorAll('.svg-select-remove')].find(node=>node.getAttribute('aria-label')==='Delete '+name),press=async name=>{cross(name).click();await tick();};
+  assert.equal(w.el('setupTemplateSelect').hidden,true,'the list with the × takes the place of the plain drop-down');assert.match(button.textContent,/Original/);
+  assert.equal(w.document.querySelector('label[for="setupTemplateButton"]').textContent,'Saved label template');
+  button.click();assert.deepEqual(names(),['Original','Other','Sample','Gone']);
+  assert.equal(cross('Original').disabled,true);assert.match(cross('Original').title,/open/i);
+  await press('Other');assert.match(asked[0].message,/Delete “Other” permanently/);assert.equal(asked[0].confirmLabel,'Delete');assert.deepEqual(deleted,[],'Cancel deletes nothing');assert.equal(names().length,4);
+  answer=true;await press('Other');assert.deepEqual(deleted,['other.json']);assert.deepEqual(names(),['Original','Sample','Gone'],'the list stays open for the next label');
+  await press('Sample');assert.match(asked.at(-1).message,/sample/i);assert.doesNotMatch(asked.at(-1).message,/permanently/);assert.deepEqual(deleted,['other.json','sample.json']);
+  await press('Gone');assert.match(asked.at(-1).message,/no longer exists/);assert.deepEqual(purged,['gone.qlabel']);assert.equal(reloads,1);assert.deepEqual(names(),['Original']);
+  assert.equal(w.el('pageSetupDialog').open,true,'Page Setup stays open');assert.equal(w.editing.name,'Original','the open label is not touched');assert.equal(w.el('setupTemplateSelect').value,'original.json');
+  templates.push({file:'locked.json',name:'Locked',editable:true});result={ok:false,error:'File is locked'};w.el('pageSetupOpen').click();await tick();assert.equal(w.document.querySelector('.svg-select-list'),null,'opening Page Setup starts with a closed list');
+  button.click();await press('Locked');assert.match(w.alerted,/File is locked/);assert.deepEqual(names(),['Original','Locked']);h.close();
 });
 test('stock sub-tabs and guide panels hide when another Page Setup tab is active',async()=>{
   const h=await harness();
@@ -528,7 +664,7 @@ test('stock sub-tabs and guide panels hide when another Page Setup tab is active
 });
 test('Page Setup exposes functional stock image tabs and explicit unsupported encoding notes',async()=>{
   const h=await harness();
-  assert.deepEqual([...h.w.document.querySelectorAll('#pageSetupDialog nav[role="tablist"] > [role="tab"]')].map(tab=>tab.querySelector('.setup-tab-label')?.textContent.trim()||tab.textContent.trim()),['Stock','Page','Layout','Shape','Media Handling','Printing Order','Templates','Background']);
+  assert.deepEqual([...h.w.document.querySelectorAll('#pageSetupDialog nav[role="tablist"] > [role="tab"]')].map(tab=>tab.querySelector('.setup-tab-label')?.textContent.trim()||tab.textContent.trim()),['Stock','Page','Layout','Shape','Printing Order','Templates','Background']);
   const stockTabs=[...h.w.document.querySelectorAll('#setupStock [data-stock-tab]')];
   const stockTabLabel=tab=>tab.querySelector('.setup-stock-tab-label')?.textContent.trim()||tab.textContent.trim();
   assert.deepEqual(stockTabs.map(stockTabLabel),['Predefined Stocks','RFID Antenna','Magnetic Stripe']);
@@ -553,7 +689,7 @@ test('Page Setup exposes functional stock image tabs and explicit unsupported en
   assert.equal(predefined.textContent.includes('Left liner extension'),false,'liner fields stay off predefined tab');
   assert.equal(predefined.textContent.includes('Label type'),false,'label type stays off predefined tab');
   assert.ok(h.w.el('stockLegacyFields'),'stock name/liner inputs remain in DOM for persistence');
-  assert.ok(h.w.document.getElementById('setupMedia Handling')?.contains(h.w.el('stockType')),'label type moved to Media Handling');
+  assert.ok(h.w.document.getElementById('setupPage')?.contains(h.w.el('stockType')),'label type is on the Page tab');
   h.close();
 });
 
@@ -580,7 +716,7 @@ test('pending antenna import cannot mutate a canceled or replacement document',a
  w.FileReader=class{constructor(){reader=this;}readAsDataURL(){}};w.Image=class{constructor(){this.naturalWidth=30;this.naturalHeight=20;}set src(v){queueMicrotask(()=>this.onload());}};
  Object.defineProperty(w.el('rfidFile'),'files',{value:[{name:'late.png',type:'image/png',size:10}]});const pending=w.el('rfidFile').onchange();w.el('setupCancel').click();await tick();const restored=JSON.stringify(w.editing);reader.result='data:image/png;base64,aGVsbG8=';reader.onload();await pending;assert.equal(JSON.stringify(w.editing),restored);h.close();
 });
-test('Media Handling disables unconfirmed printer modes and preserves legacy values without emitting them',async()=>{
+test('Page tab disables unconfirmed printer modes and preserves legacy values without emitting them',async()=>{
   const h=await harness(),key='ip:192.0.2.10:9100';
   h.w.el('setupCancel').click();await tick();
   h.w.editing.print_mode='C';
@@ -666,25 +802,26 @@ test('one row and one column: the label follows the paper and margins, and editi
   assert.equal(w.editing.height_mm,53);
   await h.set('pageW',100);await h.set('pageH',60);
   assert.equal(w.editing.width_mm,100);assert.equal(w.editing.height_mm,60);
-  assert.equal(w.el('edW').value,'100','the Width field shows the derived size');
+  assert.equal(Number(w.el('edW').value),100,'the Width field shows the derived size');
   assert.equal(w.el('edW').disabled,false,'Set Manually leaves the label size editable');
   assert.equal(w.el('edH').disabled,false);
   await h.set('edW',80);await h.set('edH',45);await new Promise(resolve=>setTimeout(resolve,200));
   assert.equal(w.editing.width_mm,80,'the typed label size is kept');assert.equal(w.editing.height_mm,45);
   assert.equal(w.editing.page.width_mm,100,'the paper never moves');assert.equal(w.editing.page.height_mm,60);
   assert.deepEqual([w.editing.page.left_mm,w.editing.page.right_mm,w.editing.page.top_mm,w.editing.page.bottom_mm],[10,10,7.5,7.5],'the margins take the rest, so the label stays centred on the sheet');
-  assert.equal(w.el('pageW').value,'100');assert.equal(w.el('pageLeft').value,'10.00','the Layout tab shows the new margins');assert.equal(w.el('pageTop').value,'7.50');
+  assert.equal(Number(w.el('pageW').value),100);assert.equal(w.el('pageLeft').value,'10.00','the Layout tab shows the new margins');assert.equal(w.el('pageTop').value,'7.50');
   w.lastStatus=null;
   await h.set('edW',120);await new Promise(resolve=>setTimeout(resolve,200));
   assert.equal(w.lastStatus?.status,'err','a label wider than the paper is refused with a message, not snapped back silently');
   assert.match(w.lastStatus.text,/larger than the paper/);
   assert.equal(w.editing.width_mm,80,'the refused size is not kept');assert.equal(w.editing.page.width_mm,100,'and the paper still does not move');
-  assert.equal(w.el('edW').value,'80');assert.equal(w.editing.page.left_mm,10);
+  assert.equal(Number(w.el('edW').value),80);assert.equal(w.editing.page.left_mm,10);
   await h.set('pageLeft',2);await h.set('pageTop',3);
-  assert.equal(w.editing.page.right_mm,2,'right margin mirrors left');assert.equal(w.editing.page.bottom_mm,3,'bottom margin mirrors top');
-  assert.equal(w.editing.width_mm,96);assert.equal(w.editing.height_mm,54);
+  assert.equal(w.editing.page.right_mm,10,'manual right margin stays independent');assert.equal(w.editing.page.bottom_mm,7.5,'manual bottom margin stays independent');
+  assert.equal(w.editing.width_mm,88);assert.equal(w.editing.height_mm,49.5);
   await h.set('pageTemplateManual',false);
-  assert.equal(w.editing.width_mm,96,'automatic template size gives the same single sheet');
+  assert.equal(w.editing.width_mm,96,'automatic template size follows matching margins');
+  await h.set('pageTemplateManual',true);
   await h.set('pageRight',5);
   assert.equal(w.editing.width_mm,93,'free right margin is subtracted from the sheet');
   h.close();
@@ -704,7 +841,7 @@ test('with more than one cell the template size stays its own and editable',asyn
   assert.equal(w.el('edW').disabled,false,'Set Manually keeps the size editable');
   await h.set('pageTemplateManual',false);
   assert.equal(w.el('edW').disabled,true,'automatic template size is derived and locked');
-  assert.equal(w.el('pageRight').disabled,false,'unticking Set Manually frees the right and bottom margins');assert.equal(w.el('pageBottom').disabled,false);
+  assert.equal(w.el('pageRight').disabled,true,'unticking Set Manually locks the right and bottom margins');assert.equal(w.el('pageBottom').disabled,true);
   h.close();
 });
 
@@ -760,10 +897,11 @@ test('Landscape and Landscape 180 show the sheet turned a quarter turn in the pr
 
 test('with one column or one row the idle gap follows the other gap, like Right and Bottom follow Left and Top',async()=>{
   const h=await harness();await h.set('pageEnabled',true);await h.tab('Layout');
-  await h.set('pageTemplateManual',true);await h.set('pageGapManual',true);
+  await h.set('pageTemplateManual',true);
   await h.set('pageRows',2);
   // A manual 75 × 53 mm label needs space for two rows and columns plus the gaps.
   await h.set('pageH',120);await h.set('pageW',160);
+  await h.set('pageGapManual',true);
   assert.equal(h.w.editing.height_mm,53);assert.equal(h.w.editing.width_mm,75);
   assert.equal(h.w.el('pageGapX').disabled,true,'one column has no horizontal gap');
   await h.set('pageGapY',2.03);
@@ -809,7 +947,7 @@ test('every Page Setup tab draws the same label cells as Layout',async()=>{
   await h.set('pageTemplateManual',true);await h.set('pageRows',2);
   const sizes=()=>[...h.preview().querySelectorAll('[data-preview-cell]')].map(n=>[Math.round(Number(n.getAttribute('width'))),Math.round(Number(n.getAttribute('height')))]);
   const layout=sizes();assert.equal(layout.length,2);
-  for(const tab of ['Stock','Page','Shape','Media Handling','Printing Order','Templates','Background']){
+  for(const tab of ['Stock','Page','Shape','Printing Order','Templates','Background']){
     await h.tab(tab);assert.deepEqual(sizes(),layout,tab+' tab cells match the Layout tab');
   }
   h.close();
@@ -818,7 +956,7 @@ test('every Page Setup tab draws the same label cells as Layout',async()=>{
 test('every Page Setup tab leaves the same paper margin left and right of the labels',async()=>{
   const h=await harness(),target=h.preview();
   const doc={name:'margins',width_mm:65.94,height_mm:49.6,dpi:609.6,label_shape:'rounded',corner_radius_mm:3.2,elements:[],stock:{type:'die-cut',liner_left_mm:1.3,liner_right_mm:1.3},page:{enabled:true,manual_template:true,manual_gap:true,rows:2,columns:1,width_mm:70,height_mm:49.6,left_mm:2.032,right_mm:2.032,top_mm:0,bottom_mm:0,gap_x_mm:2.032,gap_y_mm:2.032}};
-  for(const section of ['Stock','Page','Layout','Printed Item Shape','Media Handling','Printing Order','Templates','Background']){
+  for(const section of ['Stock','Page','Layout','Printed Item Shape','Printing Order','Templates','Background']){
     h.w.PaperPreview.render(target,doc,'in',false,false,section);
     const svg=target.querySelector('svg'),cell=svg.querySelector('[data-preview-cell]'),base=svg.querySelector('rect[fill="#d0d0d0"]');
     if(!base)continue;
@@ -840,3 +978,88 @@ test('Preview Settings draws exactly the same paper preview as Page Setup',async
 });
 
 test('Preview Settings has the same pane scale as Page Setup',async()=>{const h=await harness(),d=h.w.document,dialog=d.createElement('dialog'),title=d.createElement('header'),strong=d.createElement('strong'),body=d.createElement('main');strong.textContent='Preview Settings';title.append(strong);dialog.append(title,body);d.body.append(dialog);h.w.PaperPreview.attach(dialog,body,()=>h.w.editing);dialog.showModal();d.dispatchEvent(new h.w.Event('preview-updated'));await new Promise(r=>setTimeout(r,0));const pane=dialog.querySelector('.modal-paper-preview'),svg=pane.querySelector('svg');assert.ok(svg);assert.equal(h.w.getComputedStyle(svg).height,'270px');assert.equal(h.w.getComputedStyle(pane.parentNode).gridTemplateColumns,'minmax(0,1fr) 210px');h.close();});
+
+test('layout commands fit paper and label independently and preserve a multi-cell preset layout',async()=>{
+  const h=await harness(),w=h.w;await h.tab('Layout');
+  Object.assign(w.editing,{width_mm:24,height_mm:20,page:{...w.editing.page,manual_template:true,manual_gap:true,enabled:true,rows:2,columns:2,top_mm:2,bottom_mm:2,left_mm:3,right_mm:3,gap_x_mm:3,gap_y_mm:4,width_mm:70,height_mm:80}});
+  w.refreshPageSetup();
+  const checkGrid=()=>assert.deepEqual([...['rows','columns','top_mm','bottom_mm','left_mm','right_mm','gap_x_mm','gap_y_mm'].map(k=>w.editing.page[k])],[2,2,2,2,3,3,3,4]);
+  assert.equal(w.applyPageLayoutAction('paper'),true);
+  assert.deepEqual([w.editing.page.width_mm,w.editing.page.height_mm,w.editing.width_mm,w.editing.height_mm],[57,48,24,20]);
+  checkGrid();
+  assert.equal(w.applyPageLayoutAction('preset'),true);
+  assert.deepEqual([w.editing.page.width_mm,w.editing.page.height_mm,w.editing.width_mm,w.editing.height_mm],[63.5,63.5,24,20]);
+  checkGrid();
+  assert.equal(w.applyPageLayoutAction('template'),true);
+  assert.deepEqual([w.editing.width_mm,w.editing.height_mm],[27.25,27.75]);
+  assert.equal(w.el('pageBottom').disabled,true);
+  assert.equal(w.el('pageRight').disabled,true);
+  assert.equal(w.applyPageLayoutAction('template'),true);
+  assert.equal(w.el('setupLayoutActionStatus'),null);
+  checkGrid();h.close();
+});
+
+test('text selection uses equal padding above and below the visible ink',()=>{
+  const renderer=read('renderer.js'),fn=renderer.slice(renderer.indexOf('function textGlyphFrameMm('),renderer.indexOf('function fitTextSelectionBounds('));
+  const glyphFrame=require('node:vm').runInNewContext(fn+';textGlyphFrameMm');
+  const ink={y:8,h:12,glyphBoxY:7,glyphBoxBottom:21};
+  const f=glyphFrame({selection_top_inset_mm:2},ink,10);
+  assert.equal(ink.y-f.y,f.y+f.h-(ink.y+ink.h));
+  assert.ok(ink.y-f.y>=3);
+});
+
+test('User Defined hides an unused group and saves a named stock only after it can be read back',async()=>{
+  const h=await harness(),w=h.w;
+  await h.tab('Stock');
+  await h.set('stockCategory','catalog');
+  assert.equal(w.el('stockManufacturer').disabled,false);
+  assert.ok(w.el('stockManufacturer').options.length>0);
+  await h.set('stockCategory','user');
+  assert.equal(w.el('stockManufacturer').hidden,true);
+  assert.equal(w.el('stockManufacturer').disabled,true);
+  assert.equal(w.getComputedStyle(w.el('stockManufacturer')).display,'none');
+  w.el('stockSaveName').value='Shipping test';
+  const save=w.zebra.saveSettings;
+  w.zebra.saveSettings=async()=>({});
+  await w.el('stockSave').onclick();
+  assert.match(w.el('stockSaveStatus').textContent,/Could not save/);
+  assert.equal(w.el('stockList')._items.length,0);
+  w.zebra.saveSettings=save;
+  await w.el('stockSave').onclick();
+  assert.match(w.el('stockSaveStatus').textContent,/Saved “Shipping test” in User Defined/);
+  assert.equal((await w.zebra.getSettings()).stockLibrary[0].name,'Shipping test');
+  assert.equal(w.el('stockList').value,'0');
+  w.el('setupCancel').click();w.el('pageSetupOpen').click();await tick();
+  assert.equal(w.el('stockList').options[0].textContent,'Shipping test');
+  assert.equal(w.el('stockDelete').disabled,true,'without a selection Delete is disabled');
+  await h.set('stockList','0');
+  assert.equal(w.editing.stock.name,'Shipping test');
+  await w.el('stockDelete').onclick();
+  assert.equal((await w.zebra.getSettings()).stockLibrary.length,0);
+  h.close();
+});
+
+test('only the illustration paper rotates for every print orientation',async()=>{
+  const h=await harness(),w=h.w;await h.tab('Page');
+  const preview=w.el('setupEffectsImage'),printer=preview.querySelector('image'),paper=preview.querySelector('[data-effect-paper]');
+  assert.equal(printer.getAttribute('clip-path'),'url(#effectsPrinterBody)','remove the paper printed in the original artwork');
+  assert.equal(preview.querySelectorAll('[data-effect-paper]').length,1,'draw only one label');
+  assert.equal(preview.querySelector('[data-effect-backing]').getAttribute('stroke'),null,'backing has no second label border');
+  const backing=preview.querySelector('[data-effect-backing]');
+  assert.equal(Number(backing.getAttribute('x')),103,'paper starts at the printer exit');
+  assert.equal(Number(backing.getAttribute('width')),61,'paper cannot extend beyond the printer exit');
+  for(const [mode,angle] of [['landscape',90],['inverted',180],['landscape-inverted',270],['normal',0]]){
+    w.document.querySelector('[name=setupOrientationRadio][value='+mode+']').click();await tick();
+    assert.equal(preview.dataset.orientation,mode);
+    const scale=angle%180===0?1:0.76;
+    assert.equal(paper.getAttribute('transform'),'translate(133.5 156.5) rotate('+angle+') scale('+scale+')');
+    const rect=paper.querySelector('rect'),rotatedWidth=Number(rect.getAttribute(angle%180?'height':'width'))*scale;
+    assert.ok(rotatedWidth<=61,'the visible label must fit within the fixed backing paper');
+    assert.equal(printer.getAttribute('transform'),null);
+    assert.equal(preview.style.transform,'');
+  }
+  await h.set('setupMirror',true);await h.set('setupNegative',true);
+  assert.equal(preview.querySelector('[data-effect-ink]').getAttribute('transform'),'scale(-1 1)');
+  assert.equal(paper.querySelector('rect').getAttribute('fill'),'#111');
+  h.close();
+});

@@ -1,21 +1,13 @@
 'use strict';
 
+// The .qlabel file icon is the design that the user chose (v0.1458). Its pictures are never drawn again:
+// this script only copies the approved icon to the two names that older Windows registrations may still use.
 const fs = require('node:fs');
 const path = require('node:path');
-const pngToIco = require('png-to-ico');
+const { DOCUMENT_ICON_FILE } = require('../lib/application-brand');
 
-const root = path.join(__dirname, '..', 'build');
-const sizes = [16, 32, 48, 256];
-const out = path.join(root, 'qlabel-file-v1490.ico');
-
-pngToIco(sizes.map((size) => path.join(root, `doc-${size}.png`)))
-  .then((buffer) => {
-    fs.writeFileSync(out, buffer);
-    fs.copyFileSync(out, path.join(root, 'qlabel-project.ico'));
-    fs.copyFileSync(out, path.join(root, 'qlabel-document.ico'));
-    console.log(`Wrote ${out} (${buffer.length} bytes, images=${sizes.length})`);
-  })
-  .catch((error) => {
-    console.error(error);
-    process.exit(1);
-  });
+const build = path.join(__dirname, '..', 'build');
+for (const name of ['qlabel-project.ico', 'qlabel-document.ico']) {
+  fs.copyFileSync(path.join(build, DOCUMENT_ICON_FILE), path.join(build, name));
+  console.log(`Copied ${DOCUMENT_ICON_FILE} to ${name}`);
+}

@@ -1,6 +1,7 @@
 'use strict';
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto'),{execFileSync}=require('node:child_process');
 async function createSqlFixture(){
+ if(process.env.QLABEL_SQL_SIMULATION==='1')return require('./database-sql-simulation').simulateSqlFixture();
  if(process.platform!=='win32')throw Error('SQL Server fixture requires the approved Windows test host.');
  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'qlabel-sql-owned-')),database='QLABEL_TEST_'+crypto.randomBytes(16).toString('hex'),owner=crypto.randomBytes(16).toString('hex'),recordPath=path.join(directory,'owner.json');
  const config={server:['localhost','BARTENDER'].join(String.fromCharCode(92)),database,driver:'ODBC Driver 17 for SQL Server',integratedSecurity:true,encrypt:'driver-default',trustServerCertificate:false};

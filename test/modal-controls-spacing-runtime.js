@@ -30,11 +30,11 @@ app.on('browser-window-created',(_event,win)=>{
       assert.ok(setup.top<=1,'close button is flush with the header top');
       assert.ok(setup.right<=1,'close button is flush with the header right');
       assert.ok(setup.height>=30&&setup.height<=34);
-      assert.equal(win.isMinimizable(),false,'main window minimize is guarded while a modal is active');
-      win.close();
+      assert.equal(win.isMinimizable(),true,'the main window still allows minimize with a modal open');
+      await win.webContents.executeJavaScript(`document.querySelector('#objectProperties header button[aria-label="Close"]').click()`);
       for(let i=0;i<50&&await win.webContents.executeJavaScript(`document.getElementById('objectProperties')?.open`);i++)await new Promise(resolve=>setTimeout(resolve,20));
-      assert.equal(win.isDestroyed(),false,'native X request does not close the main window while a modal is active');
-      assert.equal(await win.webContents.executeJavaScript(`!document.getElementById('objectProperties')?.open`),true,'native X request closes the active modal');
+      assert.equal(win.isDestroyed(),false,'dialog X does not close the main window while a modal is active');
+      assert.equal(await win.webContents.executeJavaScript(`!document.getElementById('objectProperties')?.open`),true,'dialog X closes the active modal');
       console.log('PASS modal close-only chrome '+JSON.stringify(setup));
       clearTimeout(timer);app.exit(0);
     }catch(error){console.error(error);clearTimeout(timer);app.exit(1);}

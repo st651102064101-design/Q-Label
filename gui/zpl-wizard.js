@@ -21,7 +21,7 @@
   // The size boxes use the same units as System Settings; everything else keeps working in mm. A dot depends on the dpi.
   const UNITS = Object.freeze(Object.fromEntries([['mm', 1, 2], ['cm', 10, 3], ['in', 25.4, 4], ['mil', 0.0254, 1], ['pt', 25.4 / 72, 2], ['dots', 0, 0]].map(([key, factor, digits]) => [key, Object.freeze({ factor, label: key, digits })])));
   const mmPer = (unit, dpi) => unit === 'dots' ? 25.4 / (Number(dpi) || PRESET.dpi) : UNITS[unit].factor;
-  const toUnit = (mm, unit, dpi) => String(Number((Number(mm) / mmPer(unit, dpi)).toFixed(UNITS[unit].digits)));
+  const toUnit = (mm, unit, dpi) => String(Number((Number(mm) / mmPer(unit, dpi)).toFixed(Math.min(2,UNITS[unit].digits))));
   const toMm = (text, unit, dpi) => String(text).trim() === '' ? NaN : Number((Number(text) * mmPer(unit, dpi)).toFixed(6));
   // The newest valid address stays first. Typing and choosing use the same list.
   function printerRecord(entry) {

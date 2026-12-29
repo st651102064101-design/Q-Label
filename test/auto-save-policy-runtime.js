@@ -24,8 +24,8 @@ app.on('browser-window-created',(_event,win)=>{
       await run("(()=>{const input=document.getElementById('setAutoSave');input.checked=false;input.dispatchEvent(new Event('change',{bubbles:true}));})()");
       await wait(100);
       await check('disabling Auto Save persists the manual mode',"getAutoSaveEnabled()===false");
-      await run("document.getElementById('settingsClose')?.click();hideProjectHome();openEditor(rawTemplate)");
-      await run('touchEditor()');await wait(550);
+      await run("document.getElementById('settingsClose')?.click();hideProjectHome();selectTemplate('autosave-check.json')");
+      await run("editing.description=(editing.description||'')+'x';document.getElementById('edDesc').value=editing.description;touchEditor()");await wait(550);
       await check('edits remain dirty and unsaved in manual mode','editorDirty===true');
       await run("window.__navigationPromise=window.prepareEditorNavigation();'started'");
       await check('manual navigation asks how to handle unsaved edits',"!!document.querySelector('dialog [data-close-save]')");
@@ -34,10 +34,10 @@ app.on('browser-window-created',(_event,win)=>{
       await run("window.__navigationPromise=window.prepareEditorNavigation();'started'");
       await run("document.querySelector('dialog [data-close-save]').click()");
       await check('Save from the navigation prompt saves and allows navigation','(async()=>await window.__navigationPromise===true&&editorDirty===false)()');
-      await run("touchEditor();window.__navigationPromise=window.prepareEditorNavigation();'started'");
+      await run("editing.description=(editing.description||'')+'x';document.getElementById('edDesc').value=editing.description;touchEditor();window.__navigationPromise=window.prepareEditorNavigation();'started'");
       await run("document.querySelector('dialog [data-close-discard]').click()");
       await check('Don’t Save discards the edit and allows navigation','(async()=>await window.__navigationPromise===true&&editorDirty===false)()');
-      await run('touchEditor()');
+      await run("editing.description=(editing.description||'')+'x';document.getElementById('edDesc').value=editing.description;touchEditor()");
       await run("(()=>{const input=document.getElementById('setAutoSave');input.checked=true;input.dispatchEvent(new Event('change',{bubbles:true}));})()");await wait(100);
       await check('enabling Auto Save saves an existing dirty edit','editorDirty===false');
       console.log('AUTO SAVE SETTINGS RUNTIME PASSED (isolated userData; no printer used)');app.exit(0);

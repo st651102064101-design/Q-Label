@@ -1,0 +1,2 @@
+1 ok ruler-stability-runtime.js 3604
+total 1 failed 0

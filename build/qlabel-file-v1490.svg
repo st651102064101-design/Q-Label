@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" shape-rendering="geometricPrecision" data-document-icon="label-tag-v1490">
+  <defs>
+    <linearGradient id="tagFill" x1="0.12" y1="0" x2="0.88" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e0e7ff"/>
+    </linearGradient>
+    <linearGradient id="greenMark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#22c55e"/>
+      <stop offset="1" stop-color="#15803d"/>
+    </linearGradient>
+  </defs>
+  <rect x="56" y="56" width="400" height="400" rx="52" fill="#e8f8ec"/>
+  <g transform="translate(256 284) rotate(-10) translate(-256 -284)">
+    <path id="tagBody" d="M104 118 H328 a16 16 0 0 1 16 16 V352 a32 32 0 0 1 -32 32 H104 a32 32 0 0 1 -32 -32 V134 a16 16 0 0 1 16 -16 z" fill="url(#tagFill)" stroke="#14532d" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M344 118 H392 a8 8 0 0 1 8 8 V166 L344 118 z" fill="#c7d2fe" stroke="#14532d" stroke-width="6" stroke-linejoin="miter"/>
+    <rect x="196" y="96" width="56" height="26" rx="13" fill="#e8f8ec" stroke="#15803d" stroke-width="5"/>
+    <path d="M128 210 L296 178" stroke="#818cf8" stroke-width="16" stroke-linecap="round"/>
+    <path d="M128 248 L276 222" stroke="#a5b4fc" stroke-width="12" stroke-linecap="round"/>
+    <g transform="translate(128 290)" fill="#1e1b4b">
+      <rect x="0" y="0" width="6" height="52"/>
+      <rect x="10" y="0" width="4" height="52"/>
+      <rect x="18" y="0" width="10" height="52"/>
+      <rect x="32" y="0" width="3" height="52"/>
+      <rect x="39" y="0" width="7" height="52"/>
+      <rect x="50" y="0" width="5" height="52"/>
+      <rect x="59" y="0" width="9" height="52"/>
+    </g>
+    <path d="M292 138 L354 138 L378 186 L354 234 L292 234 L268 186 z" fill="url(#greenMark)" stroke="#14532d" stroke-width="4"/>
+    <path fill="#ffffff" fill-rule="evenodd" d="M311 158a25 25 0 1 0 0.1 0zm0 12a13 13 0 1 1-0.1 0z"/>
+    <path fill="#ffffff" d="M322 178l14 14-8 6-11-12z"/>
+  </g>
+</svg>

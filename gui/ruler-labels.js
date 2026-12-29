@@ -24,10 +24,18 @@
     }
     return {start,end};
   }
-  function paintLabelArea(context,entry,thickness){
-    const span=context.measureText(entry.label).width+3;
-    context.fillStyle=BACKGROUND;
-    context.fillRect(0,entry.pos-span/2,thickness,span);
+  // The box behind a number is centred on its tick, so at the paper edges ("0" and the last number) part of it
+  // lies off the paper. Only the part on the paper is light: the light strip starts and ends exactly at the paper.
+  function paintLabelArea(context,entry,axis,offset,thickness){
+    const span=context.measureText(entry.label).width+3,start=entry.pos-span/2,end=entry.pos+span/2;
+    const paperStart=Number(entry.paperStart),paperEnd=Number(entry.paperEnd),known=Number.isFinite(paperStart)&&Number.isFinite(paperEnd);
+    const from=known?Math.min(end,Math.max(start,paperStart)):start,to=known?Math.max(from,Math.min(end,paperEnd)):end;
+    for(const [a,b,colour] of [[start,from,STRIP_OUTSIDE],[from,to,BACKGROUND],[to,end,STRIP_OUTSIDE]]){
+      if(b<=a)continue;
+      context.fillStyle=colour;
+      if(axis==='horizontal')context.fillRect(a,offset,b-a,thickness);
+      else context.fillRect(offset,a,thickness,b-a);
+    }
   }
   function clearOffPaperLabelArea(context,entry,thickness,axis,offset=0){
     const span=context.measureText(entry.label).width+3,start=entry.pos-span/2,end=entry.pos+span/2;
@@ -47,9 +55,8 @@
     context.font=FONT;
     if(entry.onPaper===false)clearOffPaperLabelArea(context,entry,pad,'horizontal',top);
     else{
-      const span=context.measureText(entry.label).width+3,band=horizontalLabelBandHeight(pad);
-      context.fillStyle=BACKGROUND;
-      context.fillRect(entry.pos-span/2,top+(pad-band)/2,span,band);
+      const band=horizontalLabelBandHeight(pad);
+      paintLabelArea(context,entry,'horizontal',top+(pad-band)/2,band);
     }
     context.fillStyle='#16a34a';
     context.textAlign='center';
@@ -58,7 +65,7 @@
   }
   function vertical(context,entry,pad){
     context.font=FONT;
-    if(entry.onPaper!==false)paintLabelArea(context,entry,pad);
+    if(entry.onPaper!==false)paintLabelArea(context,entry,'vertical',0,pad);
     else clearOffPaperLabelArea(context,entry,pad,'vertical');
     context.save();
     context.fillStyle='#16a34a';

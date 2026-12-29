@@ -1,0 +1,40 @@
+1..2906
+# tests 2910
+# suites 0
+# pass 2910
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 253838.8933
+
+Running test/data-sources.js
+PASS data source resolution, print ZPL, object references, circular references, record bounds and hover marquee markup (no print jobs sent)
+
+Running test/print-job.js
+Print job checks passed: serialization, copies, records, offsets, full-page sheet origin, cache lifecycle, file export, IPC preparation and TCP transport.
+
+Running test/smoke.js
+Bratender smoke test
+  ✓ 300 dpi template on 600 dpi printer preserves millimetres and barcode width
+  ✓ extractPlaceholders trova i campi
+  ✓ buildLabel ZPL (default) produce ^XA...^XZ
+  ✓ +Line emits a diagonal graphic and +Box emits a rectangle
+  ✓ Data Matrix prints at the same physical magnification as the editor preview
+  ✓ tutti i template vengono emessi in ZPL per i profili Zebra
+  ✓ barcode con dato vuoto viene saltato (ZPL)
+  ✓ ZPL usa x/y/altezza barcode ตามที่ลาก ไม่ขยับและไม่ย่อ
+  ✓ ข้อความ ZPL ใช้เส้นฐานให้ชิดกล่องเดียวกับ Editor
+  ✓ Code128: pattern validi e checksum ("AB" = 57 moduli)
+  ✓ EAN-13: cifra di controllo corretta e 95 moduli
+  ✓ Code93: tutti i pattern sommano 9
+  ✓ alignInBox: left < center < right, box vuota = invariato
+  ✓ effectiveBoxWidth: esplicita vince, auto = etichetta − 2×X, left = 0
+  ✓ legacy alignment metadata cannot move an authored barcode origin
+  ✓ barcode origin and encoded width remain authored even with legacy auto-center metadata
+  ✓ legacy text alignment metadata does not silently replace authored coordinates with a page-wide field
+  ✓ Zebra dispatch preserves data and position for every legacy language setting
+
+18 test superati.
+
+Basic suite: PASS. Report: test/basic-unit-result.json

@@ -7,7 +7,20 @@ app.setPath('appData',profile);
 const dataDir=path.join(profile,'Bratender');fs.mkdirSync(dataDir,{recursive:true});
 fs.writeFileSync(path.join(dataDir,'settings.json'),JSON.stringify({autoSaveEnabled:false,gridShow:false,printer:'A4A Runtime Printer'}));
 const source=path.join(__dirname,'fixtures/native-a4a/A4A Label.btw');
-const item={name:'A4A Label',industry:'Defense',source:'local',relative_path:source,btw_file_name:'A4A Label.btw'};
+
+const documents=path.join(profile,'documents');
+fs.mkdirSync(documents,{recursive:true});app.setPath('documents',documents);
+require('electron').dialog.showSaveDialog=async(_window,options)=>{
+  const name=path.basename((options||_window).defaultPath||'fixture.qlabel');
+  return {canceled:false,filePath:path.join(documents,name)};
+};
+const pkg=require('../lib/btw-native-package').loadVerifiedNativePackage(fs.readFileSync(source));
+assert.equal(pkg.elements[2].barcode_spec.bcid,'datamatrix');
+assert.equal(pkg.native_forms.enabled,false);
+assert.equal(pkg.native_forms.excluded,true);
+const legacy={...pkg,name:'Legacy contract',dpi:600,bartender_library_template:{objects_decomposed:true,data_entry_form:false,native_source_sha256:pkg.source.sha256}};
+fs.writeFileSync(path.join(documents,'legacy.qlabel'),JSON.stringify(legacy));
+
 const timeout=setTimeout(()=>{console.error('A4A native import runtime timed out');app.exit(1);},90000);
 app.on('browser-window-created',(_,win)=>{
  win.webContents.setBackgroundThrottling(false);
@@ -17,17 +30,20 @@ app.on('browser-window-created',(_,win)=>{
   win.showInactive();
   const result=await win.webContents.executeJavaScript(`(async()=>{
    while(appInitializing)await new Promise(resolve=>setTimeout(resolve,25));
-   const response=await window.zebra.ensureBarTenderLibraryBtw(${JSON.stringify(item)});
-   if(response.import_mode!=='verified-native-objects'||response.native_package?.elements?.length!==4)throw Error('Production library IPC did not load the bundled native package');
-   if(response.native_package.elements[2].barcode_spec.bcid!=='datamatrix')throw Error('Original Data Matrix object did not remain editable');
-   window.openTemplateBrowser=async()=>({item:${JSON.stringify(item)}});
-   openNewLabelWizard();await new Promise(resolve=>setTimeout(resolve,120));nwTemplateLibrary.click();
-   for(let i=0;i<300&&!nwLibraryDocument.textContent;i++)await new Promise(resolve=>setTimeout(resolve,20));
-   if(nwDataEntryForm.disabled!==true||nwDataEntryUnsupported.hidden)throw Error('Unsupported native form was not clearly disabled');
-   if(!nwLibraryDocument.textContent.includes('Editable native objects'))throw Error('Wizard did not admit editable native objects');
+
+   hideProjectHome();
+   const legacy=await window.zebra.loadTemplateRaw('legacy.qlabel');
+   if(legacy.elements.length!==4)throw Error('Invalid local contract package');
+   const item={source:'qlabel',name:legacy.name,width_in:legacy.width_mm/25.4,height_in:legacy.height_mm/25.4,elements:legacy.elements};
+   window.openTemplateBrowser=async()=>({item});
+   await openNewLabelWizard();nwTemplateLibrary.click();
+   for(let i=0;i<100&&!nwLibraryDocument.textContent;i++)await new Promise(r=>setTimeout(r,20));
+   if(!nwLibraryDocument.textContent.includes('every object is editable'))throw Error('Wizard did not accept editable Q-Label template');
    await document.querySelector('#newLabelWizard form').onsubmit({preventDefault(){}});
-   if(!editing?.bartender_library_template?.objects_decomposed||editing.elements.length!==4)throw Error(nwError.textContent||'Finish did not create four native editable objects');
-   if(current.file!==null||!getCloseState().dirty)throw Error('Finish must create an unsaved draft');
+   if(editing?.elements.length!==4||current.file!==null||!getCloseState().dirty)throw Error('Finish must create a new unsaved draft with four objects: '+nwError.textContent);
+   // The current library imports Q-Label objects, not the removed BTW bridge.
+   // Load the legacy project separately to verify the complete binding metadata.
+   openEditor(legacy);current={name:legacy.name,file:null,editable:true};window.markNewLabelDraft();
    const text=editing.elements[0],barcode=editing.elements[2],cageId=text.dataSourceRefs[1];
    editing.sourceDefinitions[cageId].config.value='EDITED-CAGE';touchEditor();
    const prepared=await window.zebra.prepareSourceInputs({template:editing,context:{mode:'preview'}});
@@ -47,13 +63,13 @@ app.on('browser-window-created',(_,win)=>{
    if(editing.native_forms?.original_enabled!==true||editing.native_forms?.controls?.[0]?.value!=='1U2R7'||editing.native_forms?.controls?.[1]?.value!=='MH80312'||editing.native_document?.formatProperties?.Forms?.['@Enabled']!=='true')throw Error('Reopen lost the original enabled-form inventory');
    return {file,names:editing.elements.map(element=>element.native_object.name),types:editing.elements.map(element=>element.type),formExcluded:editing.native_forms.excluded,originalFormEnabled:editing.native_forms.original_enabled,formValues:editing.native_forms.controls.map(control=>control.value),editedText:reopenedData.objects[text.id].text,editedBarcode:reopenedData.objects[barcode.id].text};
   })()`);
-  const saved=JSON.parse(fs.readFileSync(path.join(dataDir,'templates',result.file),'utf8'));
+  const saved=JSON.parse(fs.readFileSync(path.join(documents,result.file),'utf8'));
   assert.deepEqual(result.names,['Text 1','Text 2','Barcode 1','Text 3']);
   assert.deepEqual(result.types,['text','text','image','text']);
   assert.equal(result.formExcluded,true);assert.equal(result.originalFormEnabled,true);assert.deepEqual(result.formValues,['1U2R7','MH80312']);assert.equal(result.editedText,'MFR EDITED-CAGE');assert.match(result.editedBarcode,/MFREDITED-CAGE/);
   assert.equal(saved.elements.length,4);assert.equal(saved.bartender_library_template.native_source_sha256,'4c4afa8060191968c5d34f06865a029c4f53c25164e14b094e368040be18b783');
   assert.equal(saved.sourceDefinitions['{5DC90542-4AEC-4E52-B24A-7F3A812F573D}'].config.value,'EDITED-CAGE');
-  clearTimeout(timeout);console.log(JSON.stringify({status:'PASS',productionMain:true,librarySelection:true,finish:true,objects:4,editedText:true,editedBarcode:true,saved:true,reopened:true,dataEntryFormExcluded:true}));app.exit(0);
+  clearTimeout(timeout);console.log(JSON.stringify({status:'PASS',productionMain:true,qlabelLibrarySelection:true,legacyProject:true,finish:true,objects:4,editedText:true,editedBarcode:true,saved:true,reopened:true,dataEntryFormExcluded:true}));app.exit(0);
  }catch(error){clearTimeout(timeout);console.error(error.stack||error);app.exit(1);}});
 });
 require('../gui/main');

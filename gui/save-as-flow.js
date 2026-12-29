@@ -12,14 +12,16 @@
     return pendingSave;
   }
 
-  async function runSaveAs({ getEditing, isFirstSave, readEditorIntoDraft, saveFile, saveTemplate, reloadTemplates, selectTemplate, setEditorStatus, alert, clearUnsavedBeforeSelect, finalizeSavedCopy }) {
+  async function runSaveAs({ getEditing, isFirstSave, getPrinter, rememberPrinter, readEditorIntoDraft, saveFile, saveTemplate, reloadTemplates, selectTemplate, setEditorStatus, alert, clearUnsavedBeforeSelect, finalizeSavedCopy }) {
     if (!getEditing()) return;
     readEditorIntoDraft();
     const storage=globalThis.DatabaseImport?.connections?.storage;
     const draft = storage?storage.packProject(storage.clone(getEditing())):structuredClone(getEditing());
+    const firstSave = isFirstSave?.();
+    const printer = firstSave && getPrinter?.();
     const result = await saveFile({
       documentKind: 'label',
-      defaultName: (draft.name || 'label') + (isFirstSave?.() ? '' : '-copy') + '.qlabel',
+      defaultName: (draft.name || 'label') + (firstSave ? '' : '-copy') + '.qlabel',
       content: JSON.stringify(draft, null, 2),
     });
     if (result.canceled) {
@@ -32,6 +34,11 @@
     draft.name = name;
     if (!result.file) throw new Error('The saved document is outside the project folder.');
     const saved = {ok:true,file:result.file,name};
+    // The dialog can choose a different name. Save the queue before selecting the new file.
+    if (printer && rememberPrinter) {
+      try { await rememberPrinter(printer, saved.file); }
+      catch (error) { console.warn('Unable to save project printer', error); }
+    }
     await reloadTemplates();
     if (clearUnsavedBeforeSelect) clearUnsavedBeforeSelect();
     await selectTemplate(saved.file);

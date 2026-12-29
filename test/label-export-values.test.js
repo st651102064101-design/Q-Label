@@ -22,6 +22,15 @@ test('a barcode that cannot be encoded stops the SVG export with the reason',asy
   const document=await label();Object.assign(document.elements[0].barcode_spec,{bcid:'ean13'});const w=app(Model.migrate(document));await w.exportTemplateSVG();
   assert.equal(w.saved.length,0);assert.match(w.status[0].join(' '),/err.*EAN-13/);
 });
+test('an SVG with a value that cannot be used is written only when the user wants it',async()=>{
+  for(const answer of [false,true]){
+    const document=Model.migrate(await label());document.sourceDefinitions[document.elements[1].dataSourceRefs[0]]={id:document.elements[1].dataSourceRefs[0],kind:'file',name:'',config:{path:require('node:path').join(__dirname,'no such file.txt')},transforms:[],dataType:{kind:'text'}};
+    const w=app(document),asked=[],Problems=require('../gui/source-problems');w.window.SourceProblems={...Problems,ask:async notice=>{asked.push(notice);return answer;}};await w.exportTemplateSVG();
+    assert.equal(asked.length,1);assert.match(asked[0].title,/cannot be used/);assert.match(asked[0].items[0],/^File not found: .*no such file\.txt/);assert.equal(asked[0].confirmLabel,'Export anyway');assert.equal(w.saved.length,answer?1:0);
+    // An object that this record does not print is not in the file either.
+    asked.length=0;w.collectEnabledIndices=()=>[0];await w.exportTemplateSVG();assert.deepEqual(asked,[]);
+  }
+});
 test('an exported SVG of a label without prepared sources shows the record of the design view',async()=>{
   const document={name:'x',width_mm:60,height_mm:30,dpi:203,values:{},data_sources:{code:{category:'Database Fields',type:'table',column:'code',row:'auto',rows:[{code:'A1'},{code:'A2'}]}},elements:[{type:'box'},{type:'text',text:'T {{code}}'}]};
   const w=app(document);w.databasePreviewRecord=1;await w.exportTemplateSVG();assert.equal(require('../gui/object-data').resolve(document.elements[1],w.drawn[0].data),'T A2');

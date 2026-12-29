@@ -9,7 +9,7 @@ app.on('browser-window-created',(_e,win)=>{win.on('show',()=>win.hide());win.web
     const wait=ms=>new Promise(r=>setTimeout(r,ms));
     for(let i=0;i<100;i++){if(await run('!appInitializing'))break;await wait(100);}
     await run("hideProjectHome();editing={width_mm:100,height_mm:60,dpi:203,elements:[]};refreshEditorUI();drawEditorCanvas();0");
-    await run("document.querySelector('[aria-label=\"Insert Symbols\"]').click()");await wait(200);
+    await run("document.querySelector('[aria-label=\"Insert Symbols\"]').click()");for(let i=0;i<100&&!await run("!!document.querySelector('.symbols-menu-more')");i++)await wait(40);await run("document.querySelector('.symbols-menu-more').click()");await wait(200);
     const state=JSON.parse(await run(`JSON.stringify({button:!!document.querySelector('.tis-picker .svg-select-button svg.svg-select-icon'),nativeHidden:document.querySelector('.tis-category-select').hidden,label:document.querySelector('.svg-select-button .svg-select-text')?.textContent})`));
     assert.equal(state.button,true,'dropdown button starts with an SVG');assert.equal(state.nativeHidden,true);
     await run("document.querySelector('.svg-select-button').click()");await wait(80);

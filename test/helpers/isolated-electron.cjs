@@ -18,10 +18,24 @@ if (process.versions.electron && process.type === 'browser') process.nextTick(()
   setTimeout(()=>{console.error('Timeout after 120s');app.exit(1)},120000).unref();
   app.setPath('appData', temp);
   require(path.join(__dirname, '../../gui/startup-association')).startRegistration = () => null;
+  // The page acts as in the focused window the user works in, but the window never takes the keyboard from the user's programs.
+  // An unfocused page sends no blur event, so scripts that ran at the same time failed by taking the focus from each other.
+  const script = process.argv.slice(1).find(arg => /\.c?js$/.test(arg) && fs.existsSync(arg));
+  const source = script ? fs.readFileSync(script, 'utf8') : '';
+  const ownDebugger = /\bdebugger\b/.test(source) && /\.attach\(/.test(source) && !/\.isAttached\(/.test(source);
   app.on('browser-window-created', (_, win) => {
     win.setOpacity(0);
     win.show = () => win.showInactive();
-    win.webContents.setBackgroundThrottling(false);
+    const page = win.webContents;
+    page.setBackgroundThrottling(false);
+    if (ownDebugger) return;
+    win.focus = () => {};
+    page.focus = () => {};
+    page.on('did-start-loading', () => {
+      if (page.debugger.isAttached()) return;
+      page.debugger.attach('1.3');
+      page.debugger.sendCommand('Emulation.setFocusEmulationEnabled', {enabled: true}).catch(() => {});
+    });
   });
 });
 

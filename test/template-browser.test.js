@@ -129,3 +129,10 @@ test('Label templates dialog and Q LABEL product icon use green brand colors',t=
  assert.ok(fs.existsSync(require.resolve('../build/icon.png')),'window icon png is present');
  const ico=fs.readFileSync(require.resolve('../build/icon.ico'));assert.equal(ico.readUInt16LE(2),1);assert.equal(ico.readUInt16LE(4),7);
 });
+
+test('The thumbnail and card body keep their size when many template rows share a short window',t=>{
+ const {w}=setup(t);
+ const css=[...w.document.querySelectorAll('style')].map(s=>s.textContent).join(' ');
+ assert.match(css,/#templateBrowserDialog \.tb-grid\{[^}]*grid-auto-rows:max-content/);
+ assert.match(css,/#templateBrowserDialog \.tb-thumb\{[^}]*flex:none/);
+});

@@ -77,6 +77,14 @@ test('new label wizard header drag pins position above the centered layout rule'
   dom.window.close();
 });
 
+test('floating dialog excludes the native window drag region',async()=>{
+  const dom=new JSDOM('<!doctype html><body><dialog class="workspace-floating-window" open><header>Page Setup</header></dialog></body>',{runScripts:'dangerously',pretendToBeVisual:true,url:'http://localhost'}),w=dom.window;
+  w.eval(fs.readFileSync(require.resolve('../gui/modal-windows'),'utf8'));
+  const styles=[...w.document.querySelectorAll('style')].map(node=>node.textContent).join('\n');
+  assert.match(styles,/dialog\.workspace-floating-window,dialog\.workspace-floating-window \*\{-webkit-app-region:no-drag\}/);
+  dom.window.close();
+});
+
 test('every resizable modal pins its footer below a flexible scrolling content area',async()=>{
   const dom=new JSDOM('<!doctype html><body><dialog id="direct" open><header>Direct</header><main></main><footer><button>OK</button></footer></dialog><dialog id="nested" open><form><header>Nested</header><div class="modal-content"><section></section><footer><button>OK</button></footer></div></form></dialog><section id="role" role="dialog"><header>Custom</header><main></main><footer><button>OK</button></footer></section><dialog id="withoutFooter"><header>Tool</header><main></main></dialog></body>',{runScripts:'dangerously',pretendToBeVisual:true,url:'http://localhost'}),w=dom.window;
   w.eval(fs.readFileSync(require.resolve('../gui/modal-windows'),'utf8'));
@@ -156,3 +164,28 @@ test('closed dialogs with pinned footers stay hidden through open and close',asy
 });
 
 test('nested transform dialog escapes blocked ancestor and restores parent on close',()=>{const dom=new JSDOM('<dialog id="parent"><main><dialog id="child"><h3>Prefix and Suffix</h3><textarea></textarea><button>OK</button></dialog></main></dialog>',{runScripts:'dangerously',pretendToBeVisual:true,url:'http://localhost'}),w=dom.window;w.HTMLDialogElement.prototype.show=function(){this.open=true;};w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};w.eval(fs.readFileSync(require.resolve('../gui/modal-windows'),'utf8'));const parent=w.document.getElementById('parent'),child=w.document.getElementById('child');parent.showModal();child.showModal();assert.equal(parent.inert,true);assert.equal(child.parentElement,w.document.body);assert.ok(!child.parentElement.closest('[inert]'));child.querySelector('textarea').focus();assert.equal(w.document.activeElement,child.querySelector('textarea'));child.close();assert.equal(parent.inert,false);dom.window.close();});
+test('Escape closes an open drop-down list first and its window only after that',()=>{
+ const dom=new JSDOM('<dialog><select><option>One</option><option>Two</option></select></dialog>',{runScripts:'dangerously',pretendToBeVisual:true}),w=dom.window;
+ w.Element.prototype.scrollIntoView=()=>{};w.HTMLDialogElement.prototype.show=w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};w.HTMLDialogElement.prototype.close=function(){this.open=false;};
+ w.eval(fs.readFileSync(require.resolve('../gui/modal-windows'),'utf8'));w.eval(fs.readFileSync(require.resolve('../gui/svg-select'),'utf8'));
+ const dialog=w.document.querySelector('dialog'),{button}=w.SvgSelect.enhance(w.document.querySelector('select')),list=()=>w.document.querySelector('.svg-select-list'),escape=()=>w.document.activeElement.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+ dialog.showModal();button.click();assert.ok(list(),'the list is open');
+ escape();assert.deepEqual([!!list(),dialog.open,w.document.activeElement===button],[false,true,true]);
+ escape();assert.equal(dialog.open,false);dom.window.close();
+});
+test('Escape goes to the source menu before closing its floating dialog',()=>{
+ const dom=new JSDOM('<dialog><div role="menu" class="ose-context-menu"><button>Paste</button></div></dialog>',{runScripts:'dangerously',pretendToBeVisual:true}),w=dom.window;
+ w.HTMLDialogElement.prototype.show=function(){this.open=true;};
+ w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};
+ w.eval(fs.readFileSync(require.resolve('../gui/modal-windows'),'utf8'));
+ const dialog=w.document.querySelector('dialog'),menu=dialog.querySelector('[role=menu]');
+ dialog.showModal();
+ const escape=el=>el.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+ menu.addEventListener('keydown',event=>{event.preventDefault();event.stopPropagation();menu.remove();});
+ escape(menu.firstChild);
+ assert.equal(dialog.open,true);
+ assert.equal(menu.isConnected,false);
+ escape(dialog);
+ assert.equal(dialog.open,false);
+ w.close();
+});

@@ -65,11 +65,15 @@
   }
 
   // Resolves true to continue, false to stop. Nothing is shown when no object crosses the edge.
-  function confirmObjectsPastPaper(actionLabel='Save',scope=globalThis){
-    const names=findObjectsPastPaper(scope);
+  function confirmObjectsPastPaper(actionLabel='Save',scope=globalThis,preflight){
+    const names=preflight||findObjectsPastPaper(scope);
     if(!names.length)return Promise.resolve(true);
     if(isOverflowWarningSuppressedForToday(scope))return Promise.resolve(true);
     const doc=scope.document,info=describe(names,actionLabel);
+    if(preflight){
+      info.title='Check the printed label';
+      info.message='Check the printable area and barcode clearances before continuing.';
+    }
     if(!doc?.body||typeof doc.createElement!=='function')return Promise.resolve(true);
     return new Promise(resolve=>{
       const dialog=doc.createElement('dialog');
@@ -86,16 +90,34 @@
       const suppressText=doc.createElement('span');suppressText.textContent=SUPPRESS_CHECKBOX_LABEL;
       suppress.append(suppressCheck,suppressText);
       body.append(title,text,list,suppress);
-      const bar=doc.createElement('div');bar.style.cssText='display:flex;justify-content:flex-end;gap:8px;padding:10px 20px 16px';
-      const back=doc.createElement('button');back.type='button';back.textContent=info.cancelLabel;back.className='primary';
-      const go=doc.createElement('button');go.type='button';go.textContent=info.confirmLabel;
-      for(const button of [back,go])button.style.cssText='padding:6px 14px;border-radius:6px;border:1px solid #d1d5db;background:#fff;cursor:pointer;font:inherit';
-      back.style.cssText+=';background:#16a34a;border-color:#16a34a;color:#fff';
+      const bar=doc.createElement('div');
+      bar.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px;padding:10px 16px 16px';
+      const back=doc.createElement('button');back.type='button';
+      const go=doc.createElement('button');go.type='button';
+      for(const [button,label,key,shortcut] of [[go,info.confirmLabel,'Ctrl+Enter','Control+Enter'],[back,info.cancelLabel,'Enter','Enter']]){
+        const isBack=button===back;
+        button.style.cssText='box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:36px;padding:6px 8px;border-radius:6px;cursor:pointer;font:inherit;white-space:nowrap';
+        button.style.cssText+=isBack?';background:#15803d;border:1px solid #15803d;color:#fff':';background:#fff;border:1px solid #cbd5e1;color:#1f2937';
+        const caption=doc.createElement('span');
+        caption.textContent=label;
+        const hint=doc.createElement('kbd');
+        hint.textContent=key;
+        hint.setAttribute('aria-hidden','true');
+        hint.style.cssText='display:inline-block;flex:none;padding:1px 5px;border:0;border-radius:4px;font:600 11px/1.5 "Segoe UI",system-ui,sans-serif;color:inherit;background:'+(isBack?'rgba(255,255,255,.19)':'#eef2f6');
+        button.setAttribute('aria-keyshortcuts',shortcut);
+        button.append(caption,hint);
+      }
       bar.append(go,back);dialog.append(body,bar);
       let settled=false;
       const finish=value=>{if(settled)return;settled=true;try{dialog.close();}catch(error){}dialog.remove();resolve(value);};
       back.addEventListener('click',()=>finish(false));
       go.addEventListener('click',()=>{if(suppressCheck.checked)suppressOverflowWarningForToday(scope);finish(true);});
+      dialog.addEventListener('keydown',event=>{
+        if(event.key!=='Enter'||event.altKey||event.shiftKey||event.metaKey||event.isComposing||event.keyCode===229)return;
+        event.preventDefault();
+        event.stopPropagation();
+        if(!event.repeat)(event.ctrlKey?go:back).click();
+      },true);
       dialog.addEventListener('cancel',event=>{event.preventDefault();finish(false);});
       doc.body.appendChild(dialog);
       if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');

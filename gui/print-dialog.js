@@ -2,6 +2,7 @@
 (() => {
   function printFieldNames(template){
     const names=new Set(placeholderNames(template));
+    for(const field of template.data_entry_form?.fields||[]){if(field.source)names.add(field.source);}
     for(const id of window.ObjectPropertyValues?.conditionSources?.(template)||[]){
       const config=template.sourceDefinitions?.[id]?.config;
       if(config?.source?.type==='entry'&&config.legacyName)names.add(config.legacyName);
@@ -106,7 +107,7 @@
   const perfIds={staticGraphics:'StaticGraphics',staticObjects:'StaticObjects',allowSerialization:'AllowSerial',variableData:'VariableData',graphicCache:'GraphicCache',templateCache:'TemplateCache',warnFonts:'WarnFonts'};
   window.printPreviewSource=()=>({...source,values:{...source?.values,...Object.fromEntries(Array.from(q('Data').querySelectorAll('[data-print-field]'),input=>[input.dataset.printField,input.value]))}});
   const methodIds={text:'Text',barcode:'Barcode',matrix:'Matrix',line:'Lines',box:'Boxes'};
-  const message=(text,error=false)=>{q('Message').textContent=text;q('Message').dataset.error=String(error);};
+  const message=(text,error=false)=>{q('Message').textContent=error?window.SourceProblems?.plain(text,source)??text:text;q('Message').dataset.error=String(error);};
   // Clean layout: the dialog opens on the printer and the number of copies only. Everything else is one step away in the "More settings" menu.
   const viewTitles={main:'Print',records:'Serialization and records',options:'Options',offset:'Print offset',printer:'Printer details and media',Method:'Object print method',Performance:'Performance',Cache:"Printer's cache"};
   const printPanel=d.querySelector('[data-panel="Print"]'),printerFs=printPanel.querySelector('fieldset'),printerInfoBox=printerFs.querySelector('.pd-printer-info');
@@ -120,6 +121,39 @@
   mainView.append(printerFs.querySelector('label'),ipRow,statusLine,warnLine,q('Copies').closest('label'),moreWrap);
   printPanel.prepend(mainView);
   const printerView=document.createElement('div');printerView.dataset.viewId='printer';printerView.hidden=true;printerView.append(printerInfoBox,mediaSection);printPanel.append(printerView);
+  const liveLabel=document.createElement('label');
+  liveLabel.innerHTML='<input type="checkbox" id="pdLiveStatus"> Live Zebra status (LAN)';
+  printerInfoBox.after(liveLabel);
+  liveLabel.hidden=!window.zebra?.printerHostStatus;
+  const liveStatus=q('LiveStatus');
+  let statusTimer=null;
+  function stopStatus(){
+    clearTimeout(statusTimer);
+    if(liveStatus.checked){
+      liveStatus.checked=false;
+      ++infoGeneration;
+    }
+  }
+  async function pollStatus(){
+    const generation=++infoGeneration;
+    const current=()=>d.open&&liveStatus.checked&&generation===infoGeneration;
+    try{
+      const result=await window.zebra.printerHostStatus(connection());
+      if(!current())return;
+      q('Status').textContent=result.message;
+      if(result.state==='unsupported'){stopStatus();return;}
+    }catch{
+      if(current())q('Status').textContent='Status unavailable';
+    }
+    if(current())statusTimer=setTimeout(pollStatus,3000);
+  }
+  liveStatus.onchange=()=>{
+    clearTimeout(statusTimer);
+    if(!liveStatus.checked){void printerInfo(false);return;}
+    q('Status').textContent='Checking…';
+    void pollStatus();
+  };
+  d.addEventListener('close',stopStatus);
   for(const [sub,id] of [['Quantity','records'],['Options','options'],['Offset','offset']]){const element=printPanel.querySelector('[data-subpanel="'+sub+'"]');element.dataset.viewId=id;element.removeAttribute('data-subpanel');}
   printerFs.remove();printPanel.querySelector('.pd-subtabs')?.remove();
   const menuItems=[['records','Serialization and records'],['options','Options'],['offset','Print offset'],['printer','Printer details and media'],['Method','Object print method'],['Performance','Performance'],['Cache',"Printer's cache"]];
@@ -134,6 +168,10 @@
   for(const button of d.querySelectorAll('button'))button.dataset.qActionStyled='true';
   function showView(name){
     const inPrint=['main','records','options','offset','printer'].includes(name);
+    if(name!=='printer'&&liveStatus.checked){
+      stopStatus();
+      void printerInfo(false);
+    }
     d.dataset.view=name;
     for(const panel of d.querySelectorAll('[data-panel]'))panel.hidden=!(inPrint?panel.dataset.panel==='Print':panel.dataset.panel===name);
     mainView.hidden=name!=='main';
@@ -142,7 +180,7 @@
     moreMenu.hidden=true;overflowMenu.hidden=true;
   }
   viewBar.querySelector('#pdBack').onclick=()=>showView('main');
-  const syncStatus=()=>{const text=q('Status').textContent||'';statusLine.textContent=text&&text!=='—'?text:'';statusLine.dataset.state=/normal|ready|idle|direct/i.test(text)?'ok':text&&text!=='—'?'bad':'';};
+  const syncStatus=()=>{const text=q('Status').textContent||'';statusLine.textContent=text&&text!=='—'?text:'';statusLine.dataset.state=/^(?:normal|ready|idle)(?: ·|$)/i.test(text)?'ok':/^(?:Direct connection|Checking…|Not checked|—)$/.test(text)?'':text?'bad':'';};
   new MutationObserver(syncStatus).observe(q('Status'),{childList:true,characterData:true,subtree:true});syncStatus();
   const syncWarning=()=>{const found=(q('MediaInfo').textContent||'').match(/Warning: .*$/);warnLine.replaceChildren();if(!found){warnLine.hidden=true;return;}warnLine.append(found[0].replace(/^Warning: /,''),' ');const link=document.createElement('button');link.type='button';link.textContent='Printer settings';link.dataset.qActionStyled='true';link.onclick=()=>showView('printer');warnLine.append(link);warnLine.hidden=false;};
   new MutationObserver(syncWarning).observe(q('MediaInfo'),{childList:true,characterData:true,subtree:true});syncWarning();
@@ -158,7 +196,7 @@
     window.SourcePreview?.invalidate();document.dispatchEvent(new Event('source-inputs-ready'));
     message(result.reset?'Serial counters were reset to their start values.':'This label has no remembered serial counters.');
   };
-  function prefs(){return{darkness:jobDarkness,speed:jobSpeed,printOptions:{print_mode:source.print_mode,media_tracking:source.media_tracking,print_orientation:source.print_orientation,mirror:source.mirror,negative:source.negative},copies:Number(q('Copies').value),offsetX:unitToMm(q('OffsetX').value,unit,source.dpi),offsetY:unitToMm(q('OffsetY').value,unit,source.dpi),repeat:q('Repeat').checked,dataEntry:q('DataEntry').checked,save:q('Save').checked,methods:Object.fromEntries(Object.entries(methodIds).map(([k,v])=>[k,q(v).value])),performance:{...Object.fromEntries(Object.entries(perfIds).map(([k,v])=>[k,q(v).checked])),flushPolicy:d.querySelector('[name=pdFlush]:checked').value}};}
+  function prefs(){return{darkness:jobDarkness,speed:jobSpeed,printOptions:{thermal_method:source.thermal_method,snap_printer_dots:source.snap_printer_dots,print_mode:source.print_mode,media_tracking:source.media_tracking,print_orientation:source.print_orientation,mirror:source.mirror,negative:source.negative},copies:Number(q('Copies').value),offsetX:unitToMm(q('OffsetX').value,unit,source.dpi),offsetY:unitToMm(q('OffsetY').value,unit,source.dpi),repeat:q('Repeat').checked,dataEntry:q('DataEntry').checked,save:q('Save').checked,methods:Object.fromEntries(Object.entries(methodIds).map(([k,v])=>[k,q(v).value])),performance:{...Object.fromEntries(Object.entries(perfIds).map(([k,v])=>[k,q(v).checked])),flushPolicy:d.querySelector('[name=pdFlush]:checked').value}};}
   function applyPrefs(saved={}){jobDarkness=saved.darkness??printDarkness;jobSpeed=saved.speed??printSpeed;Object.assign(source,saved.printOptions||{});q('Copies').value=saved.copies||el('copies').value||1;q('OffsetX').value=mmToUnit(saved.offsetX||0,unit,source.dpi);q('OffsetY').value=mmToUnit(saved.offsetY||0,unit,source.dpi);q('Repeat').checked=!!saved.repeat;q('DataEntry').checked=saved.dataEntry!==false;q('Save').checked=saved.save!==false;for(const[k,id]of Object.entries(methodIds))q(id).value=saved.methods?.[k]||(['text','barcode'].includes(k)?'graphic':'auto');for(const[k,id]of Object.entries(perfIds))q(id).checked=saved.performance?.[k]??['allowSerialization','variableData'].includes(k);const f=d.querySelector(`[name=pdFlush][value="${saved.performance?.flushPolicy||'session'}"]`);if(f)f.checked=true;updateInputs();}
   async function savePrefs(){const v=prefs();if(d.querySelector('[name=pdScope]:checked').value==='document'){if(editing){editing.print_settings=v;touchEditor();}}else{settings.printDialogDefaults=v;await window.zebra.saveSettings({printDialogDefaults:v});}el('copies').value=q('Copies').value;}
   function isIpSelected(){const v=q('Printer').value;return v==='__ip'||(v==='__current'&&getConnection().type==='ip');}
@@ -331,7 +369,7 @@
     }
   }
   function connection(){const v=q('Printer').value;if(v==='__ip')return{type:'ip',ip:q('Ip').value.trim(),port:9100};if(v==='__current'){const c=getConnection();return c.type==='ip'?{...c,ip:q('Ip').value.trim()}:c;}return{type:'printer',printer:v};}
-  async function printerInfo(force=false){const generation=++infoGeneration,c=connection();q('Properties').disabled=c.type!=='printer';q('Document').disabled=false;if(c.type!=='printer'){q('Status').textContent='Direct connection';q('Port').textContent=c.ip||c.usb||'—';for(const id of ['Driver','Location','Comment'])q(id).textContent='—';return;}const cached=printerInfoCache.get(c.printer);if(!force&&cached){showPrinterInfo(cached);return;}if(!window.zebra.printerInfo){q('Status').textContent='Not checked';return;}q('Status').textContent='Checking…';if(!cached)for(const id of ['Driver','Port','Location','Comment'])q(id).textContent='—';try{const r=await window.zebra.printerInfo(c.printer);if(r.ok)printerInfoCache.set(c.printer,r);if(generation!==infoGeneration)return;showPrinterInfo(r);}catch(error){if(generation===infoGeneration)showPrinterInfo({ok:false,error:error.message});}}
+  async function printerInfo(force=false){if(liveStatus.checked)return;const generation=++infoGeneration,c=connection();q('Properties').disabled=c.type!=='printer';q('Document').disabled=false;if(c.type!=='printer'){q('Status').textContent='Direct connection';q('Port').textContent=c.ip||c.usb||'—';for(const id of ['Driver','Location','Comment'])q(id).textContent='—';return;}const cached=printerInfoCache.get(c.printer);if(!force&&cached){showPrinterInfo(cached);return;}if(!window.zebra.printerInfo){q('Status').textContent='Not checked';return;}q('Status').textContent='Checking…';if(!cached)for(const id of ['Driver','Port','Location','Comment'])q(id).textContent='—';try{const r=await window.zebra.printerInfo(c.printer);if(r.ok)printerInfoCache.set(c.printer,r);if(generation!==infoGeneration)return;showPrinterInfo(r);}catch(error){if(generation===infoGeneration)showPrinterInfo({ok:false,error:error.message});}}
   function showPrinterInfo(r){q('Status').textContent=r.ok?`${r.status} · ${r.jobs} queued`:r.error;for(const id of ['Driver','Port','Location','Comment'])q(id).textContent=r[id.toLowerCase()]||'—';}
   async function printers(force=false){
     if(busy||printerRefreshing)return;
@@ -349,7 +387,7 @@
     catch(error){message(error.message||String(error),true);}
     finally{printerRefreshing=false;printerControls();}
   }
-  function dataInputs(){entered={};q('Data').replaceChildren();q('SerialField').replaceChildren();let initial={...(source.values||{})};try{initial=window.DataSourceEngine.resolve(source,initial,{recordIndex:0,index:0});}catch(_){}for(const name of fields){const label=document.createElement('label');label.textContent=source.field_meta?.[name]?.label||name.replace(/[_\-.]+/g,' ').trim().replace(/\b\w/g,c=>c.toUpperCase())||'Field';const input=document.createElement('input');input.dataset.printField=name;input.value=initial[name]??'';entered[name]={text:input.value,stored:initial['$qlabel.stored']?.[name]};label.append(input);q('Data').append(label);const option=document.createElement('option');option.value=option.textContent=name;q('SerialField').append(option);}if(!fields.length)q('Data').textContent='This label has no variable data fields.';}
+  function dataInputs(){entered={};q('Data').replaceChildren();q('SerialField').replaceChildren();let initial={...(source.values||{})};try{initial=window.DataSourceEngine.resolve(source,initial,{recordIndex:0,index:0});}catch(_){}for(const name of fields){const label=document.createElement('label');label.textContent=source.data_entry_form?.fields?.find(field=>field.source===name)?.prompt||source.field_meta?.[name]?.label||name.replace(/[_\-.]+/g,' ').trim().replace(/\b\w/g,c=>c.toUpperCase())||'Field';const input=document.createElement('input');input.dataset.printField=name;input.value=initial[name]??'';entered[name]={text:input.value,stored:initial['$qlabel.stored']?.[name]};label.append(input);q('Data').append(label);const option=document.createElement('option');option.value=option.textContent=name;q('SerialField').append(option);}if(!fields.length)q('Data').textContent='This label has no variable data fields.';}
   // A record or a serial number can decide what is printed (Print when) without being printed itself.
   function usesRecords(){const printed=window.PageDesignOptions?.forPrint(source)||source;return window.DataSourceEngine.usesDatabaseRecords(window.ObjectPropertyValues?.withConditionSources(printed)||printed);}
   function hasSourceSerial(){return !!source&&window.DataSourceEngine.hasSerialization(window.ObjectPropertyValues?.withConditionSources(source)||source);}
@@ -440,6 +478,7 @@
     if(forPreview){job.previewMethods=options.methods;job.previewOnly=true;}
     if(!forPreview&&!(forPdf&&large(job)&&window.zebra.printPages)&&Object.values(options.methods).some(v=>v==='graphic')){
       const prepared=await window.zebra.preparePrintJob(job);if(!prepared.ok)throw Error(prepared.error);
+      job.preflight=prepared.preflight;
       if(prepared.printerProfile){settings.printerProfiles={...settings.printerProfiles,[mediaKey()]:prepared.printerProfile};mediaInfo(prepared.printerProfile,'Updated from printer.');}
       const unique=new Map();for(const row of prepared.dataList)unique.set(JSON.stringify(Object.keys(row).sort().map(k=>[k,row[k]])),row);
       // Only the image and barcode elements may be edited during rasterization.
@@ -461,6 +500,7 @@
   q('Stop').onclick=()=>{stopRequested=true;q('Stop').disabled=true;message('Cancelling…');};
   window.zebra?.onPrintPart?.(async part=>{
     if(stopRequested&&busy)return {canceled:true};
+    if(part.sending&&part.preflight?.length&&!(await confirmPreflight(part)))return {canceled:true};
     if(busy){
       q('Stop').hidden=!!part.sending;
       if(part.sending)message('Sending '+part.total+' page(s)…');
@@ -500,7 +540,14 @@
   function lock(value){busy=value;stopRequested=false;q('Stop').hidden=true;q('Stop').disabled=false;for(const b of d.querySelectorAll('footer button'))b.disabled=value;q('X').disabled=value;printerControls();}
   // A value of the database that nobody changed is not saved: as a text in the label it would stand in for the record in a later print.
   function savedValues(values,data){const result={...values,...data};for(const name of Object.keys(window.DatabaseImport.connections.printFields(source)))if(entered[name]&&entered[name].text===data[name])delete result[name];return result;}
-  async function print(test=false){if(busy)return;if(!test&&window.ObjectOverflowWarning&&!(await window.ObjectOverflowWarning.confirmObjectsPastPaper('Print')))return;lock(true);message(test?'Preparing test print…':'Preparing print…');try{const job=await payload(test);if(!job.reportProgress){const prepared=await window.zebra.preparePrintJob(job);if(!prepared.ok)throw Error(prepared.error);}if(q('WarnFonts').checked&&job.template.elements.some(e=>e.type==='text'&&/[^\x00-\x7f]/.test(fillPh(e.text,job.data))))throw Error('This text needs Graphic Output for characters outside the printer font. Select Graphic Output under Object Print Method.');if(!job.reportProgress)message('Sending to printer…');const result=await window.zebra.print(job);if(result.canceled){message(result.reason==='not-zpl'||result.reason==='stopped'?result.error:'File save cancelled.');return;}if(!result.ok)throw Error(result.error);window.SourcePreview?.invalidate();document.dispatchEvent(new Event('source-inputs-ready'));if(!test&&q('Save').checked&&editing){editing.values=savedValues(editing.values,job.data);delete editing.values['$qlabel.stored'];Object.assign(editing,prefs().printOptions);renderEditorValues();touchEditor();await persistEditor();}await savePrefs();if(job.connection.type==='printer'){el('printerSelect').value=job.connection.printer;settings.printer=job.connection.printer;await window.zebra.saveSettings({printer:job.connection.printer});updateConnSummary();}else if(job.connection.type==='ip'&&job.connection.ip){if(el('ipInput'))el('ipInput').value=job.connection.ip;if(el('connType'))el('connType').value='ip';settings.ip=job.connection.ip;settings.connType='ip';await window.zebra.saveSettings({ip:job.connection.ip,connType:'ip'});updateConnSummary?.();}await recordHistory(job,result.count);message(result.toFile?'Saved '+result.count+' page(s) to '+result.path:test?`Test print sent: ${result.count} page.`:`Sent ${result.count} page(s), ${result.labels} label(s) to the printer.`);if(!test&&!q('Repeat').checked)d.close();}catch(e){message(e.message||String(e),true);}finally{lock(false);}}
+  async function confirmPreflight(job,prepared){
+    const issues=job.preflight?.length?job.preflight:prepared?.preflight;
+    if(!issues?.length||!window.ObjectOverflowWarning)return true;
+    const accepted=await window.ObjectOverflowWarning.confirmObjectsPastPaper('Print',window,issues);
+    if(!accepted)message('Print cancelled.');
+    return accepted;
+  }
+  async function print(test=false){if(busy)return;if(!test&&window.ObjectOverflowWarning&&!(await window.ObjectOverflowWarning.confirmObjectsPastPaper('Print')))return;lock(true);message(test?'Preparing test print…':'Preparing print…');try{const job=await payload(test);if(!job.reportProgress){const prepared=await window.zebra.preparePrintJob(job);if(!prepared.ok)throw Error(prepared.error);if(!await confirmPreflight(job,prepared))return;}if(q('WarnFonts').checked&&job.template.elements.some(e=>e.type==='text'&&/[^\x00-\x7f]/.test(fillPh(e.text,job.data))))throw Error('This text needs Graphic Output for characters outside the printer font. Select Graphic Output under Object Print Method.');if(!job.reportProgress)message('Sending to printer…');const result=await window.zebra.print(job);if(result.canceled){message(result.reason==='not-zpl'||result.reason==='stopped'?result.error:'File save cancelled.');return;}if(!result.ok)throw Error(result.error);window.SourcePreview?.invalidate();document.dispatchEvent(new Event('source-inputs-ready'));if(!test&&q('Save').checked&&editing){editing.values=savedValues(editing.values,job.data);delete editing.values['$qlabel.stored'];Object.assign(editing,prefs().printOptions);renderEditorValues();touchEditor();await persistEditor();}await savePrefs();if(job.connection.type==='printer'){el('printerSelect').value=job.connection.printer;settings.printer=job.connection.printer;await window.zebra.saveSettings({printer:job.connection.printer});updateConnSummary();}else if(job.connection.type==='ip'&&job.connection.ip){if(el('ipInput'))el('ipInput').value=job.connection.ip;if(el('connType'))el('connType').value='ip';settings.ip=job.connection.ip;settings.connType='ip';await window.zebra.saveSettings({ip:job.connection.ip,connType:'ip'});updateConnSummary?.();}await recordHistory(job,result.count);message(result.toFile?'Saved '+result.count+' page(s) to '+result.path:test?`Test print sent: ${result.count} page.`:`Sent ${result.count} page(s), ${result.labels} label(s) to the printer.`);if(!test&&!q('Repeat').checked)d.close();}catch(e){message(e.message||String(e),true);}finally{lock(false);}}
   function auxDialog(title,html){aux.innerHTML=`<header><strong></strong><button id="paX">×</button></header><main>${html}</main><footer><button id="paDone">Done</button></footer>`;aux.querySelector('strong').textContent=title;aux.querySelector('#paX').onclick=aux.querySelector('#paDone').onclick=()=>aux.close();if(title==='Document Properties'&&window.PaperPreview)window.PaperPreview.attach(aux,aux.querySelector('main'),()=>source,true);aux.showModal();}
   async function printThroughDriver(){
     if(busy)return;
@@ -525,6 +572,7 @@
         sent=await window.zebra.printPages({job,deviceName:driverQueue,driver:true});
       }else{
       const result=await window.zebra.preparePrintJob(job);if(!result.ok)throw Error(result.error);
+      if(!await confirmPreflight(job,result))return;
       const full={...result,enabledIndices:job.enabledIndices,offsetX:job.offsetX,offsetY:job.offsetY,calibration:null},svgPages=[];let size=null;
       for(let index=0;index<full.count;index++){
         const built=await buildPreviewPage(full,index,(w,h)=>({width:w+'mm',height:h+'mm'}),false,true);
@@ -544,12 +592,13 @@
   q('DriverPrint').onclick=printThroughDriver;
   q('Database').onclick=()=>window.DatabaseSetupUI.open({onComplete:()=>{source=window.DatabaseImport?.connections?.storage?.clone(editing)??JSON.parse(JSON.stringify(editing));fields=printFieldNames(source);csvRows=window.DatabaseImport.connections.effectiveRows(source,{lazy:true});mappings={...window.DatabaseImport.connections.printFields(source)};dataInputs();q('UseRecords').checked=false;q('Range').value='1';updateInputs();}});
   q('Properties').onclick=async()=>{const r=await window.zebra.printerProperties({name:connection().printer});if(!r.ok)message(r.error,true);};
-  q('Document').onclick=()=>{auxDialog('Document Properties','<p id="paSize"></p><label>Darkness (0–30)<input id="paDark" type="number" min="0" max="30" placeholder="Printer default"></label><label>Speed (1–6 ips)<input id="paSpeed" type="number" min="1" max="6" placeholder="Printer default"></label><label>Media<select id="paMedia"><option value="Y">Gap / die-cut</option><option value="N">Continuous</option><option value="M">Black mark</option></select></label><label>Print mode<select id="paMode"><option value="T">Tear-off</option><option value="P">Peel-off</option><option value="C">Cutter</option></select></label><label><input id="paInvert" type="checkbox">Rotate 180°</label><label><input id="paMirror" type="checkbox">Mirror</label><label><input id="paNegative" type="checkbox">Negative</label><button id="paDriver">Windows driver preferences…</button>');const a=id=>aux.querySelector('#pa'+id);a('Size').textContent=`Label: ${source.width_mm} × ${source.height_mm} mm · ${source.dpi} dpi. Paper layout is configured in Page Setup.`;a('Dark').value=jobDarkness;a('Speed').value=jobSpeed;a('Media').value=source.media_tracking||'Y';a('Mode').value=source.print_mode||'T';a('Invert').checked=source.print_orientation==='inverted';a('Mirror').checked=!!source.mirror;a('Negative').checked=!!source.negative;a('Driver').disabled=connection().type!=='printer';a('Driver').onclick=async()=>{const r=await window.zebra.printerProperties({name:connection().printer,preferences:true});if(!r.ok)message(r.error,true);};aux.querySelector('#paDone').onclick=()=>{if(!a('Dark').checkValidity()||!a('Speed').checkValidity()){a('Dark').reportValidity();a('Speed').reportValidity();return;}jobDarkness=a('Dark').value;jobSpeed=a('Speed').value;source.media_tracking=a('Media').value;source.print_mode=a('Mode').value;source.print_orientation=a('Invert').checked?'inverted':'normal';source.mirror=a('Mirror').checked;source.negative=a('Negative').checked;aux.close();};};
+  q('Document').onclick=()=>{auxDialog('Document Properties','<p id="paSize"></p><label>Darkness (0–30)<input id="paDark" type="number" min="0" max="30" placeholder="Printer default"></label><label>Speed (1–6 ips)<input id="paSpeed" type="number" min="1" max="6" placeholder="Printer default"></label><label>Media<select id="paMedia"><option value="Y">Gap / die-cut</option><option value="N">Continuous</option><option value="M">Black mark</option></select></label><label>Thermal print method (ZPL)<select id="paThermal"><option value="">Printer default</option><option value="D">Direct Thermal</option><option value="T">Thermal Transfer</option></select></label><label><input id="paDots" type="checkbox"> Snap to printer dots</label><label>Print mode<select id="paMode"><option value="T">Tear-off</option><option value="P">Peel-off</option><option value="C">Cutter</option></select></label><label><input id="paInvert" type="checkbox">Rotate 180°</label><label><input id="paMirror" type="checkbox">Mirror</label><label><input id="paNegative" type="checkbox">Negative</label><button id="paDriver">Windows driver preferences…</button>');const a=id=>aux.querySelector('#pa'+id);a('Size').textContent=`Label: ${source.width_mm} × ${source.height_mm} mm · ${source.dpi} dpi. Paper layout is configured in Page Setup.`;a('Dark').value=jobDarkness;a('Speed').value=jobSpeed;a('Media').value=source.media_tracking||'Y';a('Thermal').value=source.thermal_method||'';a('Dots').checked=source.snap_printer_dots===true;a('Mode').value=source.print_mode||'T';a('Invert').checked=source.print_orientation==='inverted';a('Mirror').checked=!!source.mirror;a('Negative').checked=!!source.negative;a('Driver').disabled=connection().type!=='printer';a('Driver').onclick=async()=>{const r=await window.zebra.printerProperties({name:connection().printer,preferences:true});if(!r.ok)message(r.error,true);};aux.querySelector('#paDone').onclick=()=>{if(!a('Dark').checkValidity()||!a('Speed').checkValidity()){a('Dark').reportValidity();a('Speed').reportValidity();return;}jobDarkness=a('Dark').value;jobSpeed=a('Speed').value;source.media_tracking=a('Media').value;source.thermal_method=a('Thermal').value;source.snap_printer_dots=a('Dots').checked;source.print_mode=a('Mode').value;source.print_orientation=a('Invert').checked?'inverted':'normal';source.mirror=a('Mirror').checked;source.negative=a('Negative').checked;aux.close();};};
   q('FlushNow').onclick=async()=>{message('Flushing ZebraBar printer cache…');const r=await window.zebra.printerCache({connection:connection(),action:'flush'});message(r.ok?'ZebraBar cache flushed.':r.error,!r.ok);};
   q('Manage').onclick=async()=>{const r=await window.zebra.printerCache({connection:connection(),action:'list'});if(!r.ok){message(r.error,true);return;}auxDialog('Manage Printer Cache','<table><thead><tr><th>Select</th><th>File</th><th>Type</th><th>Bytes</th></tr></thead><tbody></tbody></table><p id="paEmpty"></p><button id="paDelete">Delete selected</button>');aux.querySelector('#paDelete').onclick=async()=>{const names=Array.from(aux.querySelectorAll('tbody input:checked'),input=>input.value);if(!names.length)return;const result=await window.zebra.printerCache({connection:connection(),action:'delete',names});if(!result.ok){message(result.error,true);return;}aux.close();q('Manage').click();};const tbody=aux.querySelector('tbody');for(const entry of r.entries){const row=document.createElement('tr');const selectCell=document.createElement('td'),check=document.createElement('input');check.type='checkbox';check.value=entry.name;selectCell.append(check);row.append(selectCell);for(const key of ['name','type','bytes']){const cell=document.createElement('td');cell.textContent=entry[key];row.append(cell);}tbody.append(row);}aux.querySelector('#paEmpty').textContent=r.entries.length?'Assets tracked in this Q-Label session.':'No printer assets cached in this session.';};
   q('Calibration').onclick=()=>window.openPrintCalibration({connection:connection(),template:source});
   q('Help').onclick=()=>auxDialog('Print Help','<p><b>Print:</b> sends the selected records and copies. <b>Test Print:</b> sends one page using the first record. Each page includes the layout set in Page Setup.</p><p><b>Print to file:</b> saves complete ZPL without sending it to a printer.</p><p><b>Preview:</b> reviews paper size, layout, records, rotation and offsets before printing.</p><p><b>Repeat data entry:</b> keeps this dialog open for the next manually confirmed job.</p><p><b>Cancel queued jobs:</b> removes the selected Windows printer’s queued jobs and cancels its buffered ZPL jobs when Print is pressed.</p><p>Printer Properties opens the Windows driver dialog. Document Properties configures the RAW print job and also provides access to Windows driver preferences. Q-Label sends RAW ZPL; the document’s dimensions, media, speed and darkness control its print output.</p>');
   q('Printer').onchange=async()=>{
+    stopStatus();
     const selected=q('Printer').value;
     ++mediaGeneration;mediaReading=false;syncIpRow();printerReady=isIpSelected()?!!q('Ip').value.trim():!!selected;printerLoading=false;
     selectedMedia();printerControls();void printerInfo(false);
@@ -561,6 +610,7 @@
     if(!selected||selected==='__current'||selected==='__ip')message(isIpSelected()&&!q('Ip').value.trim()?'Enter the printer IP address before printing.':'',isIpSelected()&&!q('Ip').value.trim());
   };
   q('Ip').oninput=()=>{
+    stopStatus();
     if(!isIpSelected())return;
     const ip=q('Ip').value.trim();
     if(el('ipInput'))el('ipInput').value=ip;
@@ -601,7 +651,7 @@
       if(index<job.pageStart||index>=job.pageStart+job.dataList.length){
         const result=await window.zebra.preparePrintJob({...job.pageJob,pageRange:{start:Math.floor(index/32)*32,length:32}});
         if(!result.ok)throw Error(result.error);
-        Object.assign(job,{dataList:result.dataList,previewTemplates:result.previewTemplates,previewIndexes:result.previewIndexes,pageStart:result.pageStart,pageGraphics:new Map()});
+        Object.assign(job,{preflight:result.preflight,dataList:result.dataList,previewTemplates:result.previewTemplates,previewIndexes:result.previewIndexes,pageStart:result.pageStart,pageGraphics:new Map()});
       }
       index-=job.pageStart;
     }
@@ -609,6 +659,10 @@
     const rotation=template.print_orientation==='inverted'?`translate(${w},${h}) rotate(180)`:'',mirror=template.mirror?`translate(${w},0) scale(-1,1)`:'';const size=sizeFor(w,h);return {svg:`<svg viewBox="0 0 ${w} ${h}" width="${size.width}" height="${size.height}" xmlns="http://www.w3.org/2000/svg"><rect width="${w}" height="${h}" fill="${showStockGuides&&page&&template.stock?.type==='die-cut'?'#8b95a5':'white'}"/><g transform="${rotation} ${mirror}" style="${template.negative?'filter:invert(1)':''}"><g transform="translate(${applyPrinterAdjustments?job.offsetX||0:0} ${applyPrinterAdjustments?job.offsetY||0:0}) scale(${applyPrinterAdjustments?(job.calibration?.scaleX||100)/100:1} ${applyPrinterAdjustments?(job.calibration?.scaleY||100)/100:1})">${body}</g></g>${showStockGuides?(window.StockGuides?.printPreview(template)||''):''}</svg>`,w,h,template};
   }
   let previewRenderGeneration=0;async function renderPreview(){if(!previewJob)return;try{const generation=++previewRenderGeneration,job=previewJob,index=pageIndex;const {svg,w,h,template}=await buildPreviewPage(job,index,(w,h)=>{const width=Math.min(p('Sheet').clientWidth-50,(p('Sheet').clientHeight-45)*w/h)*zoom;return {width,height:width*h/w};},true,!!job.registration);if(generation!==previewRenderGeneration||job!==previewJob||!preview.open)return;p('Sheet').innerHTML=svg;p('Page').value=pageIndex+1;p('Count').textContent=' of '+previewJob.count;p('Pages').hidden=previewJob.count<2;p('Zoom').textContent=Math.round(zoom*100)+'%';p('Info').textContent=`${mmToUnit(w,unit,template.dpi)} × ${mmToUnit(h,unit,template.dpi)} ${unit} · ${template.dpi} dpi · ${previewJob.labels} labels`;p('First').disabled=p('Prev').disabled=pageIndex===0;p('Next').disabled=p('Last').disabled=pageIndex===previewJob.count-1;
+    if(job.preflight?.length){
+      p('Info').textContent+=' · '+job.preflight[0];
+      p('Info').title=job.preflight.join('\n');
+    }else p('Info').title='';
     if(previewJob.registration)p('Info').textContent+=` · Expected output with photo alignment (estimate ±${mmToUnit(previewJob.registration.uncertainty_mm,unit,template.dpi)} ${unit}; physical print not yet verified)`;
     }catch(error){p('Sheet').textContent=error.message;}
   }
@@ -647,6 +701,7 @@
   window.openPrintDialog=async()=>{
     if(d.open)return;
     if(!editing)return;
+    const saving=window.saveObjectProperties?.();if(saving){await saving;if(d.open||!editing)return;}
     ++mediaGeneration;mediaReading=false;++infoGeneration;q('Printer').replaceChildren();
     document.getElementById('projectHome')?.setAttribute('hidden','');
     readEditorIntoDraft();source=window.DatabaseImport?.connections?.storage?.clone(editing)??JSON.parse(JSON.stringify(editing));unit=measureUnit();fields=printFieldNames(source);try{csvRows=(source.database_connection?window.DatabaseImport.connections.effectiveRows(source,{lazy:true}):importedRows?.slice()||[]);}catch(error){window.alert(error.message);return;}mappings={...Object.fromEntries(fields.map(name=>[name,name])),...window.DatabaseImport.connections.printFields(source)};q('Title').textContent=`Print [${source.name||'Label'}]`;for(const e of d.querySelectorAll('.pd-unit'))e.textContent=unitSuffix(unit);q('Form').reset();dataInputs();q('UseRecords').checked=false;q('Range').value='1';const scoped=!!source.print_settings;d.querySelector(`[name=pdScope][value="${scoped?'document':'all'}"]`).checked=true;applyPrefs(source.print_settings||settings.printDialogDefaults);q('SerialEnabled').checked=hasSourceSerial();updateInputs();showView('main');message('');d.showModal();/* Enter prints: the dialog opens with focus in Copies, not on the first button (Cancel), so Enter does not close it. */q('Copies')?.focus({preventScroll:true});q('Copies')?.select();await printers();

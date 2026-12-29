@@ -467,8 +467,8 @@ test('Side Edges converts the 2 mm liner in the preview and clears both margins 
   assert.equal(field('SideEdgesYes').checked,true,'Yes is the default Side Edges state');
   assert.equal(field('EdgeWidths').disabled,false);assert.equal(field('EdgeLeft').matches(':disabled'),false);assert.equal(field('EdgeRight').matches(':disabled'),false);
   assert.equal(field('Unit').value,'in','the wizard defaults to inches like BarTender');
-  assert.ok(Math.abs(Number(field('EdgeLeft').value)*25.4-2)<.0001,'the default left edge is 2 mm shown in inches');
-  assert.ok(Math.abs(Number(field('EdgeRight').value)*25.4-2)<.0001,'the default right edge is 2 mm shown in inches');
+  assert.equal(Number(field('EdgeLeft').value),0.08,'the default left edge is shown to two decimals');
+  assert.equal(Number(field('EdgeRight').value),0.08,'the default right edge is shown to two decimals');
   assert.match(dialog.querySelector('.nw-edge-unit')?.textContent||'',/in/i);
   assert.equal(previews.at(-1).section,'Stock','the preview renders the material edges on the Side Edges page');
   assert.ok(Math.abs(previews.at(-1).template.stock.liner_left_mm-2)<.0001);
@@ -536,6 +536,40 @@ test('New Label wizard refreshes printers from listPrinters when the toolbar lis
   assert.equal(field('Printer').value,'ZDesigner ZT411-600dpi ZPL');
   assert.equal(field('DocumentProperties').disabled,false,'property actions enable when a queue is selected');
   assert.equal(field('PrinterProperties').disabled,false);
+  dom.window.close();
+});
+
+test('New Label printer refresh shares slow reads and keeps a newer installed-printers snapshot',async()=>{
+  const {dom,w,field}=wizardHarness(async()=>({dpi:600}));
+  const pending=[];
+  w.zebra.listPrinters=()=>new Promise(resolve=>pending.push(resolve));
+  w.openNewLabelWizard();await tick();field('Next').click();w.dispatchEvent(new w.Event('focus'));
+  assert.equal(pending.length,1,'opening, entering the printer step and focus must share one pending enumeration');
+  const main=w.el('printerSelect'),picker=field('Printer'),selected='Zebra ZT411 (600 dpi)';
+  picker.value=selected;picker.dispatchEvent(new w.Event('change'));
+  const printers=['Default (currently New queue)',selected];
+  w.settings.printer=printers[0];
+  w.WindowsPrinterList.fillPrinterSelect(main,printers,printers[0]);
+  w.document.dispatchEvent(new w.CustomEvent('installed-printers-changed',{detail:{printers}}));
+  pending[0](['Stale queue']);await tick();
+  assert.deepEqual([...picker.options].map(o=>o.value),printers);
+  assert.equal(picker.value,selected,'explicit selection takes priority over the saved system default');
+  assert.deepEqual([...main.options].map(o=>o.value),printers);
+  w.dispatchEvent(new w.Event('focus'));assert.equal(pending.length,2,'a later refresh still runs');
+  pending[1](['Replacement (300 dpi)']);await tick();
+  assert.equal(picker.value,'Replacement (300 dpi)');
+  dom.window.close();
+});
+
+test('New Label closing the wizard discards pending printer results before touching either list',async()=>{
+  const {dom,w,dialog,field}=wizardHarness(async()=>({dpi:600}));
+  let resolvePrinters;
+  w.zebra.listPrinters=()=>new Promise(resolve=>{resolvePrinters=resolve;});
+  w.openNewLabelWizard();await tick();
+  const lists=()=>[w.el('printerSelect'),field('Printer')].map(select=>select.innerHTML);
+  const before=lists();
+  dialog.close();resolvePrinters(['Removed queue']);await tick();
+  assert.deepEqual(lists(),before);
   dom.window.close();
 });
 
@@ -807,7 +841,7 @@ test('a library template keeps its exact label size instead of rounding to a ten
  for(const [widthIn,heightIn] of sizes){
   const {dom,w,dialog,field}=wizardHarness(async()=>({dpi:600}));w.structuredClone=structuredClone;
   w.openTemplateBrowser=async()=>({item:{source:'qlabel',name:'Exact size',width_in:widthIn,height_in:heightIn,elements:[]}});w.openNewLabelWizard();await tick();await tick();field('TemplateLibrary').click();await tick();await tick();
-  assert.equal(Number(field('Width').value),widthIn,`the width field shows ${widthIn}`);assert.equal(Number(field('Height').value),heightIn,`the height field shows ${heightIn}`);
+  assert.equal(Number(field('Width').value),Number(widthIn.toFixed(2)));assert.equal(Number(field('Height').value),Number(heightIn.toFixed(2)));
   await dialog.querySelector('form').onsubmit({preventDefault(){}});await tick();
   const created=w.createdTemplate;assert.ok(created,field('Error').textContent);
   assert.ok(Math.abs(created.width_mm-widthIn*25.4)<1e-6,`width ${created.width_mm} mm is not ${widthIn} in`);
@@ -850,5 +884,18 @@ test('a template that is not one of the Q-Label templates is refused',async()=>{
  assert.match(field('Error').textContent,/only q-label templates/i);
  assert.equal(field('Next').disabled,true,'a refused template cannot continue');
  assert.equal(field('Finish').disabled,true,'a refused template cannot be finished');
+ dom.window.close();
+});
+
+test('Finish from Starting Point preserves the selected library size including both liner edges on the page', async () => {
+ const {dom,w,dialog,field}=wizardHarness(async()=>({dpi:600}));
+ w.structuredClone=structuredClone;
+ w.openTemplateBrowser=async()=>({item:{source:'qlabel',name:'Full 3-inch artwork',width_in:3,height_in:1,elements:[]}});
+ w.openNewLabelWizard();await tick();field('TemplateLibrary').click();await tick();await tick();
+ await dialog.querySelector('form').onsubmit({preventDefault(){}});
+ const tpl=w.createdTemplate,page=tpl.page;
+ assert.ok(Math.abs(tpl.width_mm-76.2)<1e-6);
+ assert.ok(Math.abs(page.width_mm-page.left_mm-page.right_mm-tpl.width_mm)<0.001,JSON.stringify(page));
+ assert.ok(Math.abs(page.height_mm-page.top_mm-page.bottom_mm-tpl.height_mm)<0.001,JSON.stringify(page));
  dom.window.close();
 });

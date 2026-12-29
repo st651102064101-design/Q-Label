@@ -41,15 +41,18 @@
         case 'table':{const rows=source.rows||[],row=source.row==='auto'?Number(context.legacyRecordIndex??context.recordIndex??context.index??0):Number(source.row||0);value=rows[row]?.[source.column]??'';if(form!=='text')value=SourceResolver.cell(form,value,source,source.column,row);if(rows.length&&row>=rows.length)throw Error('Data source '+name+': record '+(row+1)+' is outside the imported table.');break;}
         case 'object':value=objectText(objectOf(template,source),form);break;
         case 'global':value=context.globals?.[source.key||name]??source.value??'';break;
-        case 'job':{const jobApi=(typeof require==='function'?require('./print-job-fields'):globalThis.PrintJobFields);const values=jobApi.buildPrintJobValues(context,template);value=jobApi.lookupJobValue(values,source.key)??'';break;}
+        case 'job':{const jobApi=(typeof require==='function'?require('./print-job-fields'):globalThis.PrintJobFields);const values=jobApi.buildPrintJobValues(context,template);value=jobApi.lookupJobValue(values,source.key)??'';if(jobApi.resolveJobKey(source.key)==='printJobStartTime')value=jobApi.startTimeText(value);break;}
         case 'entry':value=(Object.hasOwn(input,name)?given(name,form):undefined)??template.values?.[name]??source.value??'';break;
         default:value=fill(source.value??'',form);
       }
       const transform=source.transform||'none';if(transform==='upper')value=String(value).toUpperCase();if(transform==='lower')value=String(value).toLowerCase();if(transform==='trim')value=String(value).trim();value=String(source.prefix||'')+value+String(source.suffix||'');}
       visiting.delete(key);done.set(key,value);if(form==='text')data[name]=value;return value;
     }
-    for(const name of Object.keys(sources))if(sources[name]?.type!=='database-missing')field(name);
-    for(const element of template.elements||[]){objectText(element,'text');for(const row of element.table_model?.values||[])for(const cell of row||[])for(const match of String(cell||'').matchAll(/\{\{\s*([\w.\-]+)\s*\}\}/g))field(match[1]);}
+    // The design view draws every object that has its value: one field that was deleted must not take the values of the others away. Everything else, a print first of all, is refused.
+    const separate=context.design&&context.mode!=='print'&&template.dataSourceSchemaVersion===1,failed=[];let unseen;
+    const each=(read,element)=>{try{read();}catch(error){if(!separate)throw error;visiting.clear();reading.clear();if(element&&element.enabled!==false)failed.push({objectId:element.id,message:error.message});else unseen??=error.message;}};
+    for(const name of Object.keys(sources))if(sources[name]?.type!=='database-missing')each(()=>field(name));
+    for(const element of template.elements||[])each(()=>{objectText(element,'text');for(const row of element.table_model?.values||[])for(const cell of row||[])for(const match of String(cell||'').matchAll(/\{\{\s*([\w.\-]+)\s*\}\}/g))field(match[1]);},element);
     if(twoForms){
       // The evaluator below gets the texts of the fields, so it needs their second forms too.
       const stored={};for(const name of [...done.keys()].map(key=>key.slice('text:'.length)))if(!Object.hasOwn(input,name)){const form=field(name,sources[name]?.asShown===true?'also':'was');if(String(form)!==String(data[name]))stored[name]=String(form);}
@@ -59,7 +62,10 @@
       if(!SourceResolver)throw Error('Object data source evaluator is unavailable');
       const evaluated=SourceResolver.evaluateDocument(template,{...context,inputs:{...data,...input,...(data[Types.storedKey]?{[Types.storedKey]:data[Types.storedKey]}:{})}});
       for(const [name,value] of Object.entries(evaluated.namedValues||{}))Object.defineProperty(data,name,{value,enumerable:true,writable:true,configurable:true});
+      for(const {objectId,message} of failed)if(!evaluated.objects[objectId]&&!evaluated.diagnostics.some(d=>d.objectId===objectId))evaluated.diagnostics.push({code:'missing-field',message,objectId,path:[],severity:'error'});
       data['$qlabel.sources']=evaluated;
+      // What no object shows is said in the status line, because printing refuses it too.
+      if(unseen&&!evaluated.diagnostics.length)data['$qlabel.failure']=unseen;
       if(context.mode==='print'&&evaluated.diagnostics.some(d=>d.severity==='error'))throw Error(evaluated.diagnostics.map(d=>d.message).join('\n'));
     }
     // In a label of the old format a barcode, the check for numbers and a barcode that refuses its data read these instead of the text (see object-data.js).

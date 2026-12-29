@@ -1,0 +1,38 @@
+✔ a text with Print when prints only for the records that match (33.6081ms)
+✔ an expression gets all its sources, also in groups and behind Not (3.3939ms)
+✔ every kind of source works that only a condition uses (393.9763ms)
+✔ a serial number that only a condition uses counts the labels and is remembered (4.4328ms)
+✔ only the sources of conditions are added to the data of a record (0.5281ms)
+✔ both forms of an Excel cell reach the condition (2.7699ms)
+✔ a condition that cannot be decided stops the print and names its source (6.8942ms)
+✔ a barcode that is hidden for a record does not stop the job with its data (105.6933ms)
+✔ a hidden 2D code does not stop a label that is printed as one picture (223.3716ms)
+✔ records that differ only in the condition have pages and pictures of their own (2.9471ms)
+✔ all labels of a sheet hide the object (0.7801ms)
+✔ Print preview, PDF and Print via Driver leave out what is not printed (32.3288ms)
+✔ the design view shows the object, the exported SVG only for a record that prints it (3.0131ms)
+✔ a broken condition does not disturb the design view (5.3317ms)
+(node:3096) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ the design prepares its sources again when a condition asks for another one (3.9018ms)
+✔ the Print dialog offers records and serial numbers when only a condition uses them (2.1956ms)
+✔ a job without conditions keeps its data as it was (0.3637ms)
+✔ a database field or a data entry with a name of its own gets the value of each record (177.5676ms)
+✔ Print when compares neighbouring SSCCs as exact integers (3.8982ms)
+✔ quiet zones detect intrusions, not touching edges, for Code128, EAN and QR (8.8231ms)
+✔ snap rounds print copy origins at each resolution and preserves source (11.58ms)
+✔ record errors include name and record, respect print selection and page offsets (4.4465ms)
+✔ thermal method respects default and rejects injected command text (0.5354ms)
+✔ single backfeed for tear-off, none for unsupported and accessory modes (0.3629ms)
+✔ printable sides include rotated geometry and offsets at one dot (0.3229ms)
+✔ an overflow on record 257 can cancel the whole spool before any dispatch (34.1975ms)
+✔ disabled and unbounded text do not trigger guessed text frame warnings (0.6677ms)
+✔ disabled backfeed capability on a manual printer profile suppresses ~JSB (0.7969ms)
+ℹ tests 28
+ℹ suites 0
+ℹ pass 28
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1247.0457

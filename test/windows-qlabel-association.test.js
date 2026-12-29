@@ -11,6 +11,7 @@ test('resolveDocumentIconPath finds the document icon', () => {
   });
   assert.ok(icon);
   assert.equal(fs.existsSync(icon), true);
+  assert.equal(association.resolveDocumentIconPath({}), path.join(__dirname, '../build/qlabel-file-v1458.ico'), 'the design that the user chose is registered');
 });
 
 test('application and document icons are different assets', () => {
@@ -22,11 +23,9 @@ test('application and document icons are different assets', () => {
   const appSvg = fs.readFileSync(path.join(__dirname, '../build/icon.svg'), 'utf8');
   const docSvg = fs.readFileSync(path.join(__dirname, '../build/qlabel-document.svg'), 'utf8');
   assert.match(appSvg, /rx="110"/);
-  assert.match(docSvg, /data-document-icon="label-tag-v1490"/);
-  assert.match(docSvg, /id="tagBody"/);
-  assert.match(docSvg, /rotate\(-10\)/);
-  assert.match(docSvg, /#15803d/);
-  assert.doesNotMatch(docSvg, /v356H72|l108 108|fill="#185c37"/);
+  assert.match(docSvg, /data-document-icon="q-page-v1458"/);
+  assert.match(docSvg, /l108 108v356H72z/);
+  assert.match(docSvg, /fill="#185c37"/);
   assert.doesNotMatch(docSvg, /rx="110"/);
 });
 

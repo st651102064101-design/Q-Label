@@ -10,7 +10,7 @@ test('native Base64 picture follows original shared source changes and keeps eac
  doc.sourceDefinitions.logo.config.value=second;const b=await collectInputs(doc,{mode:'print'});assert.equal(b.sourceBitmaps.picture.bitmap_hex,'40');assert.equal(b.sourceBitmaps.picture.color_image_data,'data:image/png;base64,'+second);assert.equal(doc.elements[0].bitmap_hex,'FF','source artwork never mutates stored original element');
 });
 test('invalid native image data blocks output and never displays stale original artwork',async()=>{
- for(const value of ['not base64!','aGVsbG8=','']){const doc=fixture(value),prepared=await collectInputs(doc,{mode:'print'});assert.match(prepared.sourceErrors.logo,/picture|base64|PNG/i);assert.equal(prepared.sourceBitmaps.picture,undefined);assert.throws(()=>Engine.resolve(doc,{}, {...prepared,mode:'print'}),/picture|base64|PNG/i);}
+ for(const value of ['not base64!','aGVsbG8=','']){const doc=fixture(value),prepared=await collectInputs(doc,{mode:'print'});assert.match(prepared.objectErrors.picture,/picture|base64|PNG/i);assert.equal(prepared.sourceBitmaps.picture,undefined);assert.throws(()=>Engine.resolve(doc,{}, {...prepared,mode:'print'}),/picture|base64|PNG/i);}
  const doc=fixture('');assert.throws(()=>ObjectData.artwork(doc.elements[0],{},true),/picture.*prepared/i);const hidden=ObjectData.artwork(doc.elements[0],{});assert.equal(hidden.color_image_data,undefined);assert.equal(hidden.bitmap_hex,'00');
 });
 test('native picture source preview prepares and invalidates cached artwork when shared source changes',async()=>{
@@ -28,7 +28,7 @@ test('source picture rejects missing source references and unsupported encoding 
  const doc=fixture(encoded([0,0,0,255,255,255,255,255]));doc.elements[0].dataSourceRefs=[];
  await assert.rejects(collectInputs(doc,{mode:'print'}),/picture.*source.*reference/i);
  const other=fixture(encoded([0,0,0,255,255,255,255,255]));other.elements[0].source_picture.encoding='filename';
- const prepared=await collectInputs(other,{mode:'print'});assert.match(prepared.sourceErrors.logo,/encoding/i);assert.equal(prepared.sourceBitmaps.picture,undefined);
+ const prepared=await collectInputs(other,{mode:'print'});assert.match(prepared.objectErrors.picture,/encoding/i);assert.equal(prepared.sourceBitmaps.picture,undefined);
 });
 test('native image decoder rejects excessive dimensions before pixel allocation',()=>{
  const {nativePictureArtwork}=require('../lib/native-source-picture');const bytes=Buffer.from(encoded([0,0,0,255,255,255,255,255]),'base64');bytes.writeUInt32BE(1000000,16);

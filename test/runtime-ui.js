@@ -206,14 +206,42 @@ app.on('browser-window-created',(_event,win)=>{
       await run("document.querySelector('#canvasTextEditor')?.blur();DataEditTool.setActive(false);window.clearEditorObjectSelection()");await selectTextObject();
       await new Promise(r=>setTimeout(r,80));
       await check('object can be selected again after undoing its move',"editorSelection.has(0) && ['previewFrame','canvasTextEditor'].includes(document.activeElement.id)");
-      await run("document.querySelector('#canvasTextEditor')?.blur();DataEditTool.setActive(false);document.getElementById('previewFrame').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:60,clientY:210}));");
+      await run("document.querySelector('#canvasTextEditor')?.blur();DataEditTool.setActive(false);document.getElementById('previewFrame').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:60,clientY:210}));window.dispatchEvent(new PointerEvent('pointerup',{button:0,clientX:60,clientY:210}));");
       await check('clicking outside the white page clears the selected object',"editorSelection.size===0 && editorSel===-1 && !document.querySelector('#previewFrame .sel')");
-      await run("(()=>{const frame=document.getElementById('previewFrame'),menu=document.querySelector('.object-context-menu');frame.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:40,clientY:40}));window.__objectMenuOpened=!!menu&&!menu.hidden;window.__objectMenuNoAutoCommandFocus=!menu.querySelector('button:focus');frame.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,button:0,clientX:70,clientY:70}));window.__objectMenuClosedOnCanvasClick=menu.hidden;})()");
+      await run("(()=>{const frame=document.getElementById('previewFrame'),menu=document.querySelector('.object-context-menu');frame.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:40,clientY:40}));window.__objectMenuOpened=!!menu&&!menu.hidden;window.__objectMenuNoAutoCommandFocus=!menu.querySelector('button:focus');frame.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,button:0,clientX:70,clientY:70}));window.dispatchEvent(new PointerEvent('pointerup',{button:0,clientX:70,clientY:70}));window.__objectMenuClosedOnCanvasClick=menu.hidden;})()");
       await check('object context menu does not auto-focus a command button',"window.__objectMenuNoAutoCommandFocus");
       await check('object context menu closes when clicking elsewhere on the canvas',"window.__objectMenuOpened&&window.__objectMenuClosedOnCanvasClick");
       await run("document.querySelector('#canvasTextEditor')?.blur();DataEditTool.setActive(false);window.clearEditorObjectSelection()");await selectTextObject();
+      await new Promise(r=>setTimeout(r,80));
       await check('canvas object can be selected again after clicking the workspace',"editorSelection.has(0)");
-      await run("document.getElementById('canvasTextEditor')?.blur();document.getElementById('previewFrame').focus();");
+      await check('paragraph alignment stays enabled on selected text in Select mode',"['Align text left','Center text','Align text right'].every(label=>{const button=document.querySelector('#ribbon-home button[aria-label='+JSON.stringify(label)+']');return button&&!button.disabled;})&&!DataEditTool.isActive()");
+      await run(`(()=>{
+        const hit=document.querySelector('#previewFrame .hit[data-hit="0"]');
+        const text=liveOverlay().querySelector('[data-label-element="0"] text');
+        const r=text.getBoundingClientRect();
+        hit.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));
+        const command=[...document.querySelectorAll('.object-context-menu [role=menuitem]')].find(button=>button.querySelector('.ocm-label')?.textContent==='Edit');
+        if(!command)throw Error('Missing Edit command');
+        command.click();
+      })()`);
+      await check('context menu Edit opens inline text without switching tools',"document.activeElement.id==='canvasTextEditor' && !DataEditTool.isActive()");
+      await run('window.__beforeAlign=structuredClone(editing.elements[0])');
+      const alignPositions=await run(`(()=>{
+        const positions=[];
+        const origin=editing.elements[0].x_mm;
+        editing.elements[0].text_box_width_mm=35;
+        for(const [label,value] of [['Align text left','left'],['Center text','center'],['Align text right','right']]){
+          const button=document.querySelector('#ribbon-home button[aria-label="'+label+'"]');
+          if(!button||button.disabled)throw Error(label+' unavailable during editing');
+          button.click();
+          if(editing.elements[0].text_align!==value)throw Error(label+' did not apply');
+          if(editing.elements[0].x_mm!==origin||editing.elements[0].text_box_width_mm!==35)throw Error(label+' changed the text box');
+          positions.push(liveOverlay().querySelector('[data-label-element="0"] text').getBoundingClientRect().left);
+        }return positions;
+      })()`);
+      if(!(alignPositions[0]<alignPositions[1]&&alignPositions[1]<alignPositions[2]))throw Error('Left, center and right did not move the text');
+      console.log('PASS Left, center and right align text inside the fixed box');
+      await run("window.CanvasTextEditor.commit();editing.elements[0]=window.__beforeAlign;delete window.__beforeAlign;renderEditorElements();drawEditorCanvas();document.getElementById('previewFrame').focus();");
       win.webContents.sendInputEvent({type:'keyDown',keyCode:'X',modifiers:['control']});win.webContents.sendInputEvent({type:'keyUp',keyCode:'X',modifiers:['control']});
       await new Promise(r=>setTimeout(r,100));
       await check('Ctrl+X cuts the object selected on canvas',"editing.elements.length===0 && !!elementClipboard?.length");
@@ -223,7 +251,7 @@ app.on('browser-window-created',(_event,win)=>{
       win.webContents.sendInputEvent({type:'keyDown',keyCode:'C',modifiers:['control']});win.webContents.sendInputEvent({type:'keyUp',keyCode:'C',modifiers:['control']});
       await new Promise(r=>setTimeout(r,80));
       await check('Ctrl+C copies the selected canvas object',"elementClipboard?.length===1 && elementClipboard[0].type==='text' && editing.elements.length===1");
-      await run("(()=>{const element=editing.elements[0];element.text='Resize me';element.text_scale_x=1;element.text_scale_y=1;selectElement(0);const handle=document.querySelector('#previewFrame .handle-hit[data-handle=\"0\"][data-anchor=\"se\"]'),r=handle.getBoundingClientRect();window.__textAspect={ratio:element.text_scale_x/element.text_scale_y};const x=r.left+r.width/2,y=r.top+r.height/2;handle.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,shiftKey:true,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,button:0,buttons:1,shiftKey:true,clientX:x+30,clientY:y+16}));window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,button:0,shiftKey:true,clientX:x+30,clientY:y+16}));})()");
+      await run("(()=>{const element=editing.elements[0];element.text='Resize me';element.text_scale_x=1;element.text_scale_y=1;selectElement(0);drawEditorCanvas();const handle=document.querySelector('#previewFrame .handle-hit[data-handle=\"0\"][data-anchor=\"se\"]'),r=handle.getBoundingClientRect();window.__textAspect={ratio:element.text_scale_x/element.text_scale_y};const x=r.left+r.width/2,y=r.top+r.height/2;handle.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,shiftKey:true,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,button:0,buttons:1,shiftKey:true,clientX:x+30,clientY:y+16}));window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,button:0,shiftKey:true,clientX:x+30,clientY:y+16}));})()");
       await new Promise(r=>setTimeout(r,100));
       await check('Shift+dragging a text corner preserves its aspect ratio',"Math.abs(editing.elements[0].text_scale_x/editing.elements[0].text_scale_y-window.__textAspect.ratio)<0.02 && (editing.elements[0].text_scale_x!==1 || editing.elements[0].text_scale_y!==1)");
       await run("(()=>{window.__shiftDrag={x:editing.elements[0].x_mm,y:editing.elements[0].y_mm};const hit=document.querySelector('#previewFrame .hit[data-hit=\\\"0\\\"]'),r=hit.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;hit.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,shiftKey:true,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,button:0,shiftKey:true,buttons:1,clientX:x+12,clientY:y+8}));window.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,button:0,shiftKey:true,buttons:1,clientX:x+40,clientY:y+24}));window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,button:0,shiftKey:true,clientX:x+40,clientY:y+24}));})()");
@@ -379,9 +407,9 @@ app.on('browser-window-created',(_event,win)=>{
           Math.abs(view.width-original.width_mm)<.01 && Math.abs(view.height-original.height_mm)<.01;
       })()`);
       await check('Page Setup close control uses a centered X SVG',"!!document.querySelector('#pageSetupDialog #setupClose [data-icon=\\\"close\\\"]')");
-      await run("document.getElementById('tabShape').click();const shapeType=document.getElementById('shapeType'),shapeBorder=document.getElementById('shapeBorder'),shapeThickness=document.getElementById('shapeThickness');shapeType.value='ellipse';shapeType.dispatchEvent(new Event('change',{bubbles:true}));shapeBorder.checked=true;shapeBorder.dispatchEvent(new Event('change',{bubbles:true}));shapeThickness.value=String(0.6/25.4);shapeThickness.dispatchEvent(new Event('change',{bubbles:true}));");
+      await run("document.getElementById('tabShape').click();const shapeType=document.getElementById('shapeType'),shapeBorder=document.getElementById('shapeBorder'),shapeThickness=document.getElementById('shapeThickness');shapeType.value='ellipse';shapeType.dispatchEvent(new Event('change',{bubbles:true}));shapeBorder.checked=true;shapeBorder.dispatchEvent(new Event('change',{bubbles:true}));shapeThickness.value='0.02';shapeThickness.dispatchEvent(new Event('change',{bubbles:true}));");
       await new Promise(r=>setTimeout(r,200));
-      await check('Shape settings preview the ellipse and convert the border from inches',`editing.label_shape==='ellipse' && editing.print_border===true && Math.abs(editing.border_width_mm-.6)<.001 && !!document.querySelector('#pageSetupDialog .modal-paper-preview [data-label-shape="ellipse"]')`);
+      await check('Shape settings preview the ellipse and convert the border from inches',`editing.label_shape==='ellipse' && editing.print_border===true && Math.abs(editing.border_width_mm-.508)<.001 && !!document.querySelector('#pageSetupDialog .modal-paper-preview [data-label-shape="ellipse"]')`);
       const closePageSetup=()=>run(`(async()=>{
         const d=document.getElementById('pageSetupDialog');
         const done=new Promise(resolve=>d.addEventListener('close',()=>resolve(),{once:true}));

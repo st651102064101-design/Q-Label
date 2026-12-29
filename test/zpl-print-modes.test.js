@@ -11,7 +11,7 @@ test('ZPL preset is the ZT411 600 dpi 76 x 125 mm stock',()=>{
 test('ZPL size boxes convert between mm, cm and inches',()=>{
   const {toUnit,toMm}=require('../gui/zpl-wizard');
   assert.equal(toUnit(75.99,'mm'),'75.99');
-  assert.equal(toUnit(75.99,'cm'),'7.599');
+  assert.equal(toUnit(75.99,'cm'),'7.6','display rounds to two decimal places');
   assert.equal(toUnit(101.6,'in'),'4');
   assert.equal(toMm('7.599','cm'),75.99);
   assert.equal(toMm('4','in'),101.6);

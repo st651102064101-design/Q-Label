@@ -34,21 +34,37 @@ test('paragraph align center centers the text box on the label', () => {
   assert.equal(out.x_mm, 30);
 });
 
+test('paragraph align right uses the rendered width of horizontally stretched text', () => {
+  const label = { width_mm: 80, margin_mm: { left: 2, right: 3 } };
+  const element = { type: 'text', x_mm: 20, text_box_width_mm: 24, text_scale_x: 2 };
+  const aligned = applyTextParagraphAlign(element, label, 'right');
+  assert.equal(aligned.text_box_width_mm, 24);
+  assert.equal(aligned.x_mm + label.margin_mm.left + aligned.text_box_width_mm * 2, 75);
+});
+
 test('formatted text selection keeps layout box width instead of ink-only bounds', () => {
   const source = fs.readFileSync(require.resolve('../gui/renderer.js'), 'utf8');
   assert.match(source, /function textUsesFormattedBox/);
   assert.match(source, /function textSelectionHugsInk\(element\)/);
-  assert.match(source, /center','middle','right','end','justify'\]\.includes\(align\)\)return false/);
+  assert.match(source, /element\.text_fixed_width\|\|\['center','middle','right','end','justify','distributed'\]\.includes\(align\)\)return false/);
   assert.match(source, /function textSelectionFrameVerticalMm\(fontSizeMm,contentY,contentH,symmetricPadMm\)/);
   assert.match(source, /TEXT_FRAME_MIN_HEIGHT_EM=1\.28/);
   assert.match(source, /const frame=textSelectionFrameVerticalMm\(fontMm,ink\.contentY\?\?ink\.y,ink\.contentH\?\?ink\.h,symPad\)/);
-  assert.match(source, /if\(textSelectionHugsInk\(element\)\)inner=\{\.\.\.inner,x:ink\.x,w:Math\.max\(\.1,ink\.w\)/);
+  assert.match(source, /if\(!innerFromPreview\?\.slanted\) inner=\{\.\.\.inner,x:ink\.x,w:Math\.max\(\.1,ink\.w\)/);
   assert.match(source, /return \{\.\.\.box,w:box\.w\+overflowRight,h:Math\.max\(box\.h,ink\.h\)/);
 });
 
-test('formatting toolbar applies paragraph layout when text_align changes', () => {
+test('paragraph controls change the line anchor inside the same object', () => {
   const source = fs.readFileSync(require.resolve('../gui/formatting-toolbar.js'), 'utf8');
-  assert.match(source, /TextParagraphLayout\.applyTextParagraphAlign/);
+  assert.doesNotMatch(source, /TextParagraphLayout\.applyTextParagraphAlign/);
+  const api = preview();
+  for(const [text_align,anchor] of [['left','start'],['center','middle'],['right','end']]){
+    const element={type:'text',text:'Test',font_family:'Arial',text_align,text_box_width_mm:35,x_mm:15,y_mm:12};
+    const svg=api.renderElement(element,203,{},{});
+    assert.ok(svg.includes('text-anchor="'+anchor+'"'));
+    assert.equal(element.x_mm,15);
+    assert.equal(element.text_box_width_mm,35);
+  }
 });
 
 test('right-aligned formatted text anchors to the text box width', () => {

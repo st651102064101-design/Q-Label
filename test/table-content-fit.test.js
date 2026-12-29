@@ -217,6 +217,25 @@ test('table cell editor height follows vertical SVG scale instead of horizontal 
   editor.blur();
 });
 
+test('the cell editor follows the paper in the frame that moves it, not one frame later',async()=>{
+  const w=harness(),element=tableElement({x_mm:2,y_mm:3});w.editing.elements=[element];w.editorSel=0;w.editorSelection=new Set([0]);
+  const paper=w.document.createElement('div');paper.className='canvaswrap';w.el('previewFrame').append(paper);
+  w.liveOverlay().createSVGPoint=()=>({x:0,y:0,matrixTransform(matrix){return{x:this.x*matrix.a+(matrix.e||0),y:this.y*matrix.d+(matrix.f||0)};}});
+  w.TableTools.editCell(0,1,1);
+  const editor=w.document.querySelector('.table-cell-editor'),place=()=>[editor.style.left,editor.style.top,editor.style.width,editor.style.height];
+  assert.deepEqual(place(),['17px','23px','15px','20px'],'the editor opens on its cell');
+  // Zoom and pan write the paper transform in their own animation callback, which runs after the callback of the editor.
+  const movePaper=(scale,x,y)=>new Promise(resolve=>w.requestAnimationFrame(()=>{w.setOverlayMatrix({a:scale,b:0,c:0,d:scale,e:x,f:y});paper.style.transform=`translate3d(${x}px, ${y}px, 0px) scale(${scale})`;resolve();}));
+  await movePaper(3,-7,4);
+  assert.deepEqual(place(),['44px','73px','45px','60px'],'zoom: the editor is on its cell before the frame is painted');
+  await movePaper(3,30,-12);
+  assert.deepEqual(place(),['81px','57px','45px','60px'],'pan: the editor is on its cell before the frame is painted');
+  editor.blur();
+  let reads=0;const matrix=w.liveOverlay().getScreenCTM;w.liveOverlay().getScreenCTM=()=>{reads++;return matrix();};
+  await movePaper(2,0,0);
+  assert.equal(reads,0,'a closed editor no longer follows the paper');
+});
+
 test('active table cell selection geometry follows resized row and column dimensions',()=>{
   const w=harness(),element=tableElement();w.editing.elements=[element];w.editorSel=0;w.editorSelection=new Set([0]);
   w.TableCellSelection.select({r:0,c:0},{});
@@ -250,4 +269,26 @@ test('row contentExtent matches tight single-line text height for autofit',()=>{
   const wrapped={padding:.5,fontSize:3,values:[['one\ntwo','x'],['','']]};
   const multi=TableDesign.contentExtent(wrapped,'rows',0);
   assert.ok(Math.abs(multi-(3*(1+1.2)+1))<.001,`two-line extent got ${multi}`);
+});
+
+test('outer resize reuses measurements only within a gesture and matches a full fit',()=>{
+  const w=harness(),element=tableElement({width_mm:76,height_mm:52});
+  const metrics={columns:[],rows:new Map()};
+  let measurements=0;
+  const width=w.TextMeasure.width;
+  w.TextMeasure.width=(...args)=>{measurements++;return width(...args);};
+  for(const target of [76,44,76,63,44]){
+    element.width_mm=target;
+    const full=structuredClone(element);
+    w.TableTools.ensureContentFits(full);
+    const before=measurements,known=metrics.rows.size;
+    w.TableTools.ensureContentFits(element,metrics);
+    assert.deepEqual(element,full);
+    if(metrics.rows.size===known)assert.equal(measurements,before);
+  }
+  element.table_model.values[0][0]='New text after pointer release';
+  const full=structuredClone(element);
+  w.TableTools.ensureContentFits(full);
+  w.TableTools.ensureContentFits(element,{columns:[],rows:new Map()});
+  assert.deepEqual(element,full);
 });

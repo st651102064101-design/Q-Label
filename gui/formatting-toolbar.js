@@ -12,7 +12,7 @@
     // make the toolbar aim at an old object, which left every text tool disabled.
     if(resolved.length&&window.CanvasHomeTools?.isDataEditIdleForObjectTools?.()&&!(typeof editorSelection!=='undefined'&&editorSelection.size)&&!(typeof editorSel!=='undefined'&&Number.isInteger(editorSel)&&editorSel>=0))resolved=[];
     const textEditor=document.getElementById('canvasTextEditor'),textIndex=textEditor?Number(textEditor.dataset.elementIndex):NaN;
-    if(window.DataEditTool?.isActive?.()&&Number.isInteger(textIndex)&&textIndex>=0&&editing?.elements?.[textIndex]?.type==='text'){
+    if(Number.isInteger(textIndex)&&textIndex>=0&&editing?.elements?.[textIndex]?.type==='text'){
       if(!resolved.length||resolved.includes(textIndex))return [textIndex];
     }
     const barcodeEditor=document.getElementById('canvasBarcodeEditor'),barIndex=barcodeEditor?Number(barcodeEditor.dataset.elementIndex):NaN;
@@ -68,17 +68,18 @@
     return editingTargets()[0]||null;
   }
   function controlApplicable(c,selected){
+    const cellEditor=document.querySelector('.table-cell-editor');
+    if(cellEditor&&cellEditor.selectionStart!==cellEditor.selectionEnd&&['font_family','font_size_pt','bold','italic','underline','strike','stroke_color','fill_color','text_inverse'].includes(c.key))return true;
     if(['line_style','thickness_mm','barcode_fill_scope'].includes(c.key)&&dataEditIdleForObjectTools())return false;
     if(dataEditIdleForObjectTools()&&!selected.length&&c.textOnly&&!['text_wrap','text_auto_fit'].includes(c.key))return true;
     // Select tool: text formatting only works on a text object that is actually selected (or being edited).
     if(c.textOnly&&!selected.length&&!dataEditIdleForObjectTools()&&!document.getElementById('canvasTextEditor')?.isConnected)return false;
-    // Select tool: text tools stay hidden unless the user is typing in a text box (Data Edit or Edit).
-    if(c.textOnly&&window.CanvasHomeTools?.isSelectActive?.()&&!document.getElementById('canvasTextEditor')?.isConnected)return false;
     const cap=c.key;
     if(['text_wrap','text_auto_fit'].includes(c.key))return !!selected.length&&selected.every(item=>supportsControl(item,cap));
     return selected.some(e=>controlAppliesTo(c,e));
   }
   function requiresTextFormatting(c,e){
+    if(e?.type==='text')return false;
     if(['bold','italic','underline','strike','text_inverse'].includes(c.key))return false;
     if(c.key==='text_wrap'||c.key==='text_auto_fit')return false;
     if(linearBarcode(e)||e?.barcode_spec)return false;
@@ -184,6 +185,8 @@
   async function change(key,value,textOnly=true,live=false,formatTableCells=false){
     if(window.TextScriptTools?.format(key==='stroke_color'?'text_color':key==='fill_color'?'text_background':key,value))return;
     if(INLINE_RANGE_KEYS.includes(key)&&applyInlineRangeFormat(key,value,live))return;
+    const cellEditor=document.querySelector('.table-cell-editor'),rangeKey=({bold:'bold',italic:'italic',underline:'underline',strike:'strike',font_family:'font_family',font_size_pt:'font_size_pt',stroke_color:'text_color',fill_color:'text_background',text_inverse:'text_inverse'})[key];
+    if(cellEditor&&cellEditor.selectionStart!==cellEditor.selectionEnd&&rangeKey)return window.TableTools?.formatTextRange(rangeKey,value,false,!live)||false;
     if(!formattingApplyTargets(key,textOnly).length&&targetsNeedTextFormattingSession(key,textOnly))return;
     const draftIdle=!targetIndices().length&&getDataEditIdleDraft();
     if(draftIdle&&(textOnly||['stroke_color','fill_color','text_box_width_mm','text_box_height_mm','line_spacing','vertical_align','text_align'].includes(key))){
@@ -191,8 +194,6 @@
       applyDraftFormatting(key,value);sync();return;
     }
     const retainedCellKeys=[...(window.TableCellSelection?.keys||[])];
-    const cellEditor=document.querySelector('.table-cell-editor'),rangeKey=({bold:'bold',italic:'italic',underline:'underline',strike:'strike',font_family:'font_family',font_size_pt:'font_size_pt',stroke_color:'text_color',fill_color:'text_background',text_inverse:'text_inverse'})[key];
-    if(cellEditor&&cellEditor.selectionStart!==cellEditor.selectionEnd&&rangeKey)return window.TableTools?.formatTextRange(rangeKey,value,false,!live)||false;
     if(!formattingApplyTargets(key,textOnly).length&&!(textOnly?editingTargets().filter(hasText):editingTargets()).length)return;
     const canvasEditor=document.getElementById('canvasTextEditor');
     const preserveCanvasEditor=!!canvasEditor?.isConnected;
@@ -214,11 +215,10 @@
     for(const e of objects){
       const changingTextColor=(key==='stroke_color'||key==='fill_color')&&usesTextColors(e);
       if(hasText(e)&&!changingTextColor){e.font_family ||= 'Arial';e.font_size_pt ||= e.table_model?e.table_model.fontSize*72/25.4:e.type==='text'?Math.max(1,(Number(e.height_mm)||3)*.9*72/25.4):(Number(e.hri_height_mm)||3)*72/25.4;}
-      if(e.type==='text'&&['text_align','text_wrap','text_auto_fit'].includes(key)){const box=dimensions(e);e.text_box_width_mm ||=Math.max(1,box?.w||30);if(key==='text_auto_fit')e.text_box_height_mm ||=Math.max(.1,box?.h||Number(e.height_mm)||3);}
-      if(e.type==='text'&&key==='text_align'&&typeof editing!=='undefined'&&editing&&window.TextParagraphLayout?.applyTextParagraphAlign){
-        const box=dimensions(e);
-        e.text_box_width_mm=Math.max(1,Number(e.text_box_width_mm)||box?.w||window.TextParagraphLayout.innerLabelWidthMm?.(editing)||30);
-        Object.assign(e,window.TextParagraphLayout.applyTextParagraphAlign(e,editing,value,{boxWidth:e.text_box_width_mm,boxHeight:box?.h||Number(e.text_box_height_mm)||Number(e.height_mm)||4}));
+      if(e.type==='text'&&['text_wrap','text_auto_fit'].includes(key)){const box=dimensions(e);e.text_box_width_mm ||=Math.max(1,box?.w||30);if(key==='text_auto_fit')e.text_box_height_mm ||=Math.max(.1,box?.h||Number(e.height_mm)||3);}
+      if(e.type==='text'&&key==='text_align'&&!(Number(e.text_box_width_mm)>0)){
+        const scale=Math.max(.05,Math.min(20,Number(e.text_scale_x)||1));
+        e.text_box_width_mm=Math.max(.1,(dimensions(e)?.w||30)/scale);
       }
       if(e.type==='text'&&key==='vertical_align')e.text_box_height_mm ||=10;
       if(e.type==='text'&&key==='line_style')e.thickness_mm ||= .3;
@@ -338,6 +338,7 @@
         const inline=document.getElementById('canvasTextEditor'),picked=inline?.isConnected?(window.CanvasTextEditor?.getSelectionRange?.()||{start:inline.selectionStart,end:inline.selectionEnd}):null,from=picked&&picked.end>picked.start?picked.start:0,to=picked&&picked.end>picked.start?picked.end:String(target.text??'').length;
         return window.TextRuns.allHave(target.text_runs,target,key,from,to);}return !!target[key];};if(target?.table_model&&['bold','italic','underline','strike','text_wrap','text_auto_fit'].includes(key))toggleFormattingShortcut(key);else change(key,value===undefined?!isActive():value);};row.append(button);controls.push({field:button,key,textOnly:true,value});return button;}
   command('bold','Bold','<b>B</b>');command('italic','Italic','<i>I</i>');command('underline','Underline','<u>U</u>');
+  command('strike','Strikethrough','<s>S</s>').title='Strikethrough (Ctrl+Shift+X)';
   const scriptButtons=[];
   for(const [value,label,html]of [['sub','Subscript','x<sub>2</sub>'],['super','Superscript','x<sup>2</sup>']]){const button=document.createElement('button');button.type='button';button.dataset.textScript=value;button.dataset.textFormat='script';button.setAttribute('aria-label',label);button.title=label;button.innerHTML='<span style="font-family:Georgia,serif;font-size:20px;line-height:1">'+html+'</span>';button.onpointerdown=event=>event.preventDefault();button.onclick=()=>window.TextScriptTools?.toggle(value);row.append(button);scriptButtons.push(button);}
   // In the Select tool, text tools are hidden unless a text box is open for typing (same rule as controlApplicable).
@@ -358,7 +359,7 @@
     readEditorIntoDraft();pushSnapshot();
     for(const object of textTargets()){
       if(object.table_model){const model=object.table_model,keys=clearCellKeys.length?clearCellKeys:model.rows.flatMap((_,r)=>model.columns.map((_,c)=>r+','+c));for(const id of keys){model.cellStyles||={};model.cellStyles[id]={...(model.cellStyles[id]||{}),fontFamily:'Arial',fontSize:11*25.4/72,color:'#111111',bold:false,italic:false,underline:false,strike:false,text_inverse:false,letter_spacing_mm:0,text_opacity:1};if(model.cellTextStyles)delete model.cellTextStyles[id];}window.TableTools?.bake?.(object);continue;}
-      for(const key of ['bold','italic','underline','strike','script','text_color','text_background','text_inverse','text_scale_x','text_scale_y'])delete object[key];
+      for(const key of ['bold','italic','underline','strike','script','text_color','text_background','text_inverse','text_scale_x','text_scale_y','text_width_percent','letter_spacing_mm','line_spacing'])delete object[key];
       object.font_family='Arial';object.font_size_pt=11;
       if(object.table_model){object.table_model.fontSize=11*25.4/72;for(const key of ['bold','italic','underline','strike','text_color','text_background'])delete object.table_model[key];window.TableTools?.bake?.(object);}
     }
@@ -366,9 +367,22 @@
   };
   row.append(clearFormatting);
   const firstRowCount=row.childElementCount;
-  for(const [value,label,icon] of [['left','Align text left','M3 5h18M3 10h12M3 15h18M3 20h12'],['center','Center text','M3 5h18M6 10h12M3 15h18M6 20h12'],['right','Align text right','M3 5h18M9 10h12M3 15h18M9 20h12']])command('text_align',label,`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="${icon}"/></svg>`,value);
-  {const alignLabels=['Align text left','Center text','Align text right'],alignNodes=alignLabels.map(name=>row.querySelector(`button[aria-label="${name}"]`)).filter(Boolean);
-    if(alignNodes.length===3){const alignGroup=document.createElement('span');alignGroup.className='format-align-group';alignGroup.setAttribute('role','group');alignGroup.setAttribute('aria-label','Text alignment');row.insertBefore(alignGroup,alignNodes[0]);alignNodes.forEach(node=>alignGroup.append(node));}}
+  const paragraphButtons=[
+    ['left','Align text left','M3 4H21M3 8H15M3 12H21M3 16H17M3 20H12'],
+    ['center','Center text','M3 4H21M6 8H18M3 12H21M5 16H19M7 20H17'],
+    ['right','Align text right','M3 4H21M9 8H21M3 12H21M7 16H21M12 20H21'],
+    ['justify','Justify text','M3 4H21M3 8H21M3 12H21M3 16H21M3 20H13'],
+    ['distributed','Distribute text','M3 5H21M7 2L3 5L7 8M17 2L21 5L17 8M3 12H21M3 16H21M3 20H21']
+  ];
+  const paragraphGroup=document.createElement('span');
+  paragraphGroup.className='format-align-group';
+  paragraphGroup.setAttribute('role','group');
+  paragraphGroup.setAttribute('aria-label','Paragraph alignment');
+  row.append(paragraphGroup);
+  for(const [value,label,path] of paragraphButtons){
+    command('text_align',label,'<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="'+path+'"/></svg>',value);
+    paragraphGroup.append(row.querySelector('button[aria-label="'+label+'"]'));
+  }
   const lineStyleField=input('line_style','Line style','text',[['solid','Solid'],['dot','Dot'],['dash','Dash'],['erase','Erase']],false);const thicknessField=input('thickness_mm','Line thickness','number',null,false);
   // BarTender-style menus: dash swatches and pt presets. The hidden select stays as the legacy value holder.
   const lineMenusReady=!!(window.LineMenus&&window.LineDash);
@@ -436,8 +450,8 @@
       selectToggle.setAttribute('aria-pressed',String(active));
       selectToggle.classList.toggle('is-active',active);
     }
-    markHidden(clearFormatting,(!textRibbonTargets().length&&!editingTargets().filter(hasText).length)||textToolsHiddenByTool());
     const cellEditor=document.querySelector('.table-cell-editor'),hasCellTextSelection=!!(cellEditor&&cellEditor.selectionStart!==cellEditor.selectionEnd);
+    markHidden(clearFormatting,!hasCellTextSelection&&((!textRibbonTargets().length&&!editingTargets().filter(hasText).length)||textToolsHiddenByTool()));
     const rangeSelection=inlineRangeTarget();
     for(const c of controls){
       const e=ribbonControlElement(c),selected=editingTargets();
@@ -449,7 +463,7 @@
       c.field.closest('label')?.classList.toggle('unavailable-tool',c.field.disabled);
       if(!e||c.field.disabled)continue;
       if(c.field.classList?.contains('format-font-size-step')){c.field.removeAttribute('aria-pressed');c.field.classList.remove('is-active');continue;}
-      if(c.field.tagName==='BUTTON'){let pressed=c.value===undefined?!!e[c.key]:e[c.key]===c.value;if(rangeSelection&&e===rangeSelection.element&&window.TextRuns.BOOLEAN_KEYS.includes(c.key))pressed=window.TextRuns.allHave(rangeSelection.element.text_runs,rangeSelection.element,c.key,rangeSelection.start,rangeSelection.end);else if(c.value===undefined&&e.type==='text'&&e.text_runs?.length&&window.TextRuns?.BOOLEAN_KEYS.includes(c.key))pressed=window.TextRuns.allHave(e.text_runs,e,c.key,0,String(e.text??'').length);if(c.key==='text_align'&&(e===window.__dataEditDraftText||e===window.__dataEditNewTextElement)&&c.value==='left'&&!window.__dataEditAlignChosen)pressed=false;if(c.key==='text_align'&&(linearBarcode(e)||e?.barcode_spec))pressed=(e.hri_align||e.text_align||'left')===c.value;if(e.table_model&&['text_wrap','text_auto_fit'].includes(c.key)){const keys=editorSelection.size<=1?[...(window.TableCellSelection?.keys||[])]:[],fallback=c.key==='text_wrap',states=keys.map(id=>{const [r,col]=id.split(',').map(Number);return !!(window.TableDesign?.cell(e.table_model,r,col)?.[c.key]??e[c.key]??fallback);});pressed=states.length?states.every(Boolean):!!(e[c.key]??fallback);}if(e.table_model&&['bold','italic','underline','strike'].includes(c.key)){const model=e.table_model,keys=[...(window.TableCellSelection?.keys||[])],ids=keys.length?keys:model.rows.flatMap((_,r)=>model.columns.map((_,col)=>r+','+col));pressed=ids.length>0&&ids.every(id=>{const [r,col]=id.split(',').map(Number);return !!window.TableTools?.cellTextAppearance?.(e,model,r,col)[c.key];});}c.field.setAttribute('aria-pressed',String(pressed));c.field.classList.toggle('is-active',pressed);continue;}
+      if(c.field.tagName==='BUTTON'){let pressed=c.value===undefined?!!e[c.key]:(c.key==='text_align'&&e.type==='text'?e.text_align||'left':e[c.key])===c.value;if(rangeSelection&&e===rangeSelection.element&&window.TextRuns.BOOLEAN_KEYS.includes(c.key))pressed=window.TextRuns.allHave(rangeSelection.element.text_runs,rangeSelection.element,c.key,rangeSelection.start,rangeSelection.end);else if(c.value===undefined&&e.type==='text'&&e.text_runs?.length&&window.TextRuns?.BOOLEAN_KEYS.includes(c.key))pressed=window.TextRuns.allHave(e.text_runs,e,c.key,0,String(e.text??'').length);if(c.key==='text_align'&&(e===window.__dataEditDraftText||e===window.__dataEditNewTextElement)&&c.value==='left'&&!window.__dataEditAlignChosen)pressed=false;if(c.key==='text_align'&&(linearBarcode(e)||e?.barcode_spec))pressed=(e.hri_align||e.text_align||'left')===c.value;if(e.table_model&&['text_wrap','text_auto_fit'].includes(c.key)){const keys=editorSelection.size<=1?[...(window.TableCellSelection?.keys||[])]:[],fallback=c.key==='text_wrap',states=keys.map(id=>{const [r,col]=id.split(',').map(Number);return !!(window.TableDesign?.cell(e.table_model,r,col)?.[c.key]??e[c.key]??fallback);});pressed=states.length?states.every(Boolean):!!(e[c.key]??fallback);}if(e.table_model&&['bold','italic','underline','strike'].includes(c.key)){const model=e.table_model,keys=[...(window.TableCellSelection?.keys||[])],ids=keys.length?keys:model.rows.flatMap((_,r)=>model.columns.map((_,col)=>r+','+col));pressed=ids.length>0&&ids.every(id=>{const [r,col]=id.split(',').map(Number);return !!window.TableTools?.cellTextAppearance?.(e,model,r,col)[c.key];});}c.field.setAttribute('aria-pressed',String(pressed));c.field.classList.toggle('is-active',pressed);continue;}
       if(document.activeElement===c.field||hasCellTextSelection&&['font_family','font_size_pt','bold','italic','underline','strike','stroke_color','fill_color','text_inverse'].includes(c.key))continue;
       let key=c.key;
       if(hasCellTextSelection&&(key==='stroke_color'||key==='fill_color')){key=key==='stroke_color'?'text_color':'text_background';const label=key==='text_color'?'Text color':'Text background';c.field.title=label;c.field.setAttribute('aria-label',label);const wrapper=c.field.closest('label');if(wrapper)wrapper.title=label;}

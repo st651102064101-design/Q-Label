@@ -82,7 +82,18 @@
    tabs.classList.toggle('has-overflow',overflows);
    const selected=tabs.children[active()];if(selected){const x=selected.offsetLeft-tabs.offsetLeft;if(x<tabs.scrollLeft)tabs.scrollLeft=x;else if(x+selected.offsetWidth>tabs.scrollLeft+tabs.clientWidth)tabs.scrollLeft=x+selected.offsetWidth-tabs.clientWidth;}
   }
-  function refreshThumbnails(){if(!editing?.template_pages?.length)return;let changed=false;[...tabs.children].forEach((tab,index)=>{const thumb=tab.querySelector('.template-page-thumbnail');if(!thumb||thumb.querySelector('svg'))return;const page=editing.template_pages[index];if(!page)return;thumb.innerHTML=thumbnailMarkup(page);changed=true;});if(changed)layoutTabs();}
+  function refreshThumbnails(){
+    if(!editing?.template_pages?.length)return;
+    let changed=false;
+    [...tabs.children].forEach((tab,index)=>{
+      const thumb=tab.querySelector('.template-page-thumbnail'),page=editing.template_pages[index];
+      // A dynamic barcode can be waiting for its raster on the first draw.
+      // Retry its placeholder once the editor has prepared the artwork.
+      if(!thumb||!page||thumb.querySelector('svg')&&!thumb.querySelector('[data-invalid-bitmap]'))return;
+      changed=updateThumbnail(thumb,page)||changed;
+    });
+    if(changed)layoutTabs();
+  }
  new ResizeObserver(()=>requestAnimationFrame(layoutTabs)).observe(document.getElementById('previewFrame'));
  {const sidebarEl=document.getElementById('insertSidebar');if(sidebarEl)new ResizeObserver(()=>requestAnimationFrame(layoutTabs)).observe(sidebarEl);}
  style.textContent+='.template-page-tabs{touch-action:pan-y;user-select:none;scroll-behavior:auto}.template-page-tabs.has-overflow,.template-page-tabs.has-overflow button{cursor:grab}.template-page-tabs.is-dragging,.template-page-tabs.is-dragging button,.template-page-tabs.is-reordering,.template-page-tabs.is-reordering button{cursor:grabbing}.template-page-tabs .is-page-dragging{opacity:.45}';
@@ -110,15 +121,16 @@
    if(!window.LabelPreview?.renderPreviewSVG)return '';
    const template={...editing,...editing.template_page_settings,...(page.design||{}),name:page.name};
    const data=window.sampleData?.(template)||template.values||{};
-   return window.LabelPreview.renderPreviewSVG(template,data,null,window.qrCache||(typeof qrCache!=='undefined'?qrCache:{}),{designSheet:true,templateThumbnail:true});
+   return window.LabelPreview.renderPreviewSVG(template,data,null,window.qrCache||(typeof qrCache!=='undefined'?qrCache:{}),{designSheet:true,templateThumbnail:true,editorPlaceholders:true});
   }catch(error){console.warn('Could not render template page thumbnail:',error);return '';}
  }
  const lastThumbnail = new WeakMap();
  function updateThumbnail(thumb, page){
   const markup=thumbnailMarkup(page);
-  if(lastThumbnail.get(thumb)===markup&&thumb.firstChild)return;
+  if(lastThumbnail.get(thumb)===markup&&thumb.firstChild)return false;
   thumb.innerHTML=markup;
   lastThumbnail.set(thumb,markup);
+  return true;
  }
  function render(event){
   const wasVisible=!bar.hidden&&filmstripShell.isConnected;

@@ -1,7 +1,7 @@
 {
   "name": "q-label",
-  "version": "1.0.771",
-  "displayVersion": "0.2054",
+  "version": "1.0.785",
+  "displayVersion": "0.2068",
   "description": "Q LABEL label designer and Zebra label printing desktop app.",
   "main": "gui/main.js",
   "type": "commonjs",
@@ -142,7 +142,7 @@
         "ext": "qlabel",
         "name": "QLabel.LabelDocument",
         "description": "Q Label document",
-        "icon": "build/qlabel-file-v1490.ico",
+        "icon": "build/qlabel-file-v1458.ico",
         "role": "Editor"
       }
     ],

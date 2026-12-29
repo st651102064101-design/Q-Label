@@ -116,6 +116,6 @@ test('ribbon project title expands to the available space before Search and upda
 
 test('selection-bound ribbon buttons use the same selection rule as deleteSelectedElement',()=>{
   const source=fs.readFileSync(path.join(__dirname,'../gui/ribbon.js'),'utf8');
-  assert.match(source,/Number\.isInteger\(editorSel\)&&editing\.elements\?\.\[editorSel\]\?1:0/,'a lone editorSel enables Delete object even when the selection set is empty');
+  assert.match(source,/hasDoc\?resolveEditorObjectIndices\(\):\[\]/,'Ribbon uses the same selection resolver as clipboard and Delete');
 });
 test('dev start and gui both use the Q-Label launcher',()=>{const pkg=require('../package.json');assert.equal(pkg.scripts.start,'node scripts/launch-qlabel.js');assert.equal(pkg.scripts.gui,pkg.scripts.start);assert.equal(pkg.scripts.prestart,undefined);assert.equal(pkg.scripts.pregui,undefined);});

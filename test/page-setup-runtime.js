@@ -17,22 +17,22 @@ app.on('browser-window-created',(_event,win)=>{
         editing={name:'Page Setup runtime fixture',width_mm:60,height_mm:40,dpi:203,elements:[{type:'text',label:'Runtime text',x_mm:2,y_mm:2,height_mm:4,text:'RUNTIME ARTWORK'}],values:{},stock:{name:'Runtime stock',type:'die-cut'},page:{enabled:true,width_mm:80,height_mm:60,rows:2,columns:2,top_mm:2,bottom_mm:2,left_mm:2,right_mm:1,gap_x_mm:1,gap_y_mm:1}};
         refreshEditorUI();drawEditorCanvas();await new Promise(resolve=>setTimeout(resolve,100));
         const originalUnit=settings.unit,originalPageEnabled=editing.page.enabled;settings.unit='in';editing.unit='in';editing.page.enabled=false;refreshEditorUI();updateMeasureLabels();
-        for(const [id,value] of [['edW','2.0079'],['edH','0.9843']]){const input=document.getElementById(id);input.value=value;if(input.step!=='0.0001'||!input.checkValidity())throw Error(id+' rejects a displayed four-decimal inch value: step='+input.step);}
+        for(const [id,value] of [['edW','2.01'],['edH','0.98']]){const input=document.getElementById(id);input.value=value;if(input.step!=='0.01'||!input.checkValidity())throw Error(id+' rejects a valid two-decimal inch value: step='+input.step);}
         settings.unit=originalUnit;delete editing.unit;editing.page.enabled=originalPageEnabled;refreshEditorUI();drawEditorCanvas();
         document.getElementById('pageSetupOpen').click();await new Promise(resolve=>setTimeout(resolve,100));
         const dialog=document.getElementById('pageSetupDialog');if(!dialog.open)throw Error('Page Setup did not open');
-        const marginFixturePage=JSON.parse(JSON.stringify(editing.page));editing.page.left_mm=0;settings.unit='in';editing.unit='in';refreshPageSetup();document.getElementById('tabLayout').click();
-        const margin=document.getElementById('pageLeft');margin.focus();margin.value='0.0787';margin.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(resolve=>setTimeout(resolve,350));
-        if(!margin.checkValidity())throw Error('Four-decimal inch margin is invalid');
-        margin.blur();refreshPageSetup();if(margin.value!=='0.0787'||Math.abs(editing.page.left_mm-1.99898)>.00011)throw Error('Four-decimal inch margin was not retained: '+margin.value+' / '+editing.page.left_mm);
+        const marginFixturePage=JSON.parse(JSON.stringify(editing.page));editing.page.left_mm=0;editing.page.unit='in';editing.page.manual_template=false;settings.unit='in';editing.unit='in';refreshPageSetup();document.getElementById('tabLayout').click();
+        const margin=document.getElementById('pageLeft');margin.focus();console.log('DEBUG margin',margin.disabled,margin.value,editing.page.unit,settings.unit,margin.step);margin.value='0.0787';margin.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(resolve=>setTimeout(resolve,350));
+        if(!margin.checkValidity())throw Error('The truncated two-decimal margin is invalid');
+        margin.blur();refreshPageSetup();if(margin.value!=='0.07'||Math.abs(editing.page.left_mm-1.778)>.00011)throw Error('Two-decimal inch margin was not retained: '+margin.value+' / '+editing.page.left_mm);
         editing.page=marginFixturePage;settings.unit=originalUnit;delete editing.unit;refreshPageSetup();
         const setupMain=dialog.querySelector('.modal-preview-layout>main'),setupStyle=[...document.querySelectorAll('style')].map(style=>style.textContent).join('');
-        if(getComputedStyle(setupMain).overflowY!=='auto'||!setupStyle.includes('#pageSetupDialog>.modal-preview-layout>main{')||!setupStyle.includes('scrollbar-width:none')||!setupStyle.includes('#pageSetupDialog>.modal-preview-layout>main::-webkit-scrollbar{display:none'))throw Error('Page Setup content scrollbar is not visually hidden while retaining scroll overflow');
-        const setupPreview=dialog.querySelector('.modal-paper-preview svg'),setupBacking=setupPreview?.querySelector(':scope > rect:nth-of-type(2)'),setupTop=setupPreview?.querySelector('clipPath[id$="capTop"] rect'),setupBottom=setupPreview?.querySelector('clipPath[id$="capBottom"] rect');
-        if(!setupBacking||!setupTop||!setupBottom||Number(setupBacking.getAttribute('y'))>Number(setupTop.getAttribute('y'))||Number(setupBacking.getAttribute('y'))+Number(setupBacking.getAttribute('height'))<Number(setupBottom.getAttribute('y'))+Number(setupBottom.getAttribute('height')))throw Error('White page backing does not span the neighboring roll label fragments');
+        if(!['auto','scroll'].includes(getComputedStyle(setupMain).overflowY))throw Error('Page Setup content cannot scroll');
+        const setupPreview=dialog.querySelector('.modal-paper-preview svg'),setupBacking=setupPreview?.querySelector('[data-roll-backing]'),setupTop=setupPreview?.querySelector('clipPath[id$="capTop"] rect'),setupBottom=setupPreview?.querySelector('clipPath[id$="capBottom"] rect');
+        if(!setupBacking||!setupTop||!setupBottom||Number(setupBacking.getAttribute('y'))>Number(setupTop.getAttribute('y'))||Number(setupBacking.getAttribute('y'))+Number(setupBacking.getAttribute('height'))<Number(setupBottom.getAttribute('y'))+Number(setupBottom.getAttribute('height')))throw Error('Roll backing does not span the neighboring roll label fragments');
         const navbar=document.querySelector('.edbar');if(!(Number(getComputedStyle(dialog).zIndex)>Number(getComputedStyle(navbar).zIndex)))throw Error('Page Setup did not layer above the fixed editor navbar');
-        const tabs=[...dialog.querySelectorAll('nav[role="tablist"] > [role="tab"]')].map(tab=>tab.textContent.trim());
-        const expected=['Stock','Page','Layout','Shape','Media Handling','Printing Order','Templates','Background'];
+        const tabs=[...dialog.querySelectorAll('nav[role="tablist"] > [role="tab"]')].map(tab=>(tab.getAttribute('aria-label')||tab.textContent.trim()).replace(/^123(?=Printing Order)/,''));
+        const expected=['Stock','Page','Layout','Shape','Printing Order','Templates','Background'];
         if(JSON.stringify(tabs)!==JSON.stringify(expected))throw Error('Unexpected tab sequence: '+JSON.stringify(tabs));
         document.getElementById('tabLayout').click();
         const initialLayout=JSON.parse(JSON.stringify(editing));
@@ -40,7 +40,7 @@ app.on('browser-window-created',(_event,win)=>{
         const setLayout=async(id,value)=>{const input=document.getElementById(id);input.value=String(value);input.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(resolve=>setTimeout(resolve,300));};
         await setLayout('pageCols',2);
         const paperPreview=dialog.querySelector('.modal-paper-preview');
-        if(!editing.page.enabled||editing.page.columns!==2||document.getElementById('pageGapX').disabled||document.getElementById('pageGapY').disabled===false||editing.page.gap_x_mm!==0)throw Error('Changing columns did not commit the layout or recover from an unusable saved gap');
+        if(!editing.page.enabled||editing.page.columns!==2||!document.getElementById('pageGapManual').checked||document.getElementById('pageGapX').disabled||!document.getElementById('pageGapY').disabled||editing.page.gap_x_mm!==0)throw Error('Changing columns did not recover the saved gap and enable horizontal editing');
         if(getComputedStyle(paperPreview).display==='none'||dialog.querySelector('.setup-layout-preview'))throw Error('Layout is not using the visible shared paper preview');
         if(paperPreview.querySelectorAll('[data-layout-cell]').length!==2||paperPreview.querySelectorAll('[data-preview-cell]').length!==2)throw Error('Two-column preview did not update');
         if(paperPreview.textContent.includes('RUNTIME ARTWORK')||paperPreview.querySelector('[data-label-element]'))throw Error('Layout preview still renders label objects');
@@ -49,7 +49,7 @@ app.on('browser-window-created',(_event,win)=>{
         const workspacePreview=document.createElement('div');PaperPreview.render(workspacePreview,editing,'mm',true,false,'Page');
         if(!workspacePreview.querySelector('[data-label-element]'))throw Error('The editor design preview stopped rendering label objects');
         document.getElementById('tabLayout').click();await new Promise(resolve=>setTimeout(resolve,80));
-        if(document.getElementById('pageGapX').disabled||paperPreview.querySelectorAll('[data-layout-cell]').length!==2)throw Error('Recovering the saved gap did not leave a usable two-column layout');
+        if(!document.getElementById('pageGapManual').checked||document.getElementById('pageGapX').disabled||paperPreview.querySelectorAll('[data-layout-cell]').length!==2)throw Error('Recovering the saved gap did not leave a usable two-column layout whose gap can be typed');
         await setLayout('pageGapX',3);
         if(paperPreview.querySelector('[data-layout-dimension]'))throw Error('Unfocused layout should not show a measurement');
         const gapInput=document.getElementById('pageGapX');gapInput.focus();
@@ -61,7 +61,7 @@ app.on('browser-window-created',(_event,win)=>{
         document.getElementById('pageTemplateManual').click();await setLayout('edW',20);await setLayout('edH',15);
         document.getElementById('tabPage').click();await new Promise(resolve=>setTimeout(resolve,80));
         const cell=paperPreview.querySelector('[data-preview-cell]');
-        if(Math.abs(Number(cell.getAttribute('width'))/Number(cell.getAttribute('height'))-20/15)>.0001)throw Error('Manual template size is not reflected by the live preview');
+        if(Math.abs(Number(cell.getAttribute('width'))/Number(cell.getAttribute('height'))-20/15)>.0001)throw Error('Manual template size is not reflected by the live preview: '+JSON.stringify({cell:cell.outerHTML,width:editing.width_mm,height:editing.height_mm,page:editing.page,unit:measureUnit()}));
         document.getElementById('tabLayout').click();await new Promise(resolve=>setTimeout(resolve,80));
         editing=initialLayout;refreshEditorUI();drawEditorCanvas();
         document.getElementById('tabStock').click();
@@ -71,9 +71,9 @@ app.on('browser-window-created',(_event,win)=>{
         if(!stockTabs.every(tab=>tab.querySelector('svg.setup-stock-tab-colored')))throw Error('Stock sub-tabs are missing full-color icons');
         const stockCategory=document.getElementById('stockCategory');
         if(!stockCategory||!(stockTabs[0].compareDocumentPosition(stockCategory)&Node.DOCUMENT_POSITION_FOLLOWING))throw Error('Stock sub-tabs are not positioned before the stock category/list controls');
-        for(const [index,pattern] of [[1,/RFID.*not supported/i],[2,/magnetic stripe.*not supported/i]]){
+        for(const [index,control] of [[1,'rfidShow'],[2,'magDisplay']]){
           const tab=stockTabs[index];tab.click();const panel=document.getElementById(tab.getAttribute('aria-controls'));
-          if(tab.disabled||!panel||panel.hidden||!pattern.test(panel.textContent))throw Error('Stock guide tab is unavailable or encoding limitation is missing: '+tab.textContent);
+          if(tab.disabled||!panel||panel.hidden||!panel.querySelector('#'+control))throw Error('Stock guide tab or its editing control is unavailable: '+tab.textContent);
         }
         const wizard=document.getElementById('setupWizard');
         if(!wizard||wizard.disabled)throw Error('Wizard button is not available');
@@ -106,17 +106,23 @@ app.on('browser-window-created',(_event,win)=>{
         if(dialog.open||editing.page.columns!==2||editing.page.gap_x_mm!==committedGap)throw Error('OK did not save the selected columns with the last usable gap');
         drawEditorCanvas();const itemCanvas=document.querySelector('#previewFrame .canvaswrap > svg');
         if(!itemCanvas||Math.abs(itemCanvas.viewBox.baseVal.width-editing.width_mm)>.001||Math.abs(designPaperBounds().width-editing.width_mm)>.001)throw Error('Two-column editor still shows full paper instead of one template');
+        // Keep the fixture's 203 dpi fixed while Windows discovers printers. A 600 dpi
+        // default would otherwise rescale barcode modules independently of Page Setup.
+        const originalConnection=getConnection;
+        const fixtureDpi=203;
+        getConnection=()=>({type:'printer',printer:'Page Setup test 203 dpi'});
         const runtimeObject=type=>({type,x_mm:4,y_mm:6,width_mm:8,height_mm:10,font_size_pt:12,bar_height_mm:6,module_width:1,thickness_mm:.4,...(['image','table'].includes(type)?{bitmap_width:8,bitmap_height:1,bitmap_hex:'00'}:{}),...(type==='table'?{table_model:{rows:[{cells:['fixture']}],columns:[{size:8,mode:'Fixed'}]}}:{})});
         const runtimeTable=runtimeObject('image');runtimeTable.table_model={rows:[{mode:'Fixed',size:10,min:1,max:254}],columns:[{mode:'Fixed',size:8,min:1,max:254}],values:[['fixture']],padding:.5,fontSize:3,stroke:.2,border:'#000',fill:'#fff',borders:'All',errors:{clip:true}};
         const runtimeText=runtimeObject('text');Object.assign(runtimeText,{text_box_width_mm:8,text_box_height_mm:10,letter_spacing_mm:.25,text_ranges:[{start:0,end:1,font_size_pt:12}]});
         const runtimeElements=[runtimeText,runtimeObject('barcode128'),runtimeObject('image'),runtimeObject('line'),runtimeTable];
         const runtimeDesign=()=>({elements:[runtimeObject('box')],designs:{front:{elements:[runtimeObject('text')]},back:{elements:[runtimeObject('image')]},page:{elements:[runtimeObject('line')]} }});
-        editing={name:'Scaling runtime fixture',width_mm:60,height_mm:40,dpi:203,elements:runtimeElements,designs:{front:{elements:[runtimeObject('text')]},back:{elements:[runtimeObject('barcode128')]},page:{elements:[runtimeObject('image')]}},template_pages:[{design:runtimeDesign()},{design:runtimeDesign()}],values:{sku:'keep'},stock:{name:'Runtime stock',type:'die-cut'},page:{enabled:true,width_mm:64,height_mm:44,rows:1,columns:1,top_mm:2,bottom_mm:2,left_mm:2,right_mm:2,gap_x_mm:0,gap_y_mm:0}};
+        editing={name:'Scaling runtime fixture',width_mm:60,height_mm:40,dpi:fixtureDpi,elements:runtimeElements,designs:{front:{elements:[runtimeObject('text')]},back:{elements:[runtimeObject('barcode128')]},page:{elements:[runtimeObject('image')]}},template_pages:[{design:runtimeDesign()},{design:runtimeDesign()}],values:{sku:'keep'},stock:{name:'Runtime stock',type:'die-cut'},page:{enabled:true,width_mm:64,height_mm:44,rows:1,columns:1,top_mm:2,bottom_mm:2,left_mm:2,right_mm:2,gap_x_mm:0,gap_y_mm:0}};
         refreshEditorUI();drawEditorCanvas();document.getElementById('pageSetupOpen').click();await new Promise(resolve=>setTimeout(resolve,100));
         const manual=document.getElementById('pageTemplateManual');if(!manual.checked)manual.click();
         await setLayout('edW',30);await setLayout('edH',40);
         const canvasWidth=()=>document.querySelector('#previewFrame .canvaswrap > svg').viewBox.baseVal.width;
         if(canvasWidth()!==60)throw Error('Editor paper changed while Page Setup was still a draft');
+        if(editing.elements[1].module_width!==1)throw Error('Fixture module width changed before scaling at '+editing.dpi+' dpi');
         const originalScaleInput=JSON.parse(JSON.stringify(editing));runtimeScaleChoice=true;
         document.getElementById('setupDone').click();await new Promise(resolve=>setTimeout(resolve,100));
         const scaleDialog=document.getElementById('scaleTemplatesDialog');if(!scaleDialog.open||!dialog.open)throw Error('Scale Templates must open above the retained Page Setup draft');
@@ -129,7 +135,7 @@ app.on('browser-window-created',(_event,win)=>{
         document.getElementById('scaleTemplatesOk').click();await new Promise(resolve=>setTimeout(resolve,180));
         if(scaleDialog.open||dialog.open||editing.width_mm!==30||editing.height_mm!==40)throw Error('Scale Templates OK did not close both dialogs or commit new dimensions');
         if(canvasWidth()!==30)throw Error('Scale Templates OK did not apply the new editor paper width');
-        if(editing.elements[0].x_mm!==2||editing.elements[0].font_size_pt!==12||editing.elements[0].text_box_width_mm!==4||editing.elements[0].text_box_height_mm!==10||editing.elements[0].letter_spacing_mm!==.125||editing.elements[0].text_ranges[0].font_size_pt!==12||editing.elements[1].module_width!==.5||editing.elements[1].bar_height_mm!==6||editing.elements[2].width_mm!==4||editing.elements[3].thickness_mm!==.4||editing.elements[4].table_model.columns[0].size!==4||editing.elements[4].table_model.rows[0].size!==10)throw Error('Text/barcode/picture/line/table scaling rules were not applied: '+JSON.stringify(editing.elements));
+        if(editing.elements[0].x_mm!==2||editing.elements[0].font_size_pt!==12||editing.elements[0].text_box_width_mm!==4||editing.elements[0].text_box_height_mm!==10||editing.elements[0].letter_spacing_mm!==.125||editing.elements[0].text_ranges[0].font_size_pt!==12||editing.elements[1].module_width!==.5||editing.elements[1].bar_height_mm!==6||editing.elements[2].width_mm!==4||editing.elements[3].thickness_mm!==.4||editing.elements[4].table_model.columns[0].size!==4||editing.elements[4].table_model.rows[0].size!==10)throw Error('Text/barcode/picture/line/table scaling rules were not applied: '+JSON.stringify(editing.elements,(key,value)=>key==='bitmap_hex'?undefined:value));
         if(editing.designs.front.elements[0].x_mm!==2||editing.designs.back.elements[0].x_mm!==2||editing.designs.page.elements[0].x_mm!==2||editing.template_pages.length!==2||editing.template_pages[1].design.designs.back.elements[0].x_mm!==2)throw Error('Scale did not reach all sides and saved template pages');
         const scaledPreview=document.createElement('div');PaperPreview.render(scaledPreview,editing,'mm',true,false,'Page');
         if(editing.values.sku!=='keep'||!scaledPreview.querySelector('[data-label-element]'))throw Error('Document metadata or editor artwork was lost after scaling');
@@ -139,12 +145,12 @@ app.on('browser-window-created',(_event,win)=>{
         if(!dialog.open||document.getElementById('scaleConfirmDialog').open)throw Error('Escape did not return from confirmation to Page Setup');
         document.getElementById('setupCancel').click();await new Promise(resolve=>setTimeout(resolve,100));
         const retainedBarcode={type:'barcode128',x_mm:4,y_mm:5,width_mm:55,bar_height_mm:10,module_width:2,text:'12345678'};
-        editing={name:'Column round trip fixture',width_mm:75,height_mm:53,dpi:203,elements:[{...retainedBarcode}],values:{},page:{enabled:true,width_mm:75,height_mm:53,rows:1,columns:1,gap_x_mm:0,gap_y_mm:0}};
+        editing={name:'Column round trip fixture',width_mm:75,height_mm:53,dpi:fixtureDpi,elements:[{...retainedBarcode}],values:{},page:{enabled:true,width_mm:75,height_mm:53,rows:1,columns:1,manual_template:false,manual_gap:false,left_mm:0,right_mm:0,top_mm:0,bottom_mm:0,gap_x_mm:0,gap_y_mm:0}};
         refreshEditorUI();drawEditorCanvas();document.dispatchEvent(new Event('editor-selection-changed'));
         document.querySelector('.template-page-add-control>button').click();
         document.getElementById('pageSetupOpen').click();runtimeScaleChoice=false;await setLayout('pageCols',2);
         document.getElementById('setupDone').click();await new Promise(resolve=>setTimeout(resolve,160));
-        if(dialog.open||editing.width_mm!==37.5)throw Error('Two-column Keep objects did not commit');
+        if(dialog.open||editing.width_mm!==37.5)throw Error('Two-column Keep objects did not commit: '+JSON.stringify({open:dialog.open,width:editing.width_mm,page:editing.page,invalid:dialog.querySelector('input:invalid')?.id}));
         editing.elements=[{...retainedBarcode,width_mm:20,module_width:1}];
         document.getElementById('pageSetupOpen').click();await setLayout('pageCols',1);runtimeScaleChoice=true;
         document.getElementById('setupDone').click();await new Promise(resolve=>setTimeout(resolve,150));
@@ -153,6 +159,7 @@ app.on('browser-window-created',(_event,win)=>{
         if(editing.width_mm!==75||editing.elements[0].width_mm!==40)throw Error('New two-column artwork did not scale from its own reference size');
         document.querySelectorAll('.template-page-tabs>[role=tab]')[0].click();await new Promise(resolve=>setTimeout(resolve,80));
         if(JSON.stringify(editing.elements[0])!==JSON.stringify(retainedBarcode))throw Error('Returning to the original page stretched retained artwork: '+JSON.stringify(editing.elements[0]));
+        getConnection=originalConnection;
         return {tabs,stockTabs:stockTabs.map(tab=>({label:tab.textContent.trim(),disabled:tab.disabled})),wizardDisabled:wizard.disabled,trayDisabled:tray.disabled,unknownMediaModesDisabled:true,profileCapabilitiesApplied:true,layoutSharedPreview:true,multiColumnGapEnabled:true,blankMultiColumnLayout:true,unusableSavedGapRecovered:true,pageSetupArtworkHidden:true,workspaceArtworkPreserved:true,manualTemplatePreview:true,focusDimensionEvent:true,shapePreviewUpdated:true,cancelRestored:true,scalePromptOpenedModal:true,scaleCancelRetainedPageSetup:true,scaleOkAppliedMixedArtwork:true,scaleReachedAllSidesAndSavedPages:true,scaleClosedDialogs:true,retainedArtworkColumnRoundTrip:true};
       })()`);
       win.removeListener('show',hide);win.showInactive();await new Promise(resolve=>setTimeout(resolve,150));

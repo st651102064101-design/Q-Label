@@ -8,7 +8,7 @@ app.on('browser-window-created',(_event,win)=>{
     try{
       for(let i=0;i<150;i++){if(await win.webContents.executeJavaScript('!appInitializing'))break;await new Promise(resolve=>setTimeout(resolve,100));}
       const result=await win.webContents.executeJavaScript(`(()=>{
-        const home=document.getElementById('ribbon-home'),clipboard=home.querySelector('[data-ribbon-group="clipboard"]'),undo=document.getElementById('undoBtn'),redo=document.getElementById('redoBtn');
+        hideProjectHome();undoStack=[];redoStack=[];updateUndoButtons();const home=document.getElementById('ribbon-home'),clipboard=home.querySelector('[data-ribbon-group="clipboard"]'),undo=document.getElementById('undoBtn'),redo=document.getElementById('redoBtn');
         const history=undo?.closest('.ribbon-group');
         if(!clipboard||!history||!redo)throw Error('Clipboard or History group missing');
         if(!undo.disabled||!redo.disabled)throw Error('Undo and Redo should both be disabled when no history exists');

@@ -3,7 +3,7 @@ const test = require('node:test'), assert = require('node:assert/strict'), fs = 
 const { JSDOM } = require('jsdom');
 
 function harness() {
-  const dom = new JSDOM('<button id="setupWizard" disabled aria-describedby="x">Wizard</button>', { runScripts: 'outside-only' });
+  const dom = new JSDOM('<button id="setupWizard" disabled aria-describedby="x">Wizard</button><div class="row"><input id="pageW"></div>', { runScripts: 'outside-only' });
   const w = dom.window;
   dom.window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
   dom.window.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
@@ -17,6 +17,10 @@ function harness() {
     function refreshEditorUI(){log.push('refreshUI');} function touchEditor(){log.push('touch');}
     function refreshPageSetup(){log.push('refreshSetup');}
   `);
+  const source=fs.readFileSync(path.join(__dirname, '../gui/renderer.js'),'utf8');
+  w.el=id=>w.document.getElementById(id);
+  w.eval(source.slice(source.indexOf('function applyPageLayoutAction('),source.indexOf('function readPageFieldMm('))+
+    source.slice(source.indexOf('function pageLayoutProblem('),source.indexOf('function rejectLayoutEdit(')));
   w.eval(fs.readFileSync(path.join(__dirname, '../gui/page-setup-wizard.js'), 'utf8'));
   return w;
 }
@@ -33,6 +37,7 @@ test('Wizard button is enabled and opens the Page Setup Wizard', () => {
 test('Finish with a predefined stock applies its size, rows, columns and name to the document', () => {
   const w = harness();
   w.document.getElementById('setupWizard').click();
+  w.document.querySelector('[name=pswMode][value=predefined]').click();
   const list = w.document.getElementById('pswStock');
   list.selectedIndex = 1;
   const stock = w.QLabelStockCatalog.getStock(w.document.getElementById('pswCategory').value, list.value);
@@ -82,6 +87,13 @@ test('Custom settings reject a zero item size and leave the document unchanged',
   assert.equal(d.getElementById('pageSetupWizard').hasAttribute('open'), true);
 });
 
+test('Wizard shows two decimals while keeping untouched physical dimensions', () => {
+  const w=harness();w.eval(`measureUnit=()=> 'in'; mmToUnit=v=>Number((v/25.4).toFixed(4)); unitToMm=v=>Number(v)*25.4; editing.width_mm=105.6;editing.height_mm=103.6;`);
+  const d=w.document;d.getElementById('setupWizard').click();d.querySelector('[name=pswMode][value=custom]').checked=true;
+  assert.equal(d.getElementById('pswWidth').value,'4.16');assert.equal(d.getElementById('pswHeight').value,'4.08');
+  d.getElementById('pswFinish').click();assert.equal(w.eval('editing.width_mm'),105.6);assert.equal(w.eval('editing.height_mm'),103.6);
+});
+
 test('Cancel closes the wizard without touching the document', () => {
   const w = harness();
   w.document.getElementById('setupWizard').click();
@@ -108,4 +120,9 @@ test('Fit paper to layout sizes the paper to hold every row, column, margin and 
   assert.equal(page.rows, 2);
   assert.equal(page.columns, 3);
   assert.ok(w.eval('log').includes('snapshot'), 'one undo step is recorded');
+  const status = w.document.getElementById('pageFitPaperStatus');
+  assert.equal(status.getAttribute('role'), 'status');
+  assert.equal(status.textContent, 'Paper size: 70 × 50 mm → 134 × 69 mm.');
+  w.document.getElementById('pageFitPaper').click();
+  assert.equal(status.textContent, 'Paper already fits: 134 × 69 mm.');
 });

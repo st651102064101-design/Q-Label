@@ -29,9 +29,11 @@ async function vectors(job,driver,render,settings,serialStore){
   job={...job,template:require('../lib/database/record-storage').adopt(template),now:job.now??Date.now()};
   const {total}=printPlan(job),fileCache=new Map();
   let start=0,size;
+  const preflight=[];
   async function next(){
     const range={start,length:32};
-    const {dataList,previewTemplates,previewIndexes,count}=await preparePrintJobAsync(job,settings,{serialStore,fileCache,previewOnly:true,range});
+    const {dataList,previewTemplates,previewIndexes,count,preflight:issues}=await preparePrintJobAsync(job,settings,{serialStore,fileCache,previewOnly:true,range});
+    if(driver&&issues?.length&&preflight.length<8)preflight.push(...issues.slice(0,8-preflight.length));
     const reply=await render({start,total,count,vector:true,driver,job:{dataList,previewTemplates:previewTemplates.map(require('../lib/database/record-storage').artwork),previewIndexes,count,
       enabledIndices:job.enabledIndices,offsetX:job.offsetX,offsetY:job.offsetY}});
     if(reply?.canceled)throw Error('Cancelled before sending.');
@@ -45,7 +47,7 @@ async function vectors(job,driver,render,settings,serialStore){
   async function* batches(){
     yield first;
     while(start<total)yield await next();
-    if(!(await render({sending:true,total}))?.ok)throw Error('Cancelled before sending.');
+    if(!(await render({sending:true,total,...(preflight.length?{preflight}:{})}))?.ok)throw Error('Cancelled before sending.');
   }
   return {batches:batches(),width_mm:size.w,height_mm:size.h,expectedPages:total};
 }

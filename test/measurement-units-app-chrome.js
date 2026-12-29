@@ -10,7 +10,17 @@ const assert=require('node:assert/strict'),{launch}=require('./helpers/chrome-ru
   await b.evaluate(`openObjectProperties(0);document.querySelector('#objectProperties [data-property-page="Position"]').click();`);await b.wait(100);
   const position=await b.evaluate(`(()=>{const input=document.querySelector('[name="position.x"]'),s=input?.parentElement.querySelector('.unit-suffix select');if(!s)return {error:'missing position selector'};const before=editing.elements[0].x_mm;s.value='mm';s.dispatchEvent(new Event('change',{bubbles:true}));return {before,after:editing.elements[0].x_mm,display:Number(document.querySelector('[name="position.x"]').value),unit:settings.unit};})()`);
   assert.deepEqual(position,{before:25.4,after:25.4,display:25.4,unit:'mm'});
-  await b.evaluate(`document.querySelector('#objectProperties header button').click();openNewLabelWizard();`);await b.wait(100);
+  // Finish the synthetic document before opening the wizard. Otherwise the
+  // unit change leaves a dirty draft and navigation waits for Save/Discard.
+  await b.evaluate(`new Promise(resolve=>{
+    const dialog=document.querySelector('#objectProperties');
+    dialog.addEventListener('close',()=>resolve(true),{once:true});
+    dialog.querySelector('header [aria-label="Close"]').click();
+  })`);
+  await b.evaluate(`
+    window.finalizeSaveAsCopy({file:'Units.qlabel'});
+    openNewLabelWizard();`);await b.wait(100);
+  assert.equal(await b.evaluate("document.getElementById('newLabelWizard').open"),true);
   const wizard=await b.evaluate(`(()=>{const w=document.getElementById('nwWidth'),s=w?.parentElement.querySelector('.unit-suffix select');if(!s)return {error:'missing wizard selector'};const before=Number(w.value);s.value='in';s.dispatchEvent(new Event('change',{bubbles:true}));return {before,after:Number(w.value),unit:settings.unit};})()`);
   assert.equal(wizard.unit,'in');assert.ok(Math.abs(wizard.before-101.6)<.001);assert.ok(Math.abs(wizard.after-4)<.001);
   assert.deepEqual(b.exceptions,[]);console.log('PASS Page Setup, Properties and wizard unit changes preserve physical dimensions');

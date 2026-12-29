@@ -21,15 +21,14 @@ app.on('browser-window-created', (_event, win) => {
         const frame=document.getElementById('previewFrame');
         const hits=[...frame.querySelectorAll('.hit[data-hit]')];
         if(hits.length<3)throw Error('Expected rendered text, SVG, and table objects');
-        for(let i=0;i<3;i++)hits[i].dispatchEvent(new MouseEvent('dblclick',{bubbles:true,cancelable:true,detail:2,clientX:100+i*5,clientY:100+i*5}));
-        if(document.getElementById('objectProperties').open)throw Error('Double-click opened object Properties');
+        for(let i=0;i<3;i++){const hit=liveOverlay().querySelector('[data-hit="'+i+'"]'),r=hit.getBoundingClientRect();hit.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,cancelable:true,detail:2,clientX:r.left+3,clientY:r.top+3,button:0}));const dialog=document.getElementById('objectProperties');if(i===1&&!dialog.open)throw Error('Shape double click did not open properties');if(dialog.open)dialog.querySelector('header button[aria-label="Close"]').click();}
         if(document.getElementById('tableDialog').open)throw Error('Double-click opened Table Properties');
         if(!document.querySelector('.table-cell-editor'))throw Error('Double-click stopped editing the table cell');
         document.querySelector('.table-cell-editor')?.blur();
         window.openObjectProperties(0);
         if(!document.getElementById('objectProperties').open)throw Error('Explicit Properties command no longer opens the dialog');
         document.getElementById('objectProperties').close();
-        return {objects:['text','shape','table'],doubleClickOpensProperties:false,tableCellEditing:true,explicitProperties:true};
+        return {objects:['text','shape','table'],shapeDoubleClickOpensProperties:true,tableCellEditing:true,explicitProperties:true};
       })()`);
       console.log(JSON.stringify(result));
       app.exit(0);

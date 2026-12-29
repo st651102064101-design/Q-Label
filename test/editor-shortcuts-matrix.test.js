@@ -151,17 +151,48 @@ test('formatting shortcuts stay off while editing on the canvas', () => {
   assert.equal(hotkeys.tryShortcut(ev({ code: 'KeyB', key: 'b', target: canvasEditor }), ctx()), false);
 });
 
-test('resolveEditorObjectIndices falls back to the last focused object', () => {
-  function resolve(state) {
-    const editing = state.editing;
-    const fromSelection = [...state.editorSelection].filter(i => Number.isInteger(i) && editing.elements[i]);
-    if (fromSelection.length) return fromSelection;
-    if (Number.isInteger(state.editorSel) && state.editorSel >= 0 && editing.elements[state.editorSel]) return [state.editorSel];
-    const last = state.__editorLastObjectIndex;
-    if (Number.isInteger(last) && last >= 0 && editing.elements[last]) return [last];
-    return [];
+// Exercise the shipped handlers with isolated document state, including their no-op paths.
+function clipboardFixture(selected,primary=null) {
+  const source=require('node:fs').readFileSync(require.resolve('../gui/renderer.js'),'utf8');
+  const editing={elements:[{type:'image',locked:true},{type:'text',text:'Second'}]};
+  const events=[];
+  const sandbox={editing,editorSel:primary,editorSelection:new Set(selected),
+    elementClipboard:['original'],elementClipboardSources:null,window:{__editorLastObjectIndex:1},
+    document:{dispatchEvent(){events.push('clipboard');}},Event,readEditorIntoDraft(){events.push('read');},
+    pushSnapshot(){events.push('undo');},refreshEditorUI(){},updateUndoButtons(){},touchEditor(){}};
+  for(const name of ['resolveEditorObjectIndices','copySelectedElement','deleteSelectedElement','duplicateSelectedElement']){
+    const start=source.indexOf('function '+name+'(');
+    assert.ok(start>0);
+    require('node:vm').runInNewContext(source.slice(start,source.indexOf('\n}',start)+2),sandbox);
   }
-  const editing = { elements: [{ type: 'text' }, { type: 'text' }] };
-  assert.deepEqual(resolve({ editing, editorSel: null, editorSelection: new Set(), __editorLastObjectIndex: 1 }), [1]);
-  assert.deepEqual(resolve({ editing, editorSel: 0, editorSelection: new Set() }), [0]);
+  return {sandbox,editing,events};
+}
+test('Escape or a preceding Cut clears clipboard action targets even with stale focus',()=>{
+  const {sandbox:s,editing,events}=clipboardFixture([]);
+  assert.equal(s.copySelectedElement(true),false);
+  assert.equal(s.copySelectedElement(false),false);
+  assert.equal(s.duplicateSelectedElement(),false);
+  assert.deepEqual(events,[]);
+  assert.deepEqual(s.elementClipboard,['original']);
+  s.editorSel=1;
+  assert.deepEqual([...s.resolveEditorObjectIndices()],[1]);
+  assert.equal(s.copySelectedElement(true),true);
+  assert.equal(s.copySelectedElement(true),false);
+  assert.equal(editing.elements.length,1);
+  assert.equal(s.elementClipboard[0].text,'Second');
+  assert.deepEqual(events,['read','clipboard','undo']);
+});
+test('Cut and Delete protect locks, including mixed selections',()=>{
+  for(const fn of ['copySelectedElement','deleteSelectedElement']){
+    const {sandbox:s,editing,events}=clipboardFixture([0],0);
+    assert.equal(s[fn](true),false);
+    assert.deepEqual(events,[]);
+    assert.deepEqual(s.elementClipboard,['original']);
+    s.editorSelection.add(1);
+    assert.equal(s[fn](true),true);
+    assert.equal(editing.elements.length,1);
+    assert.equal(editing.elements[0].locked,true);
+    assert.equal(events.filter(x=>x==='undo').length,1);
+    if(fn==='copySelectedElement')assert.equal(s.elementClipboard.length,1);
+  }
 });

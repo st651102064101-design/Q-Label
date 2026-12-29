@@ -12,7 +12,7 @@ app.on('browser-window-created',(_,win)=>win.webContents.once('did-finish-load',
     await new Promise(resolve=>setTimeout(resolve,80));
   };
   try{
-    await run(`(async()=>{while(appInitializing)await new Promise(r=>setTimeout(r,30));hideProjectHome();autoSaveEnabled=false;editing={name:'Type picker fixture',width_mm:60,height_mm:40,dpi:203,elements:[{type:'text',label:'Text 1',text:'123',x_mm:3,y_mm:3,width_mm:40,height_mm:6,font_pt:12}]};editorSel=0;editorSelection=new Set([0]);refreshEditorUI();openObjectProperties(0);const d=document.getElementById('objectProperties');d.querySelector('[data-property-page="Data Sources"]').click();[...d.querySelectorAll('[role=tab]')].find(b=>b.textContent==='Data Type').click();const theme=document.getElementById('ose-modern-theme');if(theme&&!theme.sheet)await new Promise(r=>theme.onload=r);})()`);
+    await run(`(async()=>{while(appInitializing)await new Promise(r=>setTimeout(r,30));hideProjectHome();autoSaveEnabled=false;editing={name:'Type picker fixture',width_mm:60,height_mm:40,dpi:203,elements:[{type:'text',label:'Text 1',text:'123',x_mm:3,y_mm:3,width_mm:40,height_mm:6,font_pt:12}]};editorSel=0;editorSelection=new Set([0]);refreshEditorUI();openObjectProperties(0);const d=document.getElementById('objectProperties');d.querySelector('[data-property-page="Data Sources"]').click();d.querySelector('.ose-list button').click();[...d.querySelectorAll('[role=tab]')].find(b=>b.textContent==='Data Type').click();const theme=document.getElementById('ose-modern-theme');if(theme&&!theme.sheet)await new Promise(r=>theme.onload=r);})()`);
     const trigger='[role="combobox"][aria-label="Data Type"]';
     for(let cycle=0;cycle<3;cycle++){
       await click(trigger);

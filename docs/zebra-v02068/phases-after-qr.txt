@@ -1,0 +1,3 @@
+phase1.cjs exit 0
+test/zebra-design-runtime.js exit 0
+phase3.cjs exit 0

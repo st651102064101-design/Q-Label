@@ -29,7 +29,7 @@ contextBridge.exposeInMainWorld('zebra', {
       throw error;
     }
   },
-  saveTemplateSync: (file, json) => ipcRenderer.sendSync('save-template-sync', { file, json }),
+  saveTemplateSync: (file, json, options) => ipcRenderer.sendSync('save-template-sync', { file, json, createCopy:options?.createCopy }),
   deleteTemplate: (file) => ipcRenderer.invoke('delete-template', file),
   renameTemplate: (file, name) => ipcRenderer.invoke('rename-template', { file, name }),
   duplicateTemplate: (file, name) => ipcRenderer.invoke('duplicate-template', { file, name }),
@@ -38,6 +38,7 @@ contextBridge.exposeInMainWorld('zebra', {
   listPrinters: () => ipcRenderer.invoke('list-printers'),
   printerPaperSources: name => ipcRenderer.invoke('printer-paper-sources',name),
   getInstalledFontFamilies: () => ipcRenderer.invoke('get-installed-font-families'),
+  getWindowsFontDirectory: () => ipcRenderer.invoke('get-windows-font-directory'),
   getPrinterResolution: async name => {
     try{return await ipcRenderer.invoke('get-printer-resolution',name);}
     catch(error){
@@ -51,6 +52,7 @@ contextBridge.exposeInMainWorld('zebra', {
   },
   pickFile: (kind) => ipcRenderer.invoke('pick-file', kind),
   saveFile: (payload) => ipcRenderer.invoke('save-file', payload),
+  chooseImageExport: payload => ipcRenderer.invoke('choose-image-export', payload),
   savePng: (payload) => ipcRenderer.invoke('save-png', payload),
   savePdf: (payload) => ipcRenderer.invoke('save-pdf', payload),
   copyImage: (payload) => ipcRenderer.invoke('copy-image', payload),
@@ -131,6 +133,7 @@ contextBridge.exposeInMainWorld('zebra', {
   printDriver: (payload) => ipcRenderer.invoke('print-driver', payload),
   writeCopiedObjects: (json) => ipcRenderer.sendSync('copied-objects-write', json) === true,
   readCopiedObjects: () => ipcRenderer.sendSync('copied-objects-read'),
+  printerHostStatus: connection => ipcRenderer.invoke('print-host-status', connection),
   printerInfo: (name) => ipcRenderer.invoke('print-printer-info', name),
   printerProperties: (payload) => ipcRenderer.invoke('print-printer-properties', payload),
   printerCache: (payload) => ipcRenderer.invoke('print-cache', payload),

@@ -62,3 +62,23 @@ test('Print, Save and Save As ask first, and the script is loaded with the app',
   assert.match(read('gui/object-overflow-warning.js'), /Do not display this warning again for the remainder of today/);
   assert.match(read('gui/renderer.js'), /window\.getEditingTemplate=\(\)=>editing/);
 });
+
+test('overflow warning displays shortcuts and routes them through the same buttons',async()=>{
+  const {JSDOM}=require('jsdom');
+  for(const [action,ctrlKey,expected] of [['Save',false,false],['Save',true,true],['Print',true,true]]){
+    const dom=new JSDOM('',{url:'https://example.test'});
+    const scope={...fakeScope([{type:'text',label:'A'}],[{index:0,x:55,y:0,w:10,h:4}]),document:dom.window.document};
+    const answer=Warning.confirmObjectsPastPaper(action,scope);
+    const dialog=scope.document.querySelector('dialog'),[go,back]=dialog.querySelectorAll('button');
+    assert.equal(go.getAttribute('aria-keyshortcuts'),'Control+Enter');
+    assert.equal(go.querySelector('kbd').textContent,'Ctrl+Enter');
+    assert.equal(back.querySelector('kbd').textContent,'Enter');
+    const key=(options)=>back.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true,...options}));
+    key({ctrlKey:true,repeat:true});key({ctrlKey:true,isComposing:true});
+    assert.equal(dialog.isConnected,true,'IME and keyboard repeat cannot confirm');
+    assert.equal(key({ctrlKey}),false,'keyboard default action is consumed in the modal');
+    assert.equal(await answer,expected);
+    assert.equal(dialog.isConnected,false);
+    dom.window.close();
+  }
+});

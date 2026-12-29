@@ -18,15 +18,20 @@ app.whenReady().then(async()=>{
    DataSourceEngine:{hasSerialization:()=>false,usesDatabaseRecords:()=>false},DatabaseImport:{connections:{printFields:()=>({})}},updateConnSummary(){},touchEditor(){},renderEditorValues(){},persistEditor:async()=>{},
    pickerReads:[],pickerSaves:[],
    zebra:{listPrinters:async()=>['First Zebra','Second Zebra'],printerInfo:async name=>({ok:true,status:'Normal',jobs:0,driver:'Driver '+name,port:'Port '+name}),saveSettings:()=>new Promise(resolve=>window.pickerSaves.push(resolve)),printerMediaProfile:request=>new Promise(resolve=>window.pickerReads.push({request,resolve}))}
-  });`);
+  });void 0;`);
   await run(fs.readFileSync(path.join(__dirname,'../gui/print-dialog.js'),'utf8'));
   await run('window.prefetchPrintPrinterInfo().then(()=>window.openPrintDialog())');
+  await click('pdMore');
+  await run("[...document.querySelectorAll('#pdMoreMenu button')].find(b=>b.textContent==='Printer details and media').click()");
   await click('pdReadMedia');
   assert.equal(await run('document.getElementById("pdPrinter").disabled'),false);
+  await click('pdBack');win.webContents.focus();
   await run('document.getElementById("pdPrinter").focus()');
-  win.webContents.sendInputEvent({type:'keyDown',keyCode:'End'});win.webContents.sendInputEvent({type:'keyUp',keyCode:'End'});await pause();
+  win.webContents.sendInputEvent({type:'keyDown',keyCode:'Down'});win.webContents.sendInputEvent({type:'keyUp',keyCode:'Down'});await pause();
   assert.equal(await run('document.getElementById("pdPrinter").value'),'Second Zebra','keyboard selection changes the printer');
   assert.equal(await run('document.getElementById("pdDriver").textContent'),'Driver Second Zebra','driver updates before the pending settings save');
+  await click('pdMore');
+  await run("[...document.querySelectorAll('#pdMoreMenu button')].find(b=>b.textContent==='Printer details and media').click()");
   await click('pdReadMedia');
   assert.equal(await run('window.pickerReads.length'),2);
   await run('window.pickerReads[0].resolve({ok:true,profile:{length_dots:100,dots_per_mm:8,read_at:new Date().toISOString()}})');await pause();

@@ -145,8 +145,9 @@
     return validate(syncCaches(bindObjectTokens(stabilizeLegacyObjectReferences(document),allocate)));
   }
   // Labels without a schema version look for {{field}} in texts only. A barcode from "Choose a barcode" is a picture that has to be encoded
-  // again for every record, which only the source model does: a label that holds a field in one is converted.
-  function needsSources(document){return !!document&&document.dataSourceSchemaVersion==null&&elements(document).some(element=>/\{\{\s*[\w.\-]+\s*\}\}/.test(String(element.barcode_spec?.text??'')));}
+  // again for every record, which only the source model does: a label that holds a field in one is converted. So is a label that lost the
+  // connection of a field, because only the source model keeps the values of the other objects then.
+  function needsSources(document){return !!document&&document.dataSourceSchemaVersion==null&&(Object.values(document.data_sources||{}).some(source=>source?.type==='database-missing')||elements(document).some(element=>/\{\{\s*[\w.\-]+\s*\}\}/.test(String(element.barcode_spec?.text??''))));}
   // Converts the document itself and keeps its element objects, because the editor holds on to them. Returns true when it changed something.
   function adoptSources(document,options){
     if(!needsSources(document))return false;
@@ -228,6 +229,14 @@
     for(const source of renamed)source.name=renames[source.name];
     return syncCaches(document);
   }
+  // The data sources that a Suppression step compares with: its field, the names in its expression and those of an imported condition.
+  function suppressionSources(transform,definitions={}){
+    const byName=new Map(Object.values(definitions).filter(source=>source.name).map(source=>[source.name,source.id])),found=new Set(),add=(id,name)=>{const at=own(definitions,id)?id:byName.get(name);if(at)found.add(at);};
+    add('',transform.source);
+    for(const match of String(transform.expression??'').matchAll(/"(?:[^"]|"")*"|\{\{([^}]+)\}\}|\[([^\]]+)\]/g))add('',(match[1]??match[2]??'').trim());
+    const visit=node=>{if(!node||typeof node!=='object')return;add(node.definitionId,node.source);for(const child of [node.child,node.left,node.right])visit(child);};visit(transform.condition);
+    return [...found];
+  }
   // The data fields that something on the label needs: texts, barcodes and table cells of all pages and sides, print conditions, other fields and named sources.
   function usedFields(document){
     const definitions=document.sourceDefinitions||{},used=new Set(),seen=new Set(),named=new Map(Object.values(definitions).filter(source=>source.name).map(source=>[source.name,source]));
@@ -283,7 +292,8 @@
       if(copy.name){const base=copy.name;let suffix=1;while(names.has(copy.name))copy.name=base+' ('+suffix+++')';names.add(copy.name);}
       Object.defineProperty(definitions,next,{value:copy,enumerable:true,writable:true,configurable:true});cloned.set(id,next);
       if(copy.kind==='object'&&ids.has(copy.config?.objectId))copy.config.objectId=ids.get(copy.config.objectId);
-      if(copy.kind==='named')copy.config.definitionId=copyDefinition(copy.config.definitionId);
+      // A link without a data source (not chosen yet, or deleted) stays as it is.
+      if(copy.kind==='named'&&own(originals,copy.config?.definitionId))copy.config.definitionId=copyDefinition(copy.config.definitionId);
       return next;
     }
     for(const element of copies)if(element.dataSourceRefs)element.dataSourceRefs=element.dataSourceRefs.map(copyDefinition);
@@ -302,6 +312,7 @@
     for(const [id,source]of Object.entries(definitions))if(source.name&&!used.has(id)&&(!autoOnly||source.autoAssignedName&&source.kind==='embedded')){removed.push(id);delete definitions[id];if(source.name){delete document.data_sources?.[source.name];delete document.values?.[source.name];}if(source.config?.legacyName)delete document.data_sources?.[source.config.legacyName];}
     return removed;
   }
+  const oneBreak=text=>String(text).replace(/\r\n?/g,'\n');
   function reconcileInPlace(document,{newId=defaultId}={}){
     if(document.dataSourceSchemaVersion!==1)return document;
     const definitions=document.sourceDefinitions,removed=new Set(),removedNames=new Set();
@@ -328,6 +339,8 @@
       if(element.dataSourceRefs&&element.sourceTextSnapshot===text){assignPendingSourceName(document,element);continue;}
       const existing=element.dataSourceRefs?.length===1?definitions[element.dataSourceRefs[0]]:null;
       if(existing?.kind==='embedded'&&!/\{\{\s*[\w.\-]+\s*\}\}/.test(text)){existing.config||={};existing.config.value=text;element.sourceTextSnapshot=text;assignPendingSourceName(document,element);continue;}
+      // An input field gives every line break back as \n. That is not a new text, so a file with other line breaks keeps its source.
+      if(element.dataSourceRefs&&element.sourceTextSnapshot!==undefined&&oneBreak(element.sourceTextSnapshot)===oneBreak(text)){element.sourceTextSnapshot=text;assignPendingSourceName(document,element);continue;}
       // A token that was in the text before keeps its object; a new one means the object that is in that place now.
       const refs=[],before=element.sourceTextSnapshot===undefined?[]:(element.dataSourceRefs||[]).filter(id=>isObjectToken(definitions[id]));let offset=0;
       const embedded=value=>register({kind:'embedded',config:{value},dataType:{kind:'text'},transforms:[]});
@@ -357,5 +370,5 @@
     source.config={...source.config,value:match[1]};
     return syncCaches(document);
   }
-  return {toMono,monochrome,pruneUnusedSources,migrate,needsSources,adoptSources,validate,elements,containers,syncCaches,addSource,renameSource,renameFields,usedFields,uniqueSourceName,assignPendingSourceName,scriptNamedReferences,moveSource,removeSource,copySource,reconcileInPlace,objectAt,tokenObjects,missingObject,cloneObjectSources,replacePictureSourceInPlace};
+  return {toMono,monochrome,pruneUnusedSources,migrate,needsSources,adoptSources,validate,elements,containers,syncCaches,addSource,renameSource,renameFields,usedFields,uniqueSourceName,assignPendingSourceName,scriptNamedReferences,suppressionSources,moveSource,removeSource,copySource,reconcileInPlace,objectAt,tokenObjects,missingObject,cloneObjectSources,replacePictureSourceInPlace};
 });

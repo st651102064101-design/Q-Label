@@ -20,3 +20,17 @@ for(const [name,startMarker,endMarker] of [
  vm.runInNewContext(source.slice(start,end)+';'+(name==='rulers'?'syncRuler()':'syncGrid()'),context);
  assert.equal(node.attrs['aria-label'],node.title,'assistive technology should receive the same action as the visible control');
 });
+test('deferred ribbon startup attaches the text and picture menus to their actual buttons',()=>{
+  const actions=[],g={},window={ToolMenus:{attach:id=>actions.push(id)}};
+  const row=source.split('\n').find(l=>l.includes("group(insert,'Text and graphics')"));
+  vm.runInNewContext(row,{window,g,insert:{},group:()=>g,button:()=>({dataset:{}})});
+  assert.deepEqual(actions,['insertTextTool','insertPictureTool']);
+});
+test('the printer shortcut opens settings and selects connection without changing ordinary settings navigation',()=>{
+  const actions=[],buttons={};
+  const row=source.split('\n').find(l=>l.includes("group(tools,'Application')"));
+  vm.runInNewContext(row,{g:{},tools:{},group:()=>({}),button:(g,label,action)=>{buttons[label]=action},
+    document:{getElementById:id=>({click:()=>actions.push(id)})},showSettingsPanel:panel=>actions.push(panel)});
+  buttons.Settings();assert.deepEqual(actions,['settingsBtn']);
+  buttons['Printer connection']();assert.deepEqual(actions,['settingsBtn','settingsBtn','connection']);
+});

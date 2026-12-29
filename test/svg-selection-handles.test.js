@@ -155,6 +155,25 @@ test('selected barcodes show all four corner resize markers',()=>{
   assert.equal(handles.cornerVisibility(barcode,'se'),'visible','lower-right corner marker is visible');
 });
 
+test('resize reads fixed control geometry and stroke styles only once per gesture',()=>{
+  const dom=new JSDOM('<svg><g id="controls"><g class="stroke-width-control"/></g><g id="art"><rect stroke="#444" stroke-width="0.3"/></g></svg>');
+  const controls=dom.window.document.querySelector('#controls'),art=dom.window.document.querySelector('#art');
+  let boxes=0,styles=0;
+  controls.firstElementChild.getBBox=()=>({x:++boxes,y:0,width:8,height:4});
+  for(let gesture=1;gesture<=2;gesture++){
+    for(let i=1;i<=8;i++){
+      handles.counterScaleResizeControls(controls,'scale('+i+')',i,i);
+      handles.preserveResizeStrokes(art,2,()=>{styles++;return {};});
+    }
+    assert.equal(boxes,gesture,'geometry is recorded once and refreshed after release');
+    assert.ok(styles<=gesture*2,'moving an artwork transform never forces style recalculation on each frame');
+    assert.ok(controls.firstElementChild.getAttribute('transform').includes('scale(0.125 0.125)'));
+    handles.restoreResizeControlTransforms(controls);
+    handles.restoreResizeStrokes(art);
+  }
+  dom.window.close();
+});
+
 test('resize keeps corner and tool controls at their original screen size',()=>{
   const dom=new JSDOM('<svg xmlns="http://www.w3.org/2000/svg"><g id="controls"><g class="frame" transform="rotate(25 10 10)"><circle class="handle-dot" cx="10" cy="10" r="5"/><rect class="handle-hit" x="7" y="8" width="6" height="4"/></g><g class="stroke-width-control" transform="translate(30 20) scale(2)"><circle cx="0" cy="0" r="8"/></g></g></svg>'),controls=dom.window.document.querySelector('#controls');
   controls.querySelector('.stroke-width-control').getBBox=()=>({x:-8,y:-8,width:16,height:16});

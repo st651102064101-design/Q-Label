@@ -1,0 +1,4 @@
+1 FAIL ruler-stability-runtime.js 3618
+2 ok tool-menus-runtime.js 6010
+3 ok database-windows-runtime.js 18606
+total 3 failed 1

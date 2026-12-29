@@ -13,7 +13,7 @@ app.on('browser-window-created',(_event,win)=>{
       const result=await win.webContents.executeJavaScript(`(async()=>{
         while(appInitializing)await new Promise(resolve=>setTimeout(resolve,50));
         hideProjectHome();autoSaveEnabled=false;
-        editing={name:'Page gap runtime fixture',width_mm:36,height_mm:27,dpi:203,elements:[{type:'box',label:'Gap test',x_mm:2,y_mm:3,width_mm:10,height_mm:8,fill_color:'#000000',stroke_color:'#000000'}],values:{},page:{enabled:true,width_mm:80,height_mm:60,rows:2,columns:2,left_mm:2,right_mm:2,top_mm:3,bottom_mm:3,gap_x_mm:4,gap_y_mm:5}};
+        editing={name:'Page gap runtime fixture',width_mm:36,height_mm:27,dpi:203,elements:[{type:'box',label:'Gap test',x_mm:2,y_mm:3,width_mm:10,height_mm:8,fill_color:'#000000',stroke_color:'#000000'}],values:{},page:{enabled:true,width_mm:80,height_mm:60,rows:2,columns:2,left_mm:2,right_mm:2,top_mm:3,bottom_mm:3,gap_x_mm:4,gap_y_mm:5,manual_gap:true,manual_template:false}};
         editorSel=0;editorSelection=new Set([0]);refreshEditorUI();drawEditorCanvas();
         const panel=document.getElementById('ribbon-view'),button=[...panel.querySelectorAll('.ribbon-command')].find(item=>item.title==='Hide gap'||item.title==='Show gap');
         const canvas=()=>document.querySelector('#previewFrame .canvaswrap > svg');
@@ -30,7 +30,7 @@ app.on('browser-window-created',(_event,win)=>{
         if(button.getAttribute('aria-pressed')!=='false'||button.title!=='Show gap'||canvas().getAttribute('viewBox')!=='0 0 '+beforeSize.width+' '+beforeSize.height||canvas().querySelectorAll('[data-label-gap]').length)throw Error('Hide gap did not restore the regular single-label editor view: '+JSON.stringify({pressed:button.getAttribute('aria-pressed'),title:button.title,viewBox:canvas().getAttribute('viewBox'),gaps:canvas().querySelectorAll('[data-label-gap]').length}));
         document.getElementById('pageSetupOpen').click();await new Promise(resolve=>setTimeout(resolve,100));document.getElementById('tabLayout').click();await new Promise(resolve=>setTimeout(resolve,100));
         const setupPreview=document.querySelector('#pageSetupDialog .modal-paper-preview');
-        if(!setupPreview?.querySelector('[data-layout-gap-dimension="horizontal"] line[marker-start][marker-end]')||!setupPreview?.querySelector('[data-layout-gap-dimension="vertical"] line[marker-start][marker-end]'))throw Error('Page Setup gap measurement arrows changed when editor gap visibility was toggled: '+JSON.stringify({dialog:document.getElementById('pageSetupDialog').open,preview:!!setupPreview,layout:setupPreview?.innerHTML.slice(0,1000),page:editing.page}));
+        for(const [id,axis] of [['pageGapX','horizontal'],['pageGapY','vertical']]){const field=document.getElementById(id);field.focus();field.dispatchEvent(new FocusEvent('focusin',{bubbles:true}));await new Promise(r=>setTimeout(r,100));if(!document.querySelector('#pageSetupDialog [data-layout-gap-dimension='+axis+'] [data-measure-span]'))throw Error('Gap guide missing '+id);}
         document.getElementById('setupCancel').click();
         return {initiallyHidden:true,physicalGapBands:2,selectionBoundsPreserved:true,templateDataUnchanged:true,hideRestoresSingleLabel:true,pageSetupArrowsUnaffected:true};
       })()`);

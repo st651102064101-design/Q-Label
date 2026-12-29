@@ -35,7 +35,7 @@
     return `<rect data-paper-backing="true" x="${-left}" y="${top0}" width="${width}" height="${bottomEnd-top0}" fill="#8b95a5"/>`;
   }
   // Distances are shown in the unit the user chose (mm or in), like the rest of the editor.
-  function lengthText(mm,unit){return unit==='in'?Number((mm/25.4).toFixed(3))+' in':Number(Number(mm).toFixed(3))+' mm';}
+  function lengthText(mm,unit){return unit==='in'?Number((mm/25.4).toFixed(2))+' in':Number(Number(mm).toFixed(2))+' mm';}
   function render({show=false,page,templateWidth,templateHeight,unit='mm'}={}){
     if(!show||!page?.enabled)return '';
     const width=Number(page.width_mm),height=Number(page.height_mm),labelW=Number(templateWidth),labelH=Number(templateHeight);

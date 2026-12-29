@@ -8,7 +8,7 @@
     if(key==='text_wrap')return e.type==='text'||table;
     if(key==='text_auto_fit')return e.type==='text'||table;
     if(key==='text_box_width_mm')return text||linearBarcode(e);
-    if(['font_family','font_size_pt','bold','italic','underline','text_inverse','text_wrap','text_align','line_spacing','vertical_align','text_box_height_mm'].includes(key))return text;
+    if(['font_family','font_size_pt','bold','italic','underline','strike','text_inverse','text_wrap','text_align','line_spacing','vertical_align','text_box_height_mm'].includes(key))return text;
     if(key==='stroke_color')return text||table||shape(e);
     if(key==='fill_color')return text||table||e.type==='box'||e.type==='ellipse'||!!e.shape_preset;
     if(key==='barcode_fill_scope')return linearBarcode(e)||!!e.barcode_spec;

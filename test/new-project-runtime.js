@@ -3,10 +3,17 @@ const {app,ipcMain}=require('electron');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'qlabel-new-project-'));
 app.setPath('appData',profile);
-const dir=path.join(profile,'Bratender','templates');fs.mkdirSync(dir,{recursive:true});
+
+const documents=path.join(profile,'documents');
+fs.mkdirSync(documents,{recursive:true});app.setPath('documents',documents);
+require('electron').dialog.showSaveDialog=async(_window,options)=>{
+  const name=path.basename((options||_window).defaultPath||'fixture.qlabel');
+  return {canceled:false,filePath:path.join(documents,name)};
+};
+const dir=documents;fs.mkdirSync(path.join(profile,'Bratender'),{recursive:true});fs.mkdirSync(dir,{recursive:true});
 const original=JSON.stringify({name:'new-label',width_mm:50,height_mm:25,dpi:203,elements:[{type:'text',text:'ORIGINAL',x_mm:2,y_mm:2,height_mm:3,width_mm:3}]});
-fs.writeFileSync(path.join(dir,'new-label.json'),original);
-fs.writeFileSync(path.join(profile,'Bratender','settings.json'),JSON.stringify({autoSaveEnabled:false,gridShow:true,printer:'Fixture printer',lastTemplate:'new-label.json'}));
+fs.writeFileSync(path.join(dir,'new-label.qlabel'),original);
+fs.writeFileSync(path.join(profile,'Bratender','settings.json'),JSON.stringify({autoSaveEnabled:false,gridShow:true,printer:'Fixture printer',lastTemplate:'new-label.qlabel'}));
 setTimeout(()=>{console.error('New project runtime timed out');app.exit(1);},60000);
 app.on('browser-window-created',(_,win)=>{
   win.webContents.setBackgroundThrottling(false);win.on('show',()=>win.hide());
@@ -19,12 +26,13 @@ app.on('browser-window-created',(_,win)=>{
         let checks=0;const check=(ok,message)=>{checks++;if(!ok)throw Error(message);};
         check(!autoSaveEnabled,'fixture must disable Auto Save');
         for(let index=1;index<=2;index++){
-          const homeNavigation=window.showProjectHome();document.querySelector('[data-close-discard]')?.click();await homeNavigation;await window.openNewLabelWizard();
+          const homeNavigation=window.showProjectHome();document.querySelector('[data-close-discard]')?.click();await homeNavigation;hideProjectHome();editing=null;current=null;await window.openNewLabelWizard();
           const dialog=document.getElementById('newLabelWizard');
           for(let n=0;n<100&&document.getElementById('nwNext').disabled;n++)await new Promise(r=>setTimeout(r,20));
           check(!document.getElementById('nwNext').disabled,'printer fixture is not ready');
+          nwNext.click();
           const selectedPrinter=index===1?'Second fixture printer':'Fixture printer';
-          const printerField=document.getElementById('nwPrinter');printerField.value=selectedPrinter;printerField.dispatchEvent(new Event('change',{bubbles:true}));
+          const printerField=document.getElementById('nwPrinter');check([...printerField.options].some(o=>o.value===selectedPrinter),'fixture queue missing '+[...printerField.options].map(o=>o.value));printerField.value=selectedPrinter;printerField.dispatchEvent(new Event('change',{bubbles:true}));
           for(let n=0;n<100&&document.getElementById('nwNext').disabled;n++)await new Promise(r=>setTimeout(r,20));
           check(!document.getElementById('nwNext').disabled,'selected printer DPI is not ready');
           const finish=()=>dialog.querySelector('form').onsubmit({preventDefault(){}});
@@ -49,7 +57,7 @@ app.on('browser-window-created',(_,win)=>{
           check(current.file===null&&editorDirty,'Finish must leave an unsaved document');
           check((await window.zebra.listTemplates()).filter(t=>/^new-label/.test(t.file)).length===index,'Finish must not create a file');
           await saveEditor(false);
-          check(current.file==='new-label ('+index+').json','explicit first Save must allocate a distinct filename '+current.file);
+          check(current.file==='new-label ('+index+').qlabel','explicit first Save must allocate a distinct filename '+current.file);
           check(!editorGrid.show&&!document.getElementById('chkGrid').checked,'new projects must start with Show grid off, even after it was previously enabled');
           const newElements=editing.elements;
           editing.elements=[{type:'text',label:'New text',text:'A',x_mm:0,y_mm:0,width_mm:10,height_mm:4},{type:'text',label:'Other text',text:'B',x_mm:0,y_mm:5,width_mm:10,height_mm:4}];
@@ -75,22 +83,22 @@ app.on('browser-window-created',(_,win)=>{
         editing.elements.push({type:'text',text:'NEW CONTENT',x_mm:2,y_mm:2,height_mm:3,width_mm:3});touchEditor();
         await saveEditor(false);
         console.log('NEW-PROJECT: saved');
-        check(current.file==='new-label (2).json','Save changed project identity');
+        check(current.file==='new-label (2).qlabel','Save changed project identity');
         const mainPrinter=document.getElementById('printerSelect');mainPrinter.value='Second fixture printer';mainPrinter.dispatchEvent(new Event('change',{bubbles:true}));
-        check(settings.projectPrinters['new-label (2).json']==='Second fixture printer','changing the active printer did not update the current project');
+        check(settings.projectPrinters['new-label (2).qlabel']==='Second fixture printer','changing the active printer did not update the current project');
         mainPrinter.value='Fixture printer';mainPrinter.dispatchEvent(new Event('change',{bubbles:true}));
-        check(settings.projectPrinters['new-label (2).json']==='Fixture printer',"the current project's printer could not be changed again");
+        check(settings.projectPrinters['new-label (2).qlabel']==='Fixture printer',"the current project's printer could not be changed again");
         await saveEditor(false);
-        await selectTemplate('new-label.json');check(editing.elements[0].text==='ORIGINAL','original was overwritten');
-        await selectTemplate('new-label (1).json');check(document.getElementById('printerSelect').value==='Second fixture printer','reopening project one did not restore its printer');
-        await selectTemplate('new-label (2).json');check(document.getElementById('printerSelect').value==='Fixture printer','reopening project two did not restore its printer');
+        await selectTemplate('new-label.qlabel');check(editing.elements[0].text==='ORIGINAL','original was overwritten');
+        await selectTemplate('new-label (1).qlabel');check(document.getElementById('printerSelect').value==='Second fixture printer','reopening project one did not restore its printer');
+        await selectTemplate('new-label (2).qlabel');check(document.getElementById('printerSelect').value==='Fixture printer','reopening project two did not restore its printer');
         check(editing.elements[0].text==='NEW CONTENT','new content did not survive reopen');
         window.showProjectHome();
         const names=[...document.querySelectorAll('.ph-project-name')].map(node=>node.textContent);
         check(['new-label','new-label (1)','new-label (2)'].every(name=>names.includes(name)),'Recent projects did not show distinct cards: '+names.join(', '));
         return {checks,files:(await window.zebra.listTemplates()).filter(t=>/^new-label/.test(t.file)).map(t=>t.file)};
       })().catch(error=>{console.error('NEW-PROJECT-ERROR: '+(error.stack||error));throw error;})`);
-      assert.equal(fs.readFileSync(path.join(dir,'new-label.json'),'utf8'),original);
+      assert.equal(fs.readFileSync(path.join(dir,'new-label.qlabel'),'utf8'),original);
       assert.equal(fs.existsSync(path.join(dir,'new-label__2_.json')),false);
       console.log(JSON.stringify({...result,originalBytesUnchanged:true,passed:true}));app.exit(0);
     }catch(error){console.error(error);app.exit(1);}

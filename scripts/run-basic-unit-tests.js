@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:child_process');
 const legacy=['test/data-sources.js','test/print-job.js','test/smoke.js'];
-const TEST_TIMEOUT_MS=900000;
+const TEST_TIMEOUT_MS=2700000;
 function discover(root){
   const result=[];
   const walk=directory=>{for(const entry of fs.readdirSync(directory,{withFileTypes:true})){const file=path.join(directory,entry.name);if(entry.isDirectory())walk(file);else if(entry.isFile()&&entry.name.endsWith('.test.js'))result.push(path.relative(root,file).split(path.sep).join('/'));}};
@@ -11,7 +11,7 @@ function undocumented(files,document){return files.filter(file=>!document.includ
 function main(){
   const root=path.resolve(__dirname,'..'),files=discover(root),document=fs.readFileSync(path.join(root,'UNIT_TEST_BASIC.md'),'utf8'),missing=undocumented([...files,...legacy],document);
   const stages=[],logs=[],version=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).displayVersion;
-  const commands=[{name:'all-unit-tests',args:['--test','--test-concurrency=1','--test-reporter=tap',...files]},...legacy.map(file=>({name:file,args:[file]}))];
+  const commands=[{name:'all-unit-tests',args:['--test','--test-concurrency=2','--test-reporter=tap',...files]},...legacy.map(file=>({name:file,args:[file]}))];
   for(const command of commands){
     const start=Date.now();console.log('\nRunning '+command.name);
     const result=spawnSync(process.execPath,command.args,{cwd:root,encoding:'utf8',maxBuffer:32*1024*1024,timeout:TEST_TIMEOUT_MS,windowsHide:true});

@@ -211,12 +211,27 @@ module.exports=function createPrintRuntime({ipcMain,dialog,settings,saveSettings
       if(range&&range.length>500)throw Error('Preview requests must use windows of up to 500 pages.');
       const j=await preparePrintJobAsync(payload,settings(),{serialStore,previewOnly:payload.previewOnly===true,range});
       const {artwork}=require('../lib/database/record-storage');
-      return {ok:true,printerProfile,calibration:j.calibration,registration:j.registration,registrationKey:j.registrationKey,
+      return {ok:true,printerProfile,preflight:j.preflight,calibration:j.calibration,registration:j.registration,registrationKey:j.registrationKey,
         template:range?artwork(j.template):j.template,dataList:j.dataList,
         previewTemplates:range?j.previewTemplates.map(artwork):j.previewTemplates,previewIndexes:j.previewIndexes,
         count:j.count,totalPages:j.totalPages,pageStart:j.pageStart,labels:j.labels,bytes:j.zpl?.length??0,
         zpl:j.zpl?.toString('ascii')??null,offsetX:j.offsetX,offsetY:j.offsetY};
     }catch(e){return {ok:false,error:e.message};}
+  });
+  ipcMain.handle('print-host-status',async(_event,connection)=>{
+    const unavailable={state:'unsupported',message:'Choose a Zebra network printer for live status.'};
+    if(sending)return {state:'busy',message:'Printer operation in progress'};
+    try{
+      if(connection?.type==='printer'){
+        const info=await(queryPrinter||runPS)(`$p=Get-Printer -Name '${escaped(resolveWindowsPrinterQueueName(connection.printer))}' -ErrorAction Stop; $p.DriverName`);
+        if(!/zebra|zdesigner|zpl/i.test(info))return unavailable;
+      }else if(connection?.type!=='ip')return unavailable;
+      const target=await mediaTarget(connection);
+      if(!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(target.host)||target.host.split('.').some(n=>+n>255)||target.port!==9100)return unavailable;
+      return mediaProfiles.readHostStatus(target,mediaProfiles.query);
+    }catch{
+      return unavailable;
+    }
   });
   ipcMain.handle('print-printer-info',async(_e,name)=>{try{const queue=resolveWindowsPrinterQueueName(name);const out=await(queryPrinter||runPS)(`$ErrorActionPreference='Stop'; $taskPrinter=Get-Printer -Name '${escaped(queue)}'; $taskJobs=@(Get-PrintJob -PrinterName '${escaped(queue)}'); [pscustomobject]@{status=$taskPrinter.PrinterStatus.ToString();driver=$taskPrinter.DriverName;port=$taskPrinter.PortName;location=$taskPrinter.Location;comment=$taskPrinter.Comment;jobs=$taskJobs.Count}|ConvertTo-Json -Compress`);return{ok:true,...JSON.parse(out)};}catch(e){return{ok:false,error:e.message};}});
   ipcMain.handle('print-printer-properties',async(_e,{name,preferences})=>{const queue=resolveWindowsPrinterQueueName(name);const installed=await printerNames();if(!installed.includes(name)&&!installed.includes(queue))return{ok:false,error:'Printer not installed.'};return new Promise(resolve=>{const child=execFile('rundll32.exe',['printui.dll,PrintUIEntry',preferences?'/e':'/p','/n',queue],{windowsHide:false});child.once('spawn',()=>resolve({ok:true}));child.once('error',e=>resolve({ok:false,error:e.message}));});});

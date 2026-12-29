@@ -1,0 +1,14 @@
+{
+  "ui": {
+    "methods": [
+      "Printer default",
+      "Direct Thermal",
+      "Thermal Transfer"
+    ],
+    "warn": [],
+    "version": "0.2066",
+    "preview": true,
+    "info": "100 × 50 mm · 203 dpi · 1 labels · Record 1 · Lot: quiet zone crosses the printable edge."
+  },
+  "zpl": "^XA\n^PW480\n^LH0,0\n^PON\n^PMN\n^LRN\n^LS0\n^FWN\n^MMT\n~JSB\n^MTD\n^MNY\n^LT0\n^PQ1\n^XZ\n^XA\n^PW480\n^LH0,0\n^PON\n^PMN\n^LRN\n^LS0\n^FWN\n^MMT\n^MTD\n^MNY\n^LT0\n^PQ1\n^XZ"
+}

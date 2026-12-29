@@ -20,7 +20,7 @@ app.on('browser-window-created',(_event,win)=>{
         button.click();
         await new Promise(resolve=>setTimeout(resolve,300));
         const frame=document.getElementById('previewFrame'),svg=frame.querySelector('.canvaswrap > svg');
-        const f=frame.getBoundingClientRect(),p=svg.getBoundingClientRect();
+        const bounds=frame.getBoundingClientRect(),viewport=previewContentViewport(frame),f={left:bounds.left+viewport.left,top:bounds.top+viewport.top,width:viewport.width,height:viewport.height},p=previewPaperScreenRect(frame,svg);
         return {dx:(f.left+f.width/2)-(p.left+p.width/2),dy:(f.top+f.height/2)-(p.top+p.height/2)};
       })()`);
       if(Math.abs(result.dx)>2||Math.abs(result.dy)>2)throw Error('Fit page is not centred: '+JSON.stringify(result));

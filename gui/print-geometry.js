@@ -27,6 +27,16 @@
     // Keep the print origin aligned with the editor. Any calibration must be
     // explicit per printer; silently shifting the whole format clips bottom items.
     if (out.print_offset_y_mm == null) out.print_offset_y_mm = 0;
+    if(out.snap_printer_dots===true){
+      const dotsPerMm=(dpi||Number(out.dpi)||203)/25.4;
+      const left=Number(out.margin_mm?.left)||0,top=Number(out.margin_mm?.top)||0;
+      for(const item of out.elements||[]){
+        for(const [axis,origin] of [['x_mm',left],['y_mm',top]]){
+          const value=Number(item[axis]);
+          if(Number.isFinite(value))item[axis]=Math.round((value+origin)*dotsPerMm)/dotsPerMm-origin;
+        }
+      }
+    }
     if (!dpi || dpi === Number(out.dpi)) return out;
     const ratio = dpi / (Number(out.dpi) || 203);
     for (const item of out.elements || []) {

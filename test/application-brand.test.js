@@ -10,7 +10,7 @@ test('application brand constants stay on Q-Label identity', () => {
   assert.equal(brand.APP_ID, 'com.qlabel.app');
   assert.equal(brand.DOCUMENT_PROG_ID, 'QLabel.LabelDocument');
   assert.equal(brand.DOCUMENT_TYPE_LABEL, 'Q-Label document');
-  assert.equal(brand.DOCUMENT_ICON_FILE, 'qlabel-file-v1490.ico');
+  assert.equal(brand.DOCUMENT_ICON_FILE, 'qlabel-file-v1458.ico');
   assert.equal(brand.DOCUMENT_SVG_FILE, 'qlabel-project.svg');
 });
 

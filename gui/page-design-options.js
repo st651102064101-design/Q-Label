@@ -63,10 +63,32 @@
   const effectControls=doc.createElement('div');effectControls.className='page-effects-controls';
   const mirrorControl=$('setupMirror').closest('label'),negativeControl=$('setupNegative').closest('label');
   mirrorControl.before(effects);effectControls.append(mirrorControl,negativeControl);
-  const effectImage=doc.createElement('img');effectImage.id='setupEffectsImage';effectImage.width=156;effectImage.height=156;
+  const effectImage=doc.createElementNS('http://www.w3.org/2000/svg','svg');
+  effectImage.id='setupEffectsImage';
+  effectImage.setAttribute('viewBox','0 0 198 204');
+  effectImage.setAttribute('role','img');
+  // Cut the preprinted paper out of the printer artwork before drawing the
+  // changing label. Otherwise the original ABC and paper edge show underneath.
+  effectImage.innerHTML='<defs><clipPath id="effectsPrinterBody"><path clip-rule="evenodd" d="M0 0H198V204H0Z M99 118H168V200H99Z"/></clipPath></defs><image href="assets/branding/wizard-zebra-printer.png" width="198" height="204" clip-path="url(#effectsPrinterBody)"/><rect x="99" y="118" width="69" height="82" fill="#262626"/><rect data-effect-backing x="103" y="118" width="61" height="82" fill="#fff"/><g data-effect-paper><rect x="-30.5" y="-37.5" width="61" height="75" rx="2" stroke="#777"/><g data-effect-ink><text x="0" y="-8" text-anchor="middle" font-size="16" font-weight="bold">ABC</text><path d="M-22 0v20m4-20v20m4-20v20m5-20v20m3-20v20m6-20v20m4-20v20m5-20v20m3-20v20m5-20v20m4-20v20" stroke-width="2"/></g></g>';
+  const effectPaper=effectImage.querySelector('[data-effect-paper]'),effectInk=effectImage.querySelector('[data-effect-ink]');
   effects.append(effectControls,effectImage);
   const effectStyle=doc.createElement('style');effectStyle.textContent=':focus-visible{outline-color:var(--accent,#16a34a)!important;border-color:var(--accent,#16a34a)!important}button:focus:not([role=tab]){outline:2px solid var(--accent,#16a34a)!important;outline-offset:1px;border-color:var(--accent,#16a34a)!important}#pageSetupDialog .orientation-trigger:focus{outline:2px solid var(--accent,#16a34a)!important;outline-offset:1px;border-color:var(--accent,#16a34a)!important}#pageSetupDialog .checkbox input[type=checkbox]{accent-color:#16a34a;cursor:pointer;flex:0 0 15px;width:15px;height:15px}#pageSetupDialog .page-effects-example{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin:0;max-width:none}#pageSetupDialog .page-effects-controls{flex:1;min-width:0;display:grid;gap:4px}#pageSetupDialog #setupEffectsImage{display:block;width:92px;height:92px;object-fit:contain;flex:0 0 auto;background:transparent}@media(max-width:550px){#pageSetupDialog #setupEffectsImage{width:72px;height:72px}}';doc.head.append(effectStyle);
-  const syncEffectsImage=()=>{const mirror=!!editing?.mirror,negative=!!editing?.negative,state=mirror?(negative?'mirror-negative':'mirror'):(negative?'negative':'normal');effectImage.dataset.effect=state;effectImage.src='assets/page-effects/'+state+'.png';effectImage.alt='Printer example: '+(mirror?'Mirror image':'Normal image')+(negative?', Negative':'');};
+  const syncEffectsImage=()=>{
+    const mirror=!!editing?.mirror,negative=!!editing?.negative;
+    const orientation=editing?.page_orientation||'normal';
+    const rotation=({landscape:90,inverted:180,'landscape-inverted':270})[orientation]||0;
+    // A sideways label must remain inside the fixed 61-unit backing paper.
+    // Its 75-unit long edge becomes horizontal, so scale it with its ink.
+    const scale=rotation%180===0?1:0.76;
+    effectPaper.setAttribute('transform','translate(133.5 156.5) rotate('+rotation+') scale('+scale+')');
+    effectPaper.querySelector('rect').setAttribute('fill',negative?'#111':'#fff');
+    effectInk.setAttribute('transform',mirror?'scale(-1 1)':'');
+    effectInk.setAttribute('fill',negative?'#fff':'#111');
+    effectInk.querySelector('path').setAttribute('stroke',negative?'#fff':'#111');
+    effectImage.dataset.orientation=orientation;
+    effectImage.dataset.effect=mirror?(negative?'mirror-negative':'mirror'):(negative?'negative':'normal');
+    effectImage.setAttribute('aria-label','Printer example: '+orientation+(mirror?', mirrored':'')+(negative?', negative':''));
+  };
   $('setupMirror').addEventListener('change',syncEffectsImage);$('setupNegative').addEventListener('change',syncEffectsImage);
   $('pageSetupOpen').addEventListener('click',syncEffectsImage);doc.addEventListener('preview-updated',syncEffectsImage);syncEffectsImage();
   section.insertAdjacentHTML('afterbegin','<h3>Page size</h3><label for="setupPaperSize">Paper size</label><select id="setupPaperSize"><option value="custom">User Defined Size</option><option value="50.8,101.6">2 x 4</option><option value="101.6,101.6">4 x 4</option><option value="101.6,152.4">4 x 6</option></select>');

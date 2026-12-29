@@ -90,3 +90,15 @@ test('a slow previous page cannot replace a newer preview navigation',async()=>{
   release();await new Promise(r=>setTimeout(r,0));assert.match(p('Sheet').textContent,/3/);assert.equal(p('Page').value,'3');
  }finally{h.close();}
 });
+
+test('a value that cannot be read stops the print window with its reason in plain words',async()=>{
+ const doc=require('../gui/source-model').migrate(base()),h=harness(doc);try{
+  h.w.SourceProblems=require('../gui/source-problems');
+  h.w.zebra.preparePrintJob=async()=>({ok:false,error:"ENOENT: no such file or directory, stat 'D:\\gone\\missing.txt'"});
+  await h.w.openPrintDialog();const q=id=>h.w.el('pd'+id);await q('Preview').onclick();
+  assert.equal(q('Message').textContent,'File not found: D:\\gone\\missing.txt. Check its name, folder and drive, or choose another file.');
+  assert.equal(q('Message').dataset.error,'true');assert.equal(h.w.el('printPreviewDialog').open,false);
+  q('Message').textContent='';q('Form').dispatchEvent(new h.w.Event('submit',{cancelable:true}));for(let i=0;i<50&&!/^File/.test(q('Message').textContent);i++)await new Promise(r=>setTimeout(r,10));
+  assert.match(q('Message').textContent,/^File not found: /);assert.equal(h.sent.length,0,'nothing is sent to a printer');
+ }finally{h.close();}
+});

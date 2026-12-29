@@ -15,7 +15,7 @@ Q LABEL เป็นแอปพลิเคชัน **Q Label** แยกจ�
 | ชื่อแอป | **Q LABEL** / **Q Label document** (`.qlabel`) |
 | สีหลัก UI | **Indigo** `#4f46e5` (ไม่ใช่เขียว brand ของ BarTender) |
 | Dialog คลังแม่แบบ | ชื่อ **Label templates** + คำบรรยาย “Q LABEL library” |
-| ไอคอนเอกสาร Explorer | **ป้าย label เอียง + hex indigo + barcode** (`label-tag-v1490`) — **ไม่ใช้** รูป Word (มุมพับ/ badge เขียวซ้าย/เส้นตั้ง 4 เส้น) |
+| ไอคอนเอกสาร Explorer | **หน้ากระดาษมุมพับ + สี่เหลี่ยมเขียวตัว Q ขาว + เส้นเขียว 4 เส้น** (`q-page-v1458`) — ผู้ใช้เลือกแบบนี้เมื่อ 2 พฤศจิกายน 2026 และสั่งให้กลับมาใช้เมื่อ 29 ธันวาคม 2026 แทนป้ายเอียง (`label-tag-v1490`) |
 | ไอคอนแอป (taskbar) | Gradient **indigo** (`build/icon.svg`) |
 | Page Setup stock | ข้อความ **Manufacturer catalog** (ไม่เขียน “BarTender catalog”) |
 | เว็บ catalog บริษัทที่สาม | **ไม่ฝัง** ใน UI; IPC เก่าชี้ให้ใช้ dialog ในแอป |
@@ -30,7 +30,7 @@ Q LABEL เป็นแอปพลิเคชัน **Q Label** แยกจ�
 
 - Application name: **Q LABEL** (`lib/application-brand.js`).
 - Document type: **Q Label document** (`.qlabel`), ProgID `QLabel.LabelDocument`.
-- Windows document icon: `qlabel-file-v1490.ico` / `qlabel-project.svg` — **rotated label tag** silhouette (chamfer corner, hanger slot, diagonal strokes, vector Q in hex). Distinct from the **rounded-square app** icon and from Word-style `.docx` trade dress.
+- Windows document icon: `qlabel-file-v1458.ico` / `qlabel-project.svg` — a page with a folded corner, a green square with a white Q and four lines from dark to light green. This is the user's own choice (2 November 2026, confirmed on 29 December 2026); it replaces the rotated label tag of v0.1490. Distinct from the **rounded-square app** icon.
 
 ## Trade dress (UI chrome)
 
@@ -82,10 +82,10 @@ These URLs are **implementation** for compatibility; they must not appear in lab
 | v0.1488 | Rename library dialog; manufacturer catalog label; block embedded vendor catalog webview |
 | v0.1489 | Packaged filter icons; local-only filter JSON; media URL helper; this legal-facing doc expanded |
 | v0.1490 | `.qlabel` document SVG/ICO geometry replaced (label-tag v1490); silhouette test in `test/document-icon-geometry.test.js` |
+| v0.2069 | `.qlabel` document icon back to the design that the user chose (q-page v1458). The ICO is the untouched original; its lost SVG source was rebuilt from the saved 256 px picture and is compared with it in `test/document-icon-runtime.js` |
 | v0.1492 | Add-a-filter tiles use per-item Q LABEL SVGs in `gui/assets/template-browser/item-icons/` (54 items); `test/template-browser-filter-icons.test.js` |
 
 ## Silhouette self-check (engineering)
 
-1. Fill all paths `#000000` — outline should read as **tilted tag + hex**, not a folded document page.
-2. Compare side-by-side with Word `.docx` icon — no shared dog-ear path data.
-3. Regenerate ICO: `node scripts/build-document-ico.js` (requires `png-to-ico` and `sharp-cli` PNGs in `build/doc-*.png`).
+1. The document icon is the picture that the user approved: do not draw it again. `node scripts/build-document-ico.js` copies `qlabel-file-v1458.ico` to the two older file names.
+2. Compare it side by side with the application icon: page with a Q square, not a rounded square alone.

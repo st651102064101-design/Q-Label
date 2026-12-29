@@ -1,0 +1,5 @@
+1 ok zpl-print-modes-runtime.js 7740
+2 ok native-hri-runtime.js 5164
+3 ok print-dialog-enter-runtime.js 6804
+4 ok wizard-background-pages-runtime.js 1064
+total 4 failed 0

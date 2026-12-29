@@ -32,11 +32,11 @@ app.on('browser-window-created',(_,window)=>{
         assert(!model().cellStyles['1,2']?.strike&&!model().cellStyles['0,0']?.strike,'Strikethrough changed an unselected cell');
         button('Underline').click();button('Bold').click();
         assert(['1,0','1,1'].every(key=>model().cellStyles[key]?.underline===true&&model().cellStyles[key]?.bold===true),'Bold or underline missed a selected cell');
-        field('Font').value='Calibri';field('Font').dispatchEvent(new Event('change',{bubbles:true}));
+        field('Font').value='Cambria';field('Font').dispatchEvent(new Event('change',{bubbles:true}));
         field('Size (pt)').value='15';field('Size (pt)').dispatchEvent(new Event('change',{bubbles:true}));
         field('Text color').value='#ff0000';field('Text color').dispatchEvent(new Event('change',{bubbles:true}));
         field('Cell fill').value='#00ff00';field('Cell fill').dispatchEvent(new Event('change',{bubbles:true}));
-        assert(['1,0','1,1'].every(key=>model().cellStyles[key]?.fontFamily==='Calibri'&&Math.abs(model().cellStyles[key]?.fontSize-15*25.4/72)<.001&&model().cellStyles[key]?.color==='#ff0000'&&model().cellStyles[key]?.fill==='#00ff00'),'Font, size, color, or fill missed selected cells');
+        assert(['1,0','1,1'].every(key=>model().cellStyles[key]?.fontFamily==='Cambria'&&Math.abs(model().cellStyles[key]?.fontSize-15*25.4/72)<.001&&model().cellStyles[key]?.color==='#ff0000'&&model().cellStyles[key]?.fill==='#00ff00'),'Font, size, color, or fill missed selected cells');
         field('Align').value='right';field('Align').dispatchEvent(new Event('change',{bubbles:true}));
         assert(model().cellStyles['1,0']?.align==='right'&&model().cellStyles['1,1']?.align==='right','Alignment did not apply to all selected cells');
         const multiAlignSvg=window.LabelPreview.renderElement(editing.elements[0],203,editing.values||{},{});assert((multiAlignSvg.match(/text-anchor="end"/g)||[]).length>=2,'Selected multi-cell right alignment did not render for every selected cell');
@@ -46,7 +46,7 @@ app.on('browser-window-created',(_,window)=>{
         document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:0,clientY:0}));
         assert(TableCellSelection.keys.length===0&&!liveOverlay().querySelector('.table-cell-selection rect'),'Clicking outside the table did not clear cell selection and outline');
         assert(!field('Align').disabled&&!button('Strikethrough').disabled,'Selecting the table should enable formatting for the whole table');
-        field('Font').value='Calibri';field('Font').dispatchEvent(new Event('change',{bubbles:true}));
+        field('Font').value='Cambria';field('Font').dispatchEvent(new Event('change',{bubbles:true}));
         field('Size (pt)').value='15';field('Size (pt)').dispatchEvent(new Event('change',{bubbles:true}));
         button('Bold').click();button('Italic').click();button('Underline').click();button('Strikethrough').click();
         field('Text color').value='#123456';field('Text color').dispatchEvent(new Event('change',{bubbles:true}));
@@ -54,7 +54,7 @@ app.on('browser-window-created',(_,window)=>{
         field('Align').value='center';field('Align').dispatchEvent(new Event('change',{bubbles:true}));
         field('Vertical').value='middle';field('Vertical').dispatchEvent(new Event('change',{bubbles:true}));
         const allCells=Array.from({length:model().rows.length},(_,r)=>Array.from({length:model().columns.length},(_,c)=>r+','+c)).flat();
-        assert(allCells.every(key=>{const style=model().cellStyles[key];return style?.fontFamily==='Calibri'&&Math.abs(style.fontSize-15*25.4/72)<.001&&style.bold&&style.italic&&style.underline&&style.strike&&style.color==='#123456'&&style.fill==='#abcdef'&&style.align==='center'&&style.verticalAlign==='middle';}),'Whole-table formatting did not update every cell: '+JSON.stringify(model().cellStyles));
+        assert(allCells.every(key=>{const style=model().cellStyles[key];return style?.fontFamily==='Cambria'&&Math.abs(style.fontSize-15*25.4/72)<.001&&style.bold&&style.italic&&style.underline&&style.strike&&style.color==='#123456'&&style.fill==='#abcdef'&&style.align==='center'&&style.verticalAlign==='middle';}),'Whole-table formatting did not update every cell: '+JSON.stringify(model().cellStyles));
         const second=structuredClone(editing.elements[0]);second.label='Second table';editing.elements.push(second);model().cellStyles['0,0'].bold=false;delete model().cellStyles['0,0'].italic;delete model().cellStyles['0,0'].underline;delete second.table_model.cellStyles['1,2'].bold;delete second.table_model.cellStyles['1,2'].italic;delete second.table_model.cellStyles['1,2'].underline;editorSelection=new Set([0,1]);editorSel=0;drawEditorCanvas();
         const pressShortcut=key=>{const event=new KeyboardEvent('keydown',{key,ctrlKey:true,bubbles:true,cancelable:true});document.dispatchEvent(event);assert(event.defaultPrevented,'Ctrl+'+key.toUpperCase()+' was not handled for selected tables');};
         const everyTableCell=(key,value)=>editing.elements.slice(0,2).every(object=>allCells.every(id=>object.table_model.cellStyles[id]?.[key]===value));

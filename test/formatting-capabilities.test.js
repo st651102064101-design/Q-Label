@@ -110,7 +110,9 @@ test('align controls disable for objects without human-readable text',()=>{
   w.editing={dpi:203,elements:[{type:'barcode128',text:'12345678',show_text:false},{type:'box',width_mm:10,height_mm:10}]};w.editorSel=0;w.editorSelection=new Set([0]);w.readEditorIntoDraft=()=>{};w.pushSnapshot=()=>{};w.renderEditorElements=()=>{};w.drawEditorCanvas=()=>{};w.touchEditor=()=>{};w.persistEditor=async()=>{};w.sampleData=()=>({});
   w.eval(fs.readFileSync(require.resolve('../gui/formatting-capabilities'),'utf8'));require('./helpers/renderer-selection').installWindow(w);w.eval(fs.readFileSync(require.resolve('../gui/formatting-toolbar'),'utf8'));
   const align=[...w.document.querySelectorAll('.format-align-group button')];
-  assert.equal(align.length,3);
+  assert.deepEqual(align.map(button=>button.getAttribute('aria-label')),[
+    'Align text left','Center text','Align text right','Justify text','Distribute text'
+  ]);
   assert.ok(align.every(button=>button.disabled),'align stays disabled when HRI is hidden');
   w.editorSelection=new Set([1]);w.editorSel=1;w.document.dispatchEvent(new w.Event('editor-selection-changed'));
   assert.ok(align.every(button=>button.disabled),'align stays disabled for a plain box');
@@ -223,6 +225,40 @@ test('barcode vertical alignment changes the HRI position in the editor and prin
   function printedHriY(align){const template={...w.editing,elements:[{...barcode,vertical_align:align}]};const zpl=buildLabel(template,[{}]).toString();const match=zpl.match(/\^FO\d+,(\d+)\^A0N/);assert.ok(match,'printer job contains a separately positioned human-readable line');return Number(match[1]);}
   const printedTop=printedHriY('top'),printedMiddle=printedHriY('middle'),printedBottom=printedHriY('bottom');
   assert.ok(printedMiddle>printedTop,'printed middle position differs from top');assert.ok(printedBottom>printedMiddle,'printed bottom position differs from middle');
+  dom.window.close();
+});
+
+test('the HRI of a barcode with a font or style of its own moves with the vertical alignment as well',()=>{
+  const dom=new JSDOM('<!doctype html><body></body>',{runScripts:'dangerously',url:'http://localhost'}),w=dom.window;
+  w.ObjectData=require('../gui/object-data');w.Barcode=require('../gui/barcode');w.LabelBitmap=require('../gui/bitmap');
+  w.HTMLCanvasElement.prototype.getContext=()=>({measureText:text=>({width:String(text).length*5})});
+  w.eval(fs.readFileSync(require.resolve('../gui/preview'),'utf8'));
+  const textMm=12*25.4/72;
+  for(const [name,style] of [['font',{font_family:'Cambria'}],['bold',{bold:true}],['font and Auto Fit',{font_family:'Arial',text_auto_fit:true}],['font and Wrap',{font_family:'Arial',text_wrap:true}]]){
+    const textY=align=>{
+      const barcode={type:'barcode128',text:'12345678',x_mm:1,y_mm:2,bar_height_mm:12,module_width:2,font_size_pt:12,hri_height_mm:textMm,hri_box_height_mm:textMm*3,vertical_align:align,...style};
+      const svg=new w.DOMParser().parseFromString(w.LabelPreview.renderPreviewSVG({dpi:203,width_mm:60,height_mm:40,elements:[barcode]},{},null,{},{}),'image/svg+xml');
+      const node=[...svg.querySelectorAll('[data-barcode-hri] text')].find(text=>text.textContent==='12345678');assert.ok(node,name+': the readable text is drawn');return Number(node.getAttribute('y'));
+    };
+    const top=textY('top');assert.ok(Math.abs(top-(2+12+.6))<.05,name+': the top alignment starts right under the bars');
+    for(const [align,shift] of [['middle',textMm],['bottom',textMm*2]])assert.ok(Math.abs(textY(align)-(top+shift))<.02,`${name}: ${align} moves the readable text ${shift.toFixed(2)} mm down in its box (moved ${(textY(align)-top).toFixed(2)} mm)`);
+  }
+  dom.window.close();
+});
+
+test('the background of the readable text stays in its own box below the bars, for linear and catalog barcodes',()=>{
+  const dom=new JSDOM('<!doctype html><body></body>',{runScripts:'dangerously',url:'http://localhost'}),w=dom.window;
+  w.ObjectData=require('../gui/object-data');w.Barcode=require('../gui/barcode');w.LabelBitmap=require('../gui/bitmap');Object.assign(w,require('../gui/barcode-element'));
+  w.HTMLCanvasElement.prototype.getContext=()=>({measureText:text=>({width:String(text).length*5})});
+  w.eval(fs.readFileSync(require.resolve('../gui/preview'),'utf8'));
+  const bars={bitmap_width:8,bitmap_height:4,bitmap_hex:'AAAAAAAA'},textMm=12*25.4/72,barBottom=2+12;
+  const linear={type:'barcode128',text:'12345678',x_mm:1,y_mm:2,bar_height_mm:12,module_width:2,font_size_pt:12,hri_height_mm:textMm},catalog={type:'image',x_mm:1,y_mm:2,width_mm:24,height_mm:12,...bars,barcode_bars:bars,barcode_spec:{bcid:'code128',text:'12345678',show_text:true},font_family:'Arial',font_size_pt:12};
+  for(const [name,barcode] of [['font',{...linear,font_family:'Cambria'}],['bold',{...linear,bold:true}],['font and Auto Fit',{...linear,font_family:'Arial',text_auto_fit:true}],['catalog barcode',catalog]])for(const colours of [{text_inverse:true},{text_background:'#ffffff',text_color:'#000000'}]){
+    const svg=new w.DOMParser().parseFromString(w.LabelPreview.renderPreviewSVG({dpi:203,width_mm:60,height_mm:40,elements:[{...barcode,...colours}]},{},null,{},{}),'image/svg+xml');
+    const box=svg.querySelector('[data-barcode-hri] [data-text-background]'),what=name+' '+Object.keys(colours)[0];assert.ok(box,what+': the text has a background');
+    const y=Number(box.getAttribute('y')),height=Number(box.getAttribute('height'));
+    assert.ok(Math.abs(y-(barBottom+.6))<.05,`${what}: the background starts at ${y.toFixed(2)} mm, the bars end at ${barBottom} mm`);assert.ok(Math.abs(height-textMm)<.05,`${what}: the background is ${height.toFixed(2)} mm high for ${textMm.toFixed(2)} mm of text`);
+  }
   dom.window.close();
 });
 

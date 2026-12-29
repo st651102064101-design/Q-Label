@@ -15,10 +15,10 @@ app.on('browser-window-created',(_event,win)=>{
    await openPrintDialog();const q=id=>document.getElementById('pd'+id),p=id=>document.getElementById('pp'+id);
    if(q('SerialEnabled').disabled||!q('SerialEnabled').checked)throw Error('Serial quantity unavailable '+JSON.stringify({disabled:q('SerialEnabled').disabled,checked:q('SerialEnabled').checked,allow:q('AllowSerial').checked,has:DataSourceEngine.hasSerialization(editing),schema:editing.dataSourceSchemaVersion,defs:editing.sourceDefinitions,elements:editing.elements}));if(!q('SerialEnabled').closest('label').hidden)throw Error('Extra serial opt-in checkbox is visible');if(q('SerialCount').closest('label').firstChild.textContent!=='Serial numbers:')throw Error('Wrong serial quantity label');if(q('Copies').closest('label').firstChild.textContent!=='Copies per serial number:')throw Error('Wrong copies label');q('SerialCount').value='10';q('Copies').value='1';
    await q('Preview').onclick();if(!document.getElementById('printPreviewDialog').open)throw Error(q('Message').textContent);
-   if(p('Count').textContent!=='of 10')throw Error('Incorrect page count');
+   if(p('Count').textContent.trim()!=='of 10')throw Error('Incorrect page count '+p('Count').textContent);
    const images=[];for(const [button,value] of [[null,'0001'],['Next','0002'],['Last','0010'],['First','0001']]){
-    if(button)p(button).click();await new Promise(r=>setTimeout(r,120));
-    const image=p('Sheet').querySelector('svg');if(!image||!image.querySelector('path,rect,image'))throw Error('Missing graphic preview on '+value);images.push(image.outerHTML);
+    if(button)p(button).click();for(let i=0;i<400&&Number(p('Page').value)!==Number(value);i++)await new Promise(r=>setTimeout(r,15));if(Number(p('Page').value)!==Number(value))throw Error('Wrong page for '+value);
+    const image=p('Sheet').querySelector('svg');if(!image||!image.querySelector('path,rect,image'))throw Error('Missing graphic preview on '+value);const bitmap=image.querySelector('image');if(!bitmap?.href.baseVal)throw Error('Missing printed page bitmap');images.push(bitmap.href.baseVal);
    }
    if(images[0]===images[1]||images[1]===images[2]||images[0]!==images[3])throw Error('Barcode image does not follow page changes');
    const job={template:editing,connection:getConnection(),serialization:{enabled:true,count:10},copies:1};

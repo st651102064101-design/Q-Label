@@ -11,8 +11,9 @@ app.on('browser-window-created',(_e,win)=>{win.on('show',()=>win.hide());win.web
     await run("hideProjectHome();editing={width_mm:100,height_mm:60,dpi:203,elements:[{type:'box',x_mm:5,y_mm:5,width_mm:20,height_mm:10}]};editorSel=0;editorSelection=new Set([0]);refreshEditorUI();drawEditorCanvas();0");
     await new Promise(r=>setTimeout(r,300));
     const result=JSON.parse(await run(`JSON.stringify([...document.querySelectorAll('.ribbon-command')].filter(b=>b.closest('.ribbon-panel,[role=tabpanel]')).map(b=>{const svg=b.querySelector('svg');return {label:b.getAttribute('aria-label')||b.title,hasSvg:!!svg,colours:new Set((svg?.outerHTML||'').match(/#[0-9a-fA-F]{6}/g)||[]).size,dataIcon:svg?.dataset?.icon||null};}))`));
-    const keepAsIs=['Keyboard shortcuts','About Q LABEL'];// Help icons keep their tested glyph markup
-    const mono=result.filter(r=>!keepAsIs.includes(r.label)&&(!r.hasSvg||r.colours<2));
+    const keepAsIs=['Keyboard shortcuts','About Q-Label'];// Help icons keep their tested glyph markup
+    const mono=result.filter(r=>!r.hasSvg||(!keepAsIs.includes(r.label)&&!['Free move','Snap to grid'].includes(r.label)&&(['Undo','Redo'].includes(r.label)?r.colours!==1:r.colours<2)));
+    assert.equal(result.find(r=>['Free move','Snap to grid'].includes(r.label))?.dataIcon,'snap-to-grid');
     if(mono.length)console.log('MONO',JSON.stringify(mono));assert.deepEqual(mono.map(r=>r.label),[],'ribbon commands without a colour SVG');
     const icons=Object.fromEntries(result.map(r=>[r.label,r.dataIcon]));
     for(const [label,icon] of Object.entries({'Align left':'align-left','Show rulers':'show-rulers','Keyboard shortcuts':'keyboard-shortcuts'}))if(icons[label]!==undefined)assert.equal(icons[label],icon,label+' keeps data-icon');

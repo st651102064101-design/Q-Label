@@ -75,7 +75,7 @@
   function syncPrintMethod(){
     if(!zpl)return;
     if(zpl.active()){
-      zplShown=true;printerResolutionRequest++;
+      zplShown=true;printerResolutionRequest++;wizardPrinterSyncTicket++;
       const conn=zpl.connectionValues();
       selectedPrinterDpi=conn.ok&&!zpl.busy()?conn.dpi:Number.isInteger(conn.dpi)?conn.dpi:null;
       q('DriverNotice').hidden=true;
@@ -88,7 +88,7 @@
   function syncZplDimsToWizard(refreshPreview, finishing=false){
     if(!zplActive()||(!finishing&&step!==4))return;
     const part=zpl.partialDims(),factor=unitFactor();
-    const setMm=(id,mm)=>{if(!Number.isFinite(mm))return;q(id).value=String(Number((mm/factor).toFixed(6)));q(id).step='any';exactMm[id]={text:q(id).value,mm};};
+    const setMm=(id,mm)=>{if(!Number.isFinite(mm))return;q(id).value=String(Number((mm/factor).toFixed(2)));q(id).step='any';exactMm[id]={text:q(id).value,mm};};
     setMm('Width',part.width_mm);setMm('Height',part.height_mm);
     if(Number.isFinite(part.margin_top_mm)&&Number.isFinite(part.margin_bottom_mm)){edgeTopMm=part.margin_top_mm;edgeBottomMm=part.margin_bottom_mm;}else if(Number.isFinite(part.gap_mm)){edgeTopMm=edgeBottomMm=part.gap_mm/2;}
     syncVerticalMarginsToBackend();renderSideEdges();
@@ -110,15 +110,17 @@
     const left=sideEdgeMm('left'),right=sideEdgeMm('right'),top=sideEdgeMm('top'),bottom=sideEdgeMm('bottom');
     const stickerW=g.width,stickerH=g.height;
     const rollPaper=!usesPredefinedStock()&&mode()!=='sheet';
-    const pageW=rollPaper&&(sideMediaWidthMm!==null&&sideEdgesEnabled)?sideMediaWidthMm:g.paperW;
+    // Finish can be used before Side Edges or after a preset changes the width.
+    // Rebuild the full liner from the final sticker width, gaps and both margins.
+    const pageW=rollPaper ? g.columns*stickerW+(g.columns-1)*mm('GapX')+left+right : g.paperW;
     const pageH=g.paperH;
-    return {stickerW,stickerH,left,right,top,bottom,page:{enabled:true,manual_template:false,manual_gap:true,unit,width_mm:pageW,height_mm:pageH,rows:g.rows,columns:g.columns,left_mm:left,right_mm:right,top_mm:top,bottom_mm:bottom,gap_x_mm:mm('GapX'),gap_y_mm:mm('GapY')}};
+    return {stickerW,stickerH,left,right,top,bottom,page:{enabled:true,manual_template:false,manual_gap:false,unit,width_mm:pageW,height_mm:pageH,rows:g.rows,columns:g.columns,left_mm:left,right_mm:right,top_mm:top,bottom_mm:bottom,gap_x_mm:mm('GapX'),gap_y_mm:mm('GapY')}};
   }
   if(!q('DataEntryUnsupported')){const notice=document.createElement('p');notice.id='nwDataEntryUnsupported';notice.setAttribute('role','status');notice.textContent='The native data-entry form is unavailable for this template; its editable label objects are still included.';notice.hidden=true;q('DataEntryWrap').after(notice);}
   // Keep the category scrollbar inside our dialog rather than the OS popup,
   // whose overlay scrollbar may remain invisible on Windows.
   let categoryPopup=null;
-  const closeCategoryPopup=()=>{categoryPopup?.remove();categoryPopup=null;q('StockCategory').setAttribute('aria-expanded','false');};
+  const closeCategoryPopup=()=>{const popup=categoryPopup;categoryPopup=null;popup?.remove();q('StockCategory').setAttribute('aria-expanded','false');};
   const openCategoryPopup=()=>{
     const category=q('StockCategory');if(category.disabled||categoryPopup)return;
     const rect=category.getBoundingClientRect(),list=document.createElement('select');
@@ -161,9 +163,9 @@
   function roundTemplateDim(displayValue){const n=Number(displayValue);if(!Number.isFinite(n))return TEMPLATE_DIM_MIN;return Math.max(TEMPLATE_DIM_MIN,+(Math.round(n/TEMPLATE_DIM_STEP)*TEMPLATE_DIM_STEP).toFixed(1));}
   function formatTemplateDimInput(id){const input=q(id);if(!input)return;if(exactMm[id]?.text===input.value)return;if(unit==='in')input.value=String(roundTemplateDim(val(id)));}
   function nudgeTemplateDim(id,direction){const input=q(id);if(!input)return;input.value=String(roundTemplateDim(val(id)+direction*TEMPLATE_DIM_STEP));input.dispatchEvent(new Event('input',{bubbles:true}));}
-  function syncTemplateDimStepMode(){const exact=usesPredefinedStock()||!!selectedLibraryTemplate;for(const id of TEMPLATE_DIM_IDS){const input=q(id),precise=exact||unit!=='in'||exactMm[id]?.text===input.value||(id==='Width'&&sideWidthDerived);input.min=unit==='in'?String(TEMPLATE_DIM_MIN):String(.1/unitFactor());input.step=precise?'any':'0.1';if(!precise)formatTemplateDimInput(id);}}
+  function syncTemplateDimStepMode(){const exact=usesPredefinedStock()||!!selectedLibraryTemplate;for(const id of TEMPLATE_DIM_IDS){const input=q(id),cached=exactMm[id],preserved=cached?.text===input.value&&Math.abs(cached.mm/unitFactor()-Number(input.value))>1e-8,precise=exact||unit!=='in'||preserved||(id==='Width'&&sideWidthDerived);input.min=unit==='in'?String(TEMPLATE_DIM_MIN):String(.1/unitFactor());input.step=precise?'any':'0.1';if(!precise)formatTemplateDimInput(id);}}
   function syncTemplateSizeUnits(){for(const id of TEMPLATE_DIM_IDS)q(id).dataset.measureUnit='system';}
-  function applyTemplateSizePreset(value){const preset=TEMPLATE_SIZE_PRESETS.find(entry=>entry.value===value)||TEMPLATE_SIZE_PRESETS[0];q('TemplateSizePreset').value=preset.value;if(preset.value==='user')return;sideWidthDerived=false;const factor=unitFactor();q('Width').value=String(preset.widthIn*25.4/factor);q('Height').value=String(preset.heightIn*25.4/factor);for(const id of TEMPLATE_DIM_IDS)q(id).step='any';preview();}
+  function applyTemplateSizePreset(value){const preset=TEMPLATE_SIZE_PRESETS.find(entry=>entry.value===value)||TEMPLATE_SIZE_PRESETS[0];q('TemplateSizePreset').value=preset.value;if(preset.value==='user')return;sideWidthDerived=false;const factor=unitFactor();for(const [id,mm] of [['Width',preset.widthIn*25.4],['Height',preset.heightIn*25.4]]){q(id).value=String(Number((mm/factor).toFixed(2)));exactMm[id]={text:q(id).value,mm};}for(const id of TEMPLATE_DIM_IDS)q(id).step='any';preview();}
   function syncTemplateSizePresetFromDims(){const widthMm=mm('Width'),heightMm=mm('Height');const match=TEMPLATE_SIZE_PRESETS.find(preset=>preset.value!=='user'&&Math.abs(widthMm-preset.widthIn*25.4)<0.05&&Math.abs(heightMm-preset.heightIn*25.4)<0.05);q('TemplateSizePreset').value=match?.value||'user';}
   function syncTemplateOrientationUi(){const ui=templateOrientationPageToUi[templatePageOrientation]||'portrait';const radio=dialog.querySelector(`[name=nwTemplateOrientation][value="${ui}"]`);if(radio)radio.checked=true;updatePrinterArt();}
   function commitTemplateOrientationFromUi(){
@@ -191,25 +193,25 @@
       wizard.value = names.includes(selected) ? selected : names[0];
     }
   }
-  async function ensureWizardPrinterList() {
+  function applyWizardPrinterList(printers, fromToolbar = false) {
     const wizard = q('Printer');
-    if (!wizard) return;
-    try {
-      const printers = await window.zebra.listPrinters();
-      if (!Array.isArray(printers) || !printers.length) return;
-      const fill = window.WindowsPrinterList?.fillPrinterSelect;
-      if (!fill) return;
-      const previous = wizard.value;
-      const isDefaultRow = window.WindowsPrinterList?.isDefaultPrinterRow;
-      const followDefault = typeof isDefaultRow === 'function' && (isDefaultRow(previous) || isDefaultRow(settings?.printer));
-      let selected = followDefault
-        ? (window.WindowsPrinterList?.preferredPrinterListEntry?.(printers, '') || '')
-        : (previous && printers.includes(previous) ? previous : window.WindowsPrinterList?.preferredPrinterListEntry?.(printers, previous || settings?.printer || el('printerSelect')?.value));
-      fill(wizard, printers, selected);
-      const main = el('printerSelect');
-      if (main && fill && main !== wizard) fill(main, printers, main.value || selected);
-    } catch (_) {
-      syncWizardPrintersFromApp();
+    const main = el('printerSelect');
+    const api = window.WindowsPrinterList;
+    if (!wizard || !api?.fillPrinterSelect || !Array.isArray(printers) || !printers.length) return;
+    const previous = wizard.value;
+    const selected = api.preferredPrinterListEntry(printers, previous || settings?.printer || main?.value);
+    const unchanged = select => select.options.length === printers.length &&
+      printers.every((name, index) => select.options[index].value === name);
+    // An idle poll must not replace the options under an open picker.
+    if (!unchanged(wizard) || previous !== selected) api.fillPrinterSelect(wizard, printers, selected);
+    if (!fromToolbar && main && main !== wizard && !unchanged(main)) {
+      api.fillPrinterSelect(main, printers, main.value || selected);
+    }
+    if (previous !== wizard.value) {
+      selectedPrinterDpi = null;
+      void wizard.onchange();
+      updatePrinterActions();
+      if (step === 1) render();
     }
   }
   let stopWizardPrinterWatch = null;
@@ -219,7 +221,13 @@
       if (!dialog.open || step !== 1 || zplActive() || busy) return;
       requestWizardPrinterSync();
     };
-    const onList = () => run();
+    const onList = event => {
+      const printers = event.detail?.printers;
+      if (!Array.isArray(printers) || !printers.length) return run();
+      // The toolbar has already enumerated the queues. Discard any older wizard read.
+      wizardPrinterSyncTicket++;
+      if (dialog.open && step <= 1 && !zplActive() && !busy) applyWizardPrinterList(printers, true);
+    };
     document.addEventListener('installed-printers-changed', onList);
     window.addEventListener('focus', onList);
     document.addEventListener('visibilitychange', onList);
@@ -233,18 +241,53 @@
     };
     run();
   }
-  function requestWizardPrinterSync() {
+  let pendingPrinterRead = null;
+  async function requestWizardPrinterSync() {
+    if (zplActive() || pendingPrinterRead === wizardPrinterSyncTicket) return;
     const ticket = ++wizardPrinterSyncTicket;
-    void ensureWizardPrinterList().then(() => {
-      if (ticket !== wizardPrinterSyncTicket) return;
-      updatePrinterActions();
-      if (step === 1) render();
-    });
+    pendingPrinterRead = ticket;
+    let printers;
+    try {
+      printers = await window.zebra.listPrinters();
+    } catch (_) {
+      // Keep the last usable snapshot until the next poll.
+      return;
+    } finally {
+      if (pendingPrinterRead === ticket) pendingPrinterRead = null;
+    }
+    if (ticket !== wizardPrinterSyncTicket || !dialog.open || step > 1 || zplActive() || busy) return;
+    applyWizardPrinterList(printers);
   }
   function nominalDpiFromPrinterName(name) {
     const match = String(name || '').match(/\b(\d{2,4})\s*dpi\b/i);
     const dpi = match ? Number(match[1]) : null;
     return Number.isInteger(dpi) && dpi >= 72 && dpi <= 2400 ? dpi : null;
+  }
+  function resolveWizardPrinterDpiSync(){
+    if(zplActive()){
+      const conn=zpl.connectionValues();
+      if(Number.isInteger(conn.dpi)&&conn.dpi>=72){selectedPrinterDpi=conn.dpi;return selectedPrinterDpi;}
+    }
+    const name=String(q('Printer').value||settings?.printer||el('printerSelect')?.value||'').trim();
+    const nominal=nominalDpiFromPrinterName(name);
+    if(nominal){selectedPrinterDpi=nominal;return selectedPrinterDpi;}
+    if(Number.isInteger(selectedPrinterDpi)&&selectedPrinterDpi>=72)return selectedPrinterDpi;
+    const fromDoc=Number(window.getEditingTemplate?.()?.dpi);
+    if(Number.isInteger(fromDoc)&&fromDoc>=72){selectedPrinterDpi=fromDoc;return selectedPrinterDpi;}
+    selectedPrinterDpi=203;
+    return selectedPrinterDpi;
+  }
+  async function ensureWizardPrinterDpi(){
+    if(zplActive())return resolveWizardPrinterDpiSync();
+    const name=String(q('Printer').value||'').trim();
+    if(!name)return resolveWizardPrinterDpiSync();
+    try{
+      const result=await window.zebra?.getPrinterResolution?.(name);
+      const dpi=Number(result?.dpi);
+      if(Number.isInteger(dpi)&&dpi>=72&&dpi<=2400){selectedPrinterDpi=dpi;return dpi;}
+    }catch(_error){}
+    selectedPrinterDpi=nominalDpiFromPrinterName(name);
+    return selectedPrinterDpi;
   }
   const usesLibraryStartingPoint = () => q('TemplateLibrary').checked;
   function ensureStartingPreview(){
@@ -290,10 +333,10 @@
       const widthIn=item.width_in,heightIn=item.height_in;
       if(widthIn>0&&heightIn>0){
         const factor=unitFactor();
-        q('Width').value=+(widthIn*25.4/factor).toFixed(unit==='in'?6:4);
-        q('Height').value=+(heightIn*25.4/factor).toFixed(unit==='in'?6:4);
-        q('PaperW').value=+(libraryPageWidthIn*25.4/factor).toFixed(unit==='in'?6:4);
-        q('PaperH').value=+(libraryPageHeightIn*25.4/factor).toFixed(unit==='in'?6:4);
+        q('Width').value=+(widthIn*25.4/factor).toFixed(2);exactMm.Width={text:q('Width').value,mm:widthIn*25.4};
+        q('Height').value=+(heightIn*25.4/factor).toFixed(2);exactMm.Height={text:q('Height').value,mm:heightIn*25.4};
+        q('PaperW').value=+(libraryPageWidthIn*25.4/factor).toFixed(2);
+        q('PaperH').value=+(libraryPageHeightIn*25.4/factor).toFixed(2);
       }
       const docName=item.name;
       const conversionStatus='Q-Label template, every object is editable';
@@ -333,6 +376,9 @@
   const val = id => Number(q(id).value);
   // The exact millimetres behind a field that a stock filled in, while its text is untouched: 6 in shown for 152.4 mm must not become 152.39999999999998.
   const exactMm = {};
+  // Once a user edits a displayed value, even to the same rounded number,
+  // use that explicit value rather than the hidden unrounded measurement.
+  dialog.addEventListener('input',event=>{if(event.target instanceof HTMLInputElement&&event.target.type==='number'&&event.target.id.startsWith('nw'))delete exactMm[event.target.id.slice(2)];},true);
   const unitFactor = () => mmPerUnit(unit,selectedPrinterDpi||203);
   const mm = id => { const exact = exactMm[id]; return exact && q(id).value === exact.text ? exact.mm : val(id) * unitFactor(); };
   const sideEdgeMm = side => {
@@ -345,9 +391,9 @@
   };
   function syncVerticalMarginsToBackend(){
     const factor=unitFactor(),total=sideEdgeMm('top')+sideEdgeMm('bottom');
-    q('Top').value=String(Number((sideEdgeMm('top')/factor).toFixed(6)));
-    q('Bottom').value=String(Number((sideEdgeMm('bottom')/factor).toFixed(6)));
-    q('GapY').value=String(Number((total/factor).toFixed(6)));
+    q('Top').value=String(Number((sideEdgeMm('top')/factor).toFixed(2)));
+    q('Bottom').value=String(Number((sideEdgeMm('bottom')/factor).toFixed(2)));
+    q('GapY').value=String(Number((total/factor).toFixed(2)));
     exactMm.Top={text:q('Top').value,mm:sideEdgeMm('top')};
     exactMm.Bottom={text:q('Bottom').value,mm:sideEdgeMm('bottom')};
     exactMm.GapY={text:q('GapY').value,mm:total};
@@ -391,11 +437,11 @@
   }
   function updateSideTemplateWidth(){
     const width=sideEdgeWidth();if(width===null)return true;if(!Number.isFinite(width))return false;
-    const displayWidth=+(width/unitFactor()).toFixed(6);
-    q('Width').value=String(displayWidth);sideWidthDerived=Math.abs(displayWidth/TEMPLATE_DIM_STEP-Math.round(displayWidth/TEMPLATE_DIM_STEP))>1e-6;q('Width').step=usesPredefinedStock()||sideWidthDerived?'any':'0.1';
+    const displayWidth=+(width/unitFactor()).toFixed(2);
+    q('Width').value=String(displayWidth);exactMm.Width={text:q('Width').value,mm:width};sideWidthDerived=Math.abs(displayWidth/TEMPLATE_DIM_STEP-Math.round(displayWidth/TEMPLATE_DIM_STEP))>1e-6;q('Width').step=usesPredefinedStock()||sideWidthDerived?'any':'0.1';
     syncTemplateSizePresetFromDims();return true;
   }
-  const formatLength = value => `${Number((value/unitFactor()).toFixed(4))} ${unit}`;
+  const formatLength = value => `${Number((value/unitFactor()).toFixed(2))} ${unit}`;
   function formatSummaryPrinter(name,dpi){
     const trimmed=String(name||'').trim();
     if(!trimmed)return 'Not selected';
@@ -408,10 +454,7 @@
   function renderSideEdges(){
     q('EdgeWidths').disabled=!sideEdgesEnabled;
     const factor=unitFactor(),unitLabel=unit;
-    q('EdgeLeft').value=sideEdgesEnabled?+(edgeLeftMm/factor).toFixed(6):0;
-    q('EdgeRight').value=sideEdgesEnabled?+(edgeRightMm/factor).toFixed(6):0;
-    q('EdgeTop').value=sideEdgesEnabled?+(edgeTopMm/factor).toFixed(6):0;
-    q('EdgeBottom').value=sideEdgesEnabled?+(edgeBottomMm/factor).toFixed(6):0;
+    for(const [id,mm] of [['EdgeLeft',edgeLeftMm],['EdgeRight',edgeRightMm],['EdgeTop',edgeTopMm],['EdgeBottom',edgeBottomMm]]){q(id).value=sideEdgesEnabled?+(mm/factor).toFixed(2):0;exactMm[id]={text:q(id).value,mm:sideEdgesEnabled?mm:0};}
     dialog.querySelectorAll('.nw-edge-unit').forEach(node=>{node.textContent=unitLabel;});
     syncVerticalMarginsToBackend();
   }
@@ -468,7 +511,7 @@
   }
   function applyStock(stock){
     if(!stock)return;selectedStock=stock;printedItemShape=window.StockApply?.resolveLabelShapeFromStock(stock)?.label_shape||'rounded';const shapeRadio=q('PrintedShape'+(printedItemShape==='ellipse'?'Ellipse':printedItemShape==='rounded'?'Rounded':'Rectangle'));if(shapeRadio)shapeRadio.checked=true;const factor=unitFactor();
-    for(const [id,value] of [['Width',stock.width_mm],['Height',stock.height_mm],['Left',stock.margin_left_mm],['Top',stock.margin_top_mm],['Right',stock.margin_right_mm],['Bottom',stock.margin_bottom_mm],['GapX',stock.gap_x_mm],['GapY',stock.gap_y_mm],['PaperW',stock.paper_width_mm],['PaperH',stock.paper_height_mm],['Columns',stock.columns],['Rows',stock.rows]])if(Number.isFinite(Number(value))){const lengthField=!['PaperW','PaperH','Columns','Rows'].includes(id),shown=Number(value)/(lengthField?factor:1);q(id).value=Number.isInteger(shown)?shown:+shown.toFixed(unit==='in'?6:4);if(lengthField)exactMm[id]={text:q(id).value,mm:Number(value)};}
+    for(const [id,value] of [['Width',stock.width_mm],['Height',stock.height_mm],['Left',stock.margin_left_mm],['Top',stock.margin_top_mm],['Right',stock.margin_right_mm],['Bottom',stock.margin_bottom_mm],['GapX',stock.gap_x_mm],['GapY',stock.gap_y_mm],['PaperW',stock.paper_width_mm],['PaperH',stock.paper_height_mm],['Columns',stock.columns],['Rows',stock.rows]])if(Number.isFinite(Number(value))){const lengthField=!['PaperW','PaperH','Columns','Rows'].includes(id),shown=Number(value)/(lengthField?factor:1);q(id).value=Number.isInteger(shown)?shown:+shown.toFixed(2);if(lengthField)exactMm[id]={text:q(id).value,mm:Number(value)};}
     q('TemplateSizePreset').value='user';
     q(stock.columns>1||stock.rows>1?'MultipleItems':'SingleItem').checked=true;syncItemCounts();
     edgeLeftMm=Math.max(0,Number(stock.liner_left_mm)||0);edgeRightMm=Math.max(0,Number(stock.liner_right_mm)||0);sideEdgesEnabled=edgeLeftMm>0||edgeRightMm>0;q('SideEdgesYes').checked=sideEdgesEnabled;q('SideEdgesNo').checked=!sideEdgesEnabled;renderSideEdges();
@@ -612,7 +655,7 @@
   q('StockList').addEventListener('dblclick',e=>{if(step!==2||!q('StockPredefined').checked)return;void advanceFromListDoubleClick(q('StockList'),e,()=>{const stocks=window.QLabelStockCatalog?.getStocks(q('StockCategory').value)||[];applyStock(stocks[q('StockList').selectedIndex]);});});
   for(const value of ['cm','mil','pt','dots']){const option=document.createElement('option');option.value=option.textContent=value;q('Unit').append(option);}
   for(const id of ['EdgeLeft','EdgeRight','EdgeTop','EdgeBottom'])q(id).dataset.measureUnit='system';
-  function applyWizardUnit(next){if(!next||next===unit)return;const values=Object.fromEntries(dimensions.map(id=>[id,mm(id)]));unit=next;q('Unit').value=next;for(const id of dimensions){q(id).value=String(Number((values[id]/unitFactor()).toFixed(6)));exactMm[id]={text:q(id).value,mm:values[id]};}for(const id of TEMPLATE_DIM_IDS)q(id).step='any';renderSideEdges();preview();}
+  function applyWizardUnit(next){if(!next||next===unit)return;const values=Object.fromEntries(dimensions.map(id=>[id,mm(id)]));unit=next;q('Unit').value=next;for(const id of dimensions){q(id).value=String(Number((values[id]/unitFactor()).toFixed(2)));exactMm[id]={text:q(id).value,mm:values[id]};}for(const id of TEMPLATE_DIM_IDS)q(id).step='any';renderSideEdges();preview();}
   q('Unit').onchange=()=>window.setMeasurementUnit(q('Unit').value);
   document.addEventListener('measurement-unit-changed',event=>{if(dialog.open)applyWizardUnit(event.detail.unit);});
   dialog.querySelectorAll('[name=nwTemplateOrientation]').forEach(r=>r.addEventListener('change',()=>{commitTemplateOrientationFromUi();updatePrinterArt();preview();}));
@@ -629,8 +672,14 @@
   }
   dialog.querySelectorAll('[name=nwSideEdges]').forEach(r=>r.onchange=()=>{const enabled=q('SideEdgesYes').checked;if(enabled&&!sideEdgesEnabled){if(!edgeLeftMm&&!edgeRightMm)edgeLeftMm=edgeRightMm=DEFAULT_SIDE_EDGE_MM;if(!edgeTopMm&&!edgeBottomMm)edgeTopMm=edgeBottomMm=DEFAULT_VERTICAL_MARGIN_MM;}sideEdgesEnabled=enabled;renderSideEdges();refreshSideEdges();});
   for(const id of ['EdgeLeft','EdgeRight','EdgeTop','EdgeBottom'])q(id).addEventListener('input',()=>{if(id==='EdgeLeft')edgeLeftMm=mm(id);else if(id==='EdgeRight')edgeRightMm=mm(id);else if(id==='EdgeTop')edgeTopMm=mm(id);else edgeBottomMm=mm(id);refreshSideEdges();});
-  q('StockCategory').onchange=()=>renderStockList();
-  q('StockList').onchange=()=>applyStock(window.QLabelStockCatalog?.getStocks(q('StockCategory').value)[q('StockList').selectedIndex]);
+  q('StockCategory').onchange=()=>{
+    renderStockList();
+    render();
+  };
+  q('StockList').onchange=()=>{
+    applyStock(window.QLabelStockCatalog?.getStocks(q('StockCategory').value)[q('StockList').selectedIndex]);
+    render();
+  };
   dialog.querySelectorAll('[name=nwStockMode]').forEach(r=>r.onchange=()=>{
     const predefined=q('StockPredefined').checked;q('PredefinedStock').hidden=false;q('CustomStock').hidden=false;q('StockCategory').disabled=!predefined;q('StockList').disabled=!predefined;
     if(predefined)applyDefaultStockCategory(false);
@@ -682,8 +731,12 @@
   });
   dialog.querySelectorAll('[name=nwPrintedItemShape]').forEach(r=>r.addEventListener('change',()=>{if(!r.checked)return;const width=mm('Width'),height=mm('Height');if(ellipseDefaultAdjusted&&r.value!=='ellipse'){if(Math.abs(width-104.14)<.001){q('Width').value=unit==='in'?'4':String(101.6);if(sideMediaWidthMm!==null)sideMediaWidthMm-=2.54*sideMediaColumns;}ellipseDefaultAdjusted=false;}else if(r.value==='ellipse'&&!usesPredefinedStock()&&Math.abs(width-101.6)<.001&&Math.abs(height-101.6)<.001){q('Width').value=unit==='in'?'4.1':String(104.14);if(sideMediaWidthMm!==null)sideMediaWidthMm+=2.54*sideMediaColumns;ellipseDefaultAdjusted=true;}syncTemplateSizePresetFromDims();printedItemShape=r.value;preview();render();}));
   dialog.querySelector('form').onsubmit=async event=>{
-    event.preventDefault();if(busy)return;if(zplActive()&&!zpl.values().ok){q('Error').textContent=zpl.values().error;zpl.reportProblem();step=4;render();return;}if(zplActive()&&step<4){syncZplDimsToWizard(false,true);if(!applyZplMedia())return;}if(step>=4&&!Number.isFinite(sideEdgeWidth())){step=4;render();validateStep4();refreshSideEdges();return;}commitTemplateOrientationFromUi();if(!selectedPrinterDpi){step=0;render();q('Error').textContent='Could not read a valid resolution from the selected printer driver.';return;}if(!validate()){step=6;render();q('Error').textContent='Enter valid dimensions and counts.';return;}if(!q('Name').value.trim())q('Name').value='new-label';
-    busy=true;render();try{
+    event.preventDefault();if(busy)return;if(zplActive()&&!zpl.values().ok){q('Error').textContent=zpl.values().error;zpl.reportProblem();step=4;render();return;}if(zplActive()&&step<4){syncZplDimsToWizard(false,true);if(!applyZplMedia())return;}if(step>=4&&!Number.isFinite(sideEdgeWidth())){step=4;render();validateStep4();refreshSideEdges();return;}commitTemplateOrientationFromUi();
+    busy=true;render();
+    try{await ensureWizardPrinterDpi();}catch(_error){resolveWizardPrinterDpiSync();}
+    if(!Number.isInteger(selectedPrinterDpi)||selectedPrinterDpi<72){busy=false;render();q('Error').textContent='Could not read a valid resolution from the selected printer driver.';return;}
+    if(!validate()){busy=false;step=6;render();q('Error').textContent='Enter valid dimensions and counts.';return;}if(!q('Name').value.trim())q('Name').value='new-label';
+    try{
       if(!await window.prepareEditorNavigation())return;rememberPrintPage();if(zplActive()){const stored=await zpl.commitWidth();if(!stored.ok)throw Error(stored.error);}
       const g=geometry(),lay=wizardDocumentLayout(g),tpl=blankTemplate(),shapeLabel=printedItemShape==='rounded'?'rounded':printedItemShape;Object.assign(tpl,{name:q('Name').value.trim(),elements:[],values:{},field_meta:{},unit,dpi:selectedPrinterDpi,language:'zpl',width_mm:lay.stickerW,height_mm:lay.stickerH,label_shape:shapeLabel,corner_radius_mm:printedItemShape==='rounded'?Math.min(lay.stickerW,lay.stickerH)*.03125:0,page_orientation:templatePageOrientation,print_orientation:templatePageOrientation.includes('inverted')?'inverted':'normal',mirror:!!q('MirrorImage').checked,negative:!!q('Negative').checked,print_order:q('Order').value,...(selectedLibraryTemplate?{qlabel_library_template:{id:selectedLibraryTemplate.id,name:selectedLibraryTemplate.name}}:{}),stock:{...(selectedStock?{name:selectedStock.name,manufacturer:selectedStock.manufacturer}:{}),type:q('Media').value,liner_left_mm:lay.left,liner_right_mm:lay.right,liner_top_mm:lay.top,liner_bottom_mm:lay.bottom},media_tracking:{'die-cut':'Y','black-mark':'M','continuous':'N'}[q('Media').value],page:lay.page});
       if(usesPredefinedStock()&&window.StockApply){
@@ -710,9 +763,18 @@
     if(dialog.open)return;applyLibrarySwitch();sideMediaWidthMm=null;ellipseDefaultAdjusted=false;printerResolutionRequest++;selectedPrinterDpi=null;dialog.querySelector('form').reset();window.NewLabelStockMode.setInitialStockMode(dialog);selectedStock=null;clearLibrarySelection();libraryPageWidthIn=8.5;libraryPageHeightIn=11;step=0;busy=false;unit='in';sideEdgesEnabled=true;edgeLeftMm=edgeRightMm=DEFAULT_SIDE_EDGE_MM;edgeTopMm=edgeBottomMm=DEFAULT_VERTICAL_MARGIN_MM;printedItemShape='rounded';templatePageOrientation='normal';q('PrintedShapeRounded').checked=true;q('OrientPortrait').checked=true;q('MirrorImage').checked=false;q('Negative').checked=false;q('SideEdgesYes').checked=true;q('SideEdgesNo').checked=false;q('Unit').value=unit;resetCustomStockDimensions();syncTemplateOrientationUi();syncTemplateSizeUnits();renderSideEdges();q('Error').textContent='';q('DriverNotice').textContent='';q('DriverNotice').hidden=true;
     applyWizardUnit(measureUnit());wizardPrinterSyncStep=-1;wizardPrinterSyncTicket++;
     syncWizardPrintersFromApp();requestWizardPrinterSync();
-    populateStockCategories();zpl?.reset();zplShown=false;syncStartingPointUi();q('Printer').onchange();preview();render();startWizardPrinterWatch();dialog.showModal();
+    populateStockCategories();zpl?.reset();zplShown=false;syncStartingPointUi();
+    if(!q('Printer').value&&(settings?.printer||el('printerSelect')?.value))q('Printer').value=settings?.printer||el('printerSelect')?.value;
+    resolveWizardPrinterDpiSync();
+    void q('Printer').onchange();
+    preview();render();startWizardPrinterWatch();dialog.showModal();
   };
-  dialog.addEventListener('close', () => stopWizardPrinterWatch?.());
+  dialog.addEventListener('close', () => {
+    if (dialog.open) return;
+    wizardPrinterSyncTicket++;
+    printerResolutionRequest++;
+    stopWizardPrinterWatch?.();
+  });
   window.openNewLabelWizard=()=>{
     if(document.documentElement.classList.contains('qlabel-startup-home'))return;
     if(isWizardLaunchSuppressed())return;

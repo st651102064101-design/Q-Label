@@ -318,10 +318,11 @@ function loadTemplateForPrint(file) {
 
 // Salva/crea un template nella cartella utente (scrivibile).
 function saveTemplate(file, json) {
-  const safe = path.basename(file).replace(/[^\w.\-]/g, '_');
-  const requested=path.basename(file),existing=/\.(json|qlabel)$/i.test(requested)?requested:requested+'.json';
-  // Existing project identities may contain spaces, Unicode and numbered suffixes.
-  const name = fs.existsSync(path.join(USER_TEMPLATES_DIR,existing))?existing:(safe.endsWith('.json') ? safe : safe + '.json');
+  const requested = path.basename(file);
+  const extension = /\.(json|qlabel)$/i.exec(requested)?.[0] || '.json';
+  const identity = /\.(json|qlabel)$/i.test(requested) ? requested : requested + extension;
+  const name = fs.existsSync(path.join(USER_TEMPLATES_DIR,identity))
+    ? identity : cleanTemplateName(requested) + extension;
   const full = path.join(USER_TEMPLATES_DIR, name);
   fs.writeFileSync(full, JSON.stringify(json, null, 2), 'utf8');
   return { ok: true, file: name };
@@ -837,8 +838,8 @@ ipcMain.handle('save-template', (_e, { file, json }) => {
 ipcMain.handle('create-template', (_e,json) => {
   try{return createTemplate(json);}catch(error){return {ok:false,error:error.message};}
 });
-ipcMain.on('save-template-sync', (event, { file, json }) => {
-  try { event.returnValue = saveTemplate(file, json); }
+ipcMain.on('save-template-sync', (event, { file, json, createCopy }) => {
+  try { event.returnValue = createCopy ? createTemplate(json) : saveTemplate(file, json); }
   catch (e) { event.returnValue = { ok: false, error: e.message }; }
 });
 ipcMain.handle('delete-template', (_e, file) => {
@@ -865,6 +866,9 @@ ipcMain.handle('list-printers', () => listWindowsPrinters());
 ipcMain.handle('printer-paper-sources', (_event,printerName) => require('../lib/printer-paper-sources').readPaperSources(printerName));
 ipcMain.handle('get-printer-resolution', (_e, name) => readWindowsPrinterResolution(name));
 let installedFontFamiliesPromise=null;
+ipcMain.handle('get-windows-font-directory', () => process.platform === 'win32'
+  ? require('node:url').pathToFileURL(path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts') + path.sep).href
+  : null);
 ipcMain.handle('get-installed-font-families',()=>{
   installedFontFamiliesPromise ||= require('../lib/font-families').getInstalledFontFamilies();
   return installedFontFamiliesPromise;
@@ -899,6 +903,7 @@ ipcMain.handle('pick-file', async (_e, kind) => {
   const dialogOptions = labelOpen
     ? labelDocument.labelDocumentOpenDialogOptions({ defaultPath: USER_TEMPLATES_DIR })
     : { properties: symbolImport?['openFile','multiSelections']:['openFile'], filters };
+  if(labelOpen)dialogOptions.filters.push({name:'BarTender documents',extensions:['btw']});
   const r = await dialog.showOpenDialog(dialogOptions);
   if (r.canceled || !r.filePaths[0]) return { canceled: true };
   try {
@@ -913,6 +918,11 @@ ipcMain.handle('pick-file', async (_e, kind) => {
     const pickedPath = r.filePaths[0];
     if (labelOpen) {
       const resolved = path.resolve(pickedPath);
+      if (/\.btw$/i.test(resolved)) {
+        if ((await fs.promises.stat(resolved)).size>64*1024*1024) throw Error('This BarTender document has no verified Q-Label import.');
+        const template = await require('../lib/btw-native-package').importNativeDocument(resolved);
+        return {canceled:false,nativeImport:true,content:JSON.stringify(template)};
+      }
       const documentsRoot = path.resolve(USER_TEMPLATES_DIR);
       if (path.dirname(resolved).toLowerCase() !== documentsRoot.toLowerCase()) {
         return { canceled: true, error: 'Open Q-Label documents from your Documents folder.' };
@@ -928,13 +938,13 @@ ipcMain.handle('pick-file', async (_e, kind) => {
 });
 
 // Salva contenuto testuale scegliendo dove (Salva con nome).
-ipcMain.handle('save-file', async (_e, payload = {}) => {
+ipcMain.handle('save-file', async (event, payload = {}) => {
   const { defaultName, content } = payload;
   const isLabel=labelDocument.isLabelDocumentSave(payload);
   const dialogOptions = isLabel
     ? labelDocument.labelDocumentSaveDialogOptions({ defaultName: labelDocument.uniqueLabelDocumentDefaultPath(path.join(USER_TEMPLATES_DIR,path.basename(defaultName || 'label.qlabel')), p => fs.existsSync(p)) })
     : { defaultPath: defaultName || 'export.json' };
-  const r = await dialog.showSaveDialog(dialogOptions);
+  const r = await showExportSaveDialog(event,dialogOptions);
   if (r.canceled || !r.filePath) return { canceled: true };
   const filePath = labelDocument.isLabelDocumentSave(payload)
     ? labelDocument.normalizeSavedLabelDocumentPath(r.filePath)
@@ -943,8 +953,29 @@ ipcMain.handle('save-file', async (_e, payload = {}) => {
   catch (e) { return { canceled: true, error: e.message }; }
 });
 
-ipcMain.handle('save-png', async (_e, { defaultName, dataUrl, dpi=203 }) => {
-  const r = await dialog.showSaveDialog({
+function showExportSaveDialog(event,options){
+  const owner=BrowserWindow.fromWebContents(event.sender);
+  return owner?dialog.showSaveDialog(owner,options):dialog.showSaveDialog(options);
+}
+const pendingImageExports=new WeakMap();
+ipcMain.handle('choose-image-export',async(event,{defaultName,format}={})=>{
+  if(!['png','pdf'].includes(format))return {canceled:true,error:'Unsupported export format.'};
+  pendingImageExports.delete(event.sender);
+  const result=await showExportSaveDialog(event,{defaultPath:defaultName,filters:[{name:format.toUpperCase(),extensions:[format]}]});
+  if(result.canceled||!result.filePath)return {canceled:true};
+  const token=require('node:crypto').randomUUID();
+  pendingImageExports.set(event.sender,{path:result.filePath,format,token});
+  return {token};
+});
+function takeImageExport(event,format,token){
+  const item=pendingImageExports.get(event.sender);
+  if(item?.format!==format||item.token!==token)throw Error('Choose an export location again.');
+  pendingImageExports.delete(event.sender);
+  return {filePath:item.path,canceled:false};
+}
+
+ipcMain.handle('save-png', async (event, { defaultName, dataUrl, dpi=203, exportToken }) => {
+  const r = exportToken?takeImageExport(event,'png',exportToken):await showExportSaveDialog(event,{
     defaultPath: defaultName || 'label.png',
     filters: [{ name: 'PNG', extensions: ['png'] }],
   });
@@ -980,9 +1011,9 @@ ipcMain.handle('print-pages',async(event,{job,deviceName,driver=false})=>{
   }catch(error){return {ok:false,error:error.message};}
 });
 
-ipcMain.handle('save-pdf', async (_e, { defaultName, dataUrl, svgPages, width_mm, height_mm, copies = 1 }) => {
+ipcMain.handle('save-pdf', async (event, { defaultName, dataUrl, svgPages, width_mm, height_mm, copies = 1, exportToken }) => {
   try {
-    const r = await dialog.showSaveDialog({ defaultPath: defaultName || 'label.pdf', filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+    const r = exportToken?takeImageExport(event,'pdf',exportToken):await showExportSaveDialog(event,{ defaultPath: defaultName || 'label.pdf', filters: [{ name: 'PDF', extensions: ['pdf'] }] });
     if (r.canceled || !r.filePath) return { canceled: true };
     const pdf = await renderLabelPdf({ dataUrl, svgPages, width_mm, height_mm, copies });
     await fs.promises.writeFile(r.filePath, pdf);

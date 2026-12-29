@@ -56,11 +56,22 @@
     return undefined;
   }
 
+  // The start time as BarTender shows it, in the time of the computer: 12/28/26 04:41:51 PM.
+  function startTimeText(value) {
+    const time = new Date(value), two = number => String(number).padStart(2, '0');
+    if (!Number.isFinite(time.getTime())) return String(value ?? '');
+    return `${two(time.getMonth() + 1)}/${two(time.getDate())}/${two(time.getFullYear() % 100)} ${two(time.getHours() % 12 || 12)}:${two(time.getMinutes())}:${two(time.getSeconds())} ${time.getHours() < 12 ? 'AM' : 'PM'}`;
+  }
+
   function buildPrintJobValues(context = {}, document = {}) {
+    context = { ...context.jobFields, ...context };
     const now = context.now != null ? new Date(context.now) : new Date();
     const index = Number(context.index || 0);
     const total = Number(context.total || 1);
     const recordIndex = Number(context.recordIndex ?? context.index ?? 0);
+    // Without a database there is no record: BarTender shows 0.
+    const totalRecords = context.totalRecords ?? 0;
+    const recordNumber = context.recordNumber ?? (Number(totalRecords) > 0 ? recordIndex + 1 : 0);
     const values = {
       applicationEdition: context.applicationEdition ?? 'Q-Label',
       applicationVersion: context.applicationVersion ?? context.version ?? '',
@@ -75,16 +86,16 @@
       printJobName: context.printJobName ?? context.jobId ?? '',
       printJobStartTime: context.printJobStartTime ?? context.date ?? (Number.isFinite(now.getTime()) ? now.toISOString() : ''),
       printedTemplateNumber: String(context.printedTemplateNumber ?? index + 1),
-      printedTemplateNumbersOnPage: String(context.printedTemplateNumbersOnPage ?? index + 1),
+      printedTemplateNumbersOnPage: String(context.printedTemplateNumbersOnPage ?? `${index + 1}-${index + 1}`),
       printerDriver: context.printerDriver ?? '',
       printer: context.printer ?? '',
       printerPort: context.printerPort ?? '',
-      recordNumber: String(context.recordNumber ?? recordIndex + 1),
-      recordNumbersOnPage: String(context.recordNumbersOnPage ?? recordIndex + 1),
+      recordNumber: String(recordNumber),
+      recordNumbersOnPage: String(context.recordNumbersOnPage ?? `${recordNumber}-${recordNumber}`),
       templateName: context.templateName ?? context.file ?? '',
       total,
-      totalPrintedItems: String(context.totalPrintedItems ?? context.copies ?? 1),
-      totalRecords: String(context.totalRecords ?? ''),
+      totalPrintedItems: String(context.totalPrintedItems ?? total),
+      totalRecords: String(totalRecords),
       userName: context.userName ?? '',
       copies: context.copies ?? 1,
       jobId: context.jobId ?? '',
@@ -114,6 +125,7 @@
     LEGACY_JOB_ALIASES,
     resolveJobKey,
     lookupJobValue,
+    startTimeText,
     buildPrintJobValues,
     isKnownJobKey,
     defaultFieldName

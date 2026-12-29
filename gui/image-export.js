@@ -23,6 +23,6 @@
     return {options:opts,template:copy,indices,viewport,width,height};
   }
   function convertPixels(pixels,mode){if(!['grayscale','mono'].includes(mode))return pixels;for(let i=0;i<pixels.length;i+=4){let v=Math.round(.299*pixels[i]+.587*pixels[i+1]+.114*pixels[i+2]);if(mode==='mono')v=v<128?0:255;pixels[i]=pixels[i+1]=pixels[i+2]=v;}return pixels;}
-  async function deliver(plan,dataUrl,bridge,name){const pdf=plan.options.destination==='pdf',payload={defaultName:name+(pdf?'.pdf':'.png'),dataUrl,dpi:plan.options.dpi,...(pdf?{width_mm:plan.viewport.w,height_mm:plan.viewport.h}:{})};const result=await (plan.options.destination==='clipboard'?bridge.copyImage(payload):pdf?bridge.savePdf(payload):bridge.savePng(payload));if(result?.error)throw Error(result.error);if(!result?.canceled&&!result?.ok&&!result?.path)throw Error('Could not export image.');return result;}
+  async function deliver(plan,dataUrl,bridge,name,exportToken){const pdf=plan.options.destination==='pdf',payload={...(exportToken?{exportToken}:{}),defaultName:name+(pdf?'.pdf':'.png'),dataUrl,dpi:plan.options.dpi,...(pdf?{width_mm:plan.viewport.w,height_mm:plan.viewport.h}:{})};const result=await (plan.options.destination==='clipboard'?bridge.copyImage(payload):pdf?bridge.savePdf(payload):bridge.savePng(payload));if(result?.error)throw Error(result.error);if(!result?.canceled&&!result?.ok&&!result?.path)throw Error('Could not export image.');return result;}
   return {options,plan,convertPixels,deliver};
 });

@@ -1,0 +1,4 @@
+1 ok page-setup-quick-actions-runtime.js 24701
+2 ok document-icon-runtime.js 2381
+3 ok zebra-design-runtime.js 28912
+total 3 failed 0

@@ -67,7 +67,7 @@
         case 'global':value=context.globals?.[config.key||name]??config.value??'';break;
         case 'object':{const target=config.objectId?byId.get(config.objectId):document.elements?.[Number(config.index)];if(!target)fail('missing-object','Missing legacy object '+config.index);value=object(target.id,form).text;break;}
         case 'table':{const rows=config.rows||[],index=config.row==='auto'?Number(context.legacyRecordIndex??context.recordIndex??context.index??0):Number(config.row||0);if(rows.length&&(index<0||index>=rows.length))fail('record-bounds','Record is outside the imported table');value=rows[index]?.[config.column]??'';if(twoForms)value=cell(form,value,config,config.column,index);break;}
-        case 'job':{const jobApi=(typeof require==='function'?require('./print-job-fields'):globalThis.PrintJobFields);const values=jobApi.buildPrintJobValues(context,document);const resolved=jobApi.lookupJobValue(values,config.key);if(resolved===undefined)fail('missing-job-field','Unknown print job field: '+config.key);value=resolved;break;}
+        case 'job':{const jobApi=(typeof require==='function'?require('./print-job-fields'):globalThis.PrintJobFields);const values=jobApi.buildPrintJobValues(context,document);const resolved=jobApi.lookupJobValue(values,config.key);if(resolved===undefined)fail('missing-job-field','Unknown print job field: '+config.key);value=jobApi.resolveJobKey(config.key)==='printJobStartTime'?jobApi.startTimeText(resolved):resolved;break;}
         default:fail('unsupported-source','Unsupported legacy source type: '+config.type);
       }
       return transformLegacy(value,config.transform,config.prefix,config.suffix);
@@ -118,9 +118,16 @@
             const jobApi=(typeof require==='function'?require('./print-job-fields'):globalThis.PrintJobFields);
             const values=jobApi.buildPrintJobValues({...context,now:now.getTime()},document);
             const resolved=jobApi.lookupJobValue(values,config.key);
-            if(resolved===undefined)fail('missing-job-field','Unknown print job field: '+config.key);value=resolved;break;
+            if(resolved===undefined)fail('missing-job-field','Unknown print job field: '+config.key);value=jobApi.resolveJobKey(config.key)==='printJobStartTime'&&(definition.dataType?.kind||'text')==='text'?jobApi.startTimeText(resolved):resolved;break;
           }
           case 'table':{
+            // The Type wizard gives a column only: its rows are those of the connected table.
+            if(!context.tableRows&&!config.rows){
+              const list=[document.database_connection,...(document.database_connections||[])].filter(c=>c?.rows),connection=list.find(c=>own(c.fields||{},config.column)||own(c.rows[0]||{},config.column))||list[0];
+              const column=connection?.fields?.[config.column]??config.column,index=config.row==='auto'||config.row==null?Number(context.recordIndex??context.index??0):Number(config.row),row=connection?.rows[index];
+              if(!row)fail('record-bounds','Table record is unavailable: '+index);if(!own(row,column))fail('missing-field','Table column is unavailable: '+config.column);
+              value=cell(form,row[column],connection,column,index)??'';break;
+            }
             const rows=context.tableRows||config.rows||[],index=config.row==='auto'||config.row==null?Number(context.recordIndex??context.index??0):Number(config.row);
             if(!rows[index])fail('record-bounds','Table record is unavailable: '+index);if(!own(rows[index],config.column))fail('missing-field','Table column is unavailable: '+config.column);value=rows[index][config.column]??'';break;
           }
@@ -171,7 +178,7 @@
         const utf8=value=>Array.from(new TextEncoder().encode(String(value||'')));
         result.bytes=[...utf8(element.data_prefix),...parts.flatMap(part=>part.bytes??utf8(part.text)),...utf8(element.data_suffix)];result.kind='binary';result.value=result.bytes;
       }
-      if(element.gs1){const gs1=context.gs1Objects?.[element.id];if(!gs1)fail('unprepared-gs1','GS1 data requires prepared input');if(element.data_prefix||element.data_suffix||element.data_transform&&element.data_transform!=='none')fail('invalid-gs1-transform','Apply transforms to individual GS1 sources');Object.assign(result,{text:gs1.data,value:gs1.data,sourceText:gs1.data,hriText:gs1.hri,encodingText:gs1.encodedText,bytes:gs1.bytes});}
+      if(element.gs1){const gs1=context.gs1Objects?.[element.id];if(!gs1)fail('unprepared-gs1',context.objectErrors?.[element.id]||'GS1 data requires prepared input',{definitionId:element.dataSourceRefs?.[0]});if(element.data_prefix||element.data_suffix||element.data_transform&&element.data_transform!=='none')fail('invalid-gs1-transform','Apply transforms to individual GS1 sources');Object.assign(result,{text:gs1.data,value:gs1.data,sourceText:gs1.data,hriText:gs1.hri,encodingText:gs1.encodedText,bytes:gs1.bytes});}
       if(context.sourceBitmaps?.[element.id])result.artwork=context.sourceBitmaps[element.id];
       if(context.sourceMatrices?.[element.id])result.matrix=context.sourceMatrices[element.id];
       if(!element.gs1&&parts.some(part=>part.hriText!=null))result.hriText=transformLegacy(parts.map(part=>part.hriText??part.text).join(''),element.data_transform,element.data_prefix,element.data_suffix);
@@ -194,7 +201,12 @@
       if(context.mode==='print')for(const element of document.elements)try{if(!rules.shouldPrintObject(element,{mode:'print',sourceResults:{definitions:resolvedDefinitions}}))hidden.add(element);}catch(_){}
     }
     if(context.requestedSourceIds)for(const id of context.requestedSourceIds){try{resolvedDefinitions[id]=requested(id);}catch(error){diagnostics.push({code:error.code||'evaluation-error',message:error.message,definitionId:error.definitionId||id,path:error.path||[],severity:'error'});}}
-    else for(const element of context.includeInactive?all:document.elements||[]){if(element.enabled===false||hidden.has(element)||!element.dataSourceRefs&&element.text===undefined&&!element.barcode_spec||context.requestedObjectId&&context.requestedObjectId!==element.id)continue;try{objects[element.id]=object(element.id);}catch(error){diagnostics.push({code:error.code||'evaluation-error',message:error.message,definitionId:error.definitionId,objectId:element.id,path:error.path||[],severity:'error'});}}
+    else for(const element of context.includeInactive?all:document.elements||[]){if(element.enabled===false||hidden.has(element)||!element.dataSourceRefs&&element.text===undefined&&!element.barcode_spec||context.requestedObjectId&&context.requestedObjectId!==element.id)continue;try{
+      const value=object(element.id);
+      // A barcode or a picture that cannot be drawn: the other objects with the same data source keep its value.
+      if(context.objectErrors?.[element.id])fail('adapter-error',context.objectErrors[element.id],{definitionId:element.dataSourceRefs?.[0],path:['object:'+element.id]});
+      objects[element.id]=value;
+    }catch(error){diagnostics.push({code:error.code||'evaluation-error',message:error.message,definitionId:error.definitionId,objectId:element.id,path:error.path||[],severity:'error'});}}
     diagnostics.push(...conditionProblems);
     const namedValues=Object.create(null);
     if(!context.requestedSourceIds)for(const [name,id] of names){try{namedValues[name]=source(id).text;}catch(_){} }

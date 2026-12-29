@@ -63,7 +63,9 @@
     let boxW = Number(metrics.boxWidth ?? element.text_box_width_mm);
     if (!(boxW > 0)) boxW = innerW;
     const boxH = Math.max(0.1, Number(metrics.boxHeight ?? element.text_box_height_mm ?? element.height_mm) || 4);
-    const { topLeftX, boxW: clampedW } = boxTopLeftForAlign(label, a, boxW);
+    const scaleX = Math.max(.05,Math.min(20,Number(element.text_scale_x)||1));
+    const { topLeftX, boxW: renderedWidth } = boxTopLeftForAlign(label, a, boxW * scaleX);
+    const clampedW = renderedWidth / scaleX;
     const current = topLeftFromElement(element, clampedW, boxH);
     const xy = elementFromTopLeft(element, topLeftX, current.y, clampedW, boxH);
     return { ...element, text_box_width_mm: clampedW, x_mm: xy.x_mm, y_mm: xy.y_mm };

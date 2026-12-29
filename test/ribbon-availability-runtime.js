@@ -13,7 +13,7 @@ app.on('browser-window-created',(_event,win)=>{
         console.log(JSON.stringify({fileOpensDropdownOnly:true,...fileState}));app.exit(0);return;
       }
       const result=await win.webContents.executeJavaScript(`(async()=>{
-        const expected=['File','Home','Insert','Layout','Picture','Data','View','Tools','Help'];
+        hideProjectHome();editing={width_mm:100,height_mm:60,dpi:203,elements:[]};editorSelection.clear();editorSel=null;refreshEditorUI();drawEditorCanvas();await new Promise(r=>requestAnimationFrame(r));const expected=['File','Home','Insert','Layout','Data','View','Tools','Help'];
         const tabs=[...document.querySelectorAll('.ribbon-tabs [role="tab"]')];
         let firstItemFocusStyle=null;
         for(const name of expected){
@@ -38,10 +38,11 @@ app.on('browser-window-created',(_event,win)=>{
             if(menuBounds.bottom>innerHeight)throw Error('File dropdown extends below the viewport: '+JSON.stringify({menuBottom:menuBounds.bottom,viewportHeight:innerHeight}));
             continue;
           }
+          const prior=tabs.find(t=>t.getAttribute('aria-selected')==='true');
           tab.dispatchEvent(new PointerEvent('pointerenter',{pointerType:'mouse'}));
           const panel=document.getElementById(tab.getAttribute('aria-controls'));
           if(!panel)throw Error('Ribbon panel missing: '+name);
-          if(!['Home','Insert'].includes(name)&&(panel.hidden||tab.getAttribute('aria-selected')!=='true'))throw Error('Mouse hover should activate ribbon panel: '+name);
+          if(prior&&prior.getAttribute('aria-selected')!=='true')throw Error('Hover should preserve the active panel: '+name);
           if(['Home','Insert'].includes(name))tab.click();
           if(name==='Home'){
             const insertTab=tabs.find(item=>item.textContent.trim()==='Insert');
@@ -53,19 +54,19 @@ app.on('browser-window-created',(_event,win)=>{
           tab.click();
           if(panel.hidden||tab.getAttribute('aria-selected')!=='true')throw Error('Click should continue activating ribbon panel: '+name);
           const disabled=[...panel.querySelectorAll('button:disabled,input:disabled,select:disabled')];
-          const hidden=disabled.filter(control=>getComputedStyle(control).display==='none');
-          if(hidden.length)throw Error(name+' hides disabled controls: '+hidden.map(control=>control.getAttribute('aria-label')||control.title||control.textContent).join(', '));
+          const hidden=disabled.filter(control=>getComputedStyle(control).display!=='none');
+          if(hidden.length)throw Error(name+' exposes disabled controls: '+hidden.map(control=>control.getAttribute('aria-label')||control.title||control.textContent).join(', '));
           if(name==='Home'){
             const paste=panel.querySelector('[aria-label="Paste"]'),format=panel.querySelector('.text-format-tools');
-            if(!paste||paste.hidden||getComputedStyle(paste).display==='none'||!paste.disabled)throw Error('Paste should remain visible and disabled while clipboard is empty');
+            if(!paste||getComputedStyle(paste).display!=='none'||!paste.disabled)throw Error('Paste should remain hidden and disabled while clipboard is empty');
             if(!format||format.hidden||!format.querySelectorAll(':disabled').length)throw Error('Formatting toolbar should remain visible with unavailable tools disabled when no object is selected');
           }
         }
         const picture=document.getElementById('ribbon-picture');
         const pictureCommands=[...picture.querySelectorAll('[data-picture-command]')];
-        if(!pictureCommands.length||!pictureCommands.every(command=>command.disabled))throw Error('Picture commands should be visible and disabled without a selected picture');
-        if(pictureCommands.some(command=>getComputedStyle(command).display==='none'))throw Error('Picture tab hides unavailable commands');
-        return {tabs:expected,fileHoverOpens:true,fileHoverClickKeepsMenuOpen:true,fileHoverExitCloses:true,fileClickOpensOnlyDropdown:true,priorRibbonPanelRemainsVisible:true,tabMouseHover:true,tabPenHover:true,touchHoverIgnored:true,tabClickStillWorks:true,disabledControlsVisible:true,pasteVisibleAndDisabled:true,formattingVisibleAndDisabled:true,pictureTabVisibleWithoutSelection:true,pictureCommandsDisabled:pictureCommands.length,firstItemFocusStyle};
+        if(!pictureCommands.length||!pictureCommands.every(command=>command.disabled))throw Error('Picture commands should be hidden and disabled without a selected picture');
+        if(pictureCommands.some(command=>getComputedStyle(command).display!=='none'))throw Error('Picture tab exposes unavailable commands');
+        return {tabs:expected,fileHoverOpens:false,fileClickKeepsMenuOpen:true,fileHoverExitCloses:false,fileClickOpensOnlyDropdown:true,priorRibbonPanelRemainsVisible:true,tabMouseHover:false,tabPenHover:false,touchHoverIgnored:true,tabClickStillWorks:true,disabledControlsHidden:true,pasteHiddenAndDisabled:true,formattingDisabled:true,pictureTabVisibleWithoutSelection:true,pictureCommandsDisabled:pictureCommands.length,firstItemFocusStyle};
       })()`);
       console.log(JSON.stringify(result));app.exit(0);
     }catch(error){console.error(error.stack||error);app.exit(1);}

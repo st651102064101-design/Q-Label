@@ -68,7 +68,7 @@
     return svg.outerHTML;
   }
   function addItem([label, icon, shortcut, action, variant], hasSelection, labelMenu=false, host=menu) {
-    if(label==='Layer'&&window.LayerManager){window.LayerManager.addMenuItem(host);return true;}
+    if(label==='Layer'&&window.LayerManager){window.LayerManager.addMenuItem(host,close);return true;}
     const item = document.createElement('button');
     item.type = 'button';
     item.setAttribute('role', 'menuitem');
@@ -176,10 +176,48 @@
       const lines=[...copy.querySelectorAll(':scope > .text-format-line')];
       if(lines.length){const scroll=document.createElement('div');scroll.className='ocm-home-format-scroll';lines.forEach(line=>scroll.append(line));copy.append(scroll);}
       const originals=[...format.querySelectorAll('input,select,button')],copies=[...copy.querySelectorAll('input,select,button')];
-      copies.forEach((control,index)=>{const source=originals[index];if(!source)return;if(source.disabled){(control.closest('label')||control).remove();return;}control.disabled=false;if('value' in source)control.value=source.value;
-        if(control.tagName==='BUTTON')control.onclick=event=>{event.preventDefault();source.click();control.classList.toggle('format-painter-active',source.classList.contains('format-painter-active'));control.setAttribute('aria-pressed',source.getAttribute('aria-pressed')||String(source.classList.contains('format-painter-active')));control.title=source.title;control.setAttribute('aria-label',source.getAttribute('aria-label')||source.title);if(event.detail>0)control.blur();};
-        else for(const type of ['input','change'])control.addEventListener(type,()=>{source.value=control.value;if(source.type==='checkbox')source.checked=control.checked;source.dispatchEvent(new Event(type,{bubbles:true}));});
+      const pairs=new Map();
+      const syncControls=()=>{
+        for(const [control,source] of pairs){
+          control.disabled=source.disabled;
+          if('value' in source&&document.activeElement!==control)control.value=source.value;
+          if(source.type==='checkbox')control.checked=source.checked;
+          for(const name of ['is-active','format-painter-active'])control.classList.toggle(name,source.classList.contains(name));
+          for(const name of ['aria-pressed','aria-label','title']){
+            const value=source.getAttribute(name);
+            if(value===null)control.removeAttribute(name);else control.setAttribute(name,value);
+          }
+        }
+      };
+      copies.forEach((control,index)=>{
+        const source=originals[index];
+        if(!source)return;
+        if(source.disabled){(control.closest('label')||control).remove();return;}
+        pairs.set(control,source);
+        if(control.tagName==='BUTTON'){
+          control.onclick=event=>{event.preventDefault();source.click();syncControls();};
+        }else for(const type of ['input','change']){
+          control.addEventListener(type,()=>{
+            source.value=control.value;
+            if(source.type==='checkbox')source.checked=control.checked;
+            source.dispatchEvent(new Event(type,{bubbles:true}));
+            syncControls();
+          });
+        }
       });
+      // The ribbon's custom font button opens a popup at its own ribbon position.
+      // Use its underlying select in the context menu so the popup opens here.
+      for(const shell of copy.querySelectorAll('.format-font-shell')){
+        const select=shell.querySelector('select');
+        if(!select||!pairs.has(select))continue;
+        select.classList.remove('format-font-native');
+        select.hidden=false;
+        select.removeAttribute('aria-hidden');
+        select.removeAttribute('tabindex');
+        select.style.cssText='display:block;width:100%;min-height:30px;';
+        shell.replaceWith(select);
+      }
+      syncControls();
       copy.querySelectorAll('.format-align-group').forEach(group=>{if(!group.children.length)group.remove();});
       if(barcodeFormat){
         copy.querySelectorAll('.canvas-home-tool-toggle,.canvas-select-tool-toggle,.data-edit-tool-toggle,button[aria-label="Select (mouse)"],button[aria-label="Data Edit"]').forEach(node=>node.remove());
@@ -200,7 +238,7 @@
         const scroll=copy.querySelector('.ocm-home-format-scroll'),rows=Array.from({length:3},()=>{const line=document.createElement('div');line.className='text-format-line';return line;});
         const items=[...scroll.querySelectorAll(':scope > .text-format-line > *')];
         for(const item of items){const field=item.matches('input,select,button')?item:item.querySelector('input,select,button'),name=field?.getAttribute('aria-label');
-          const row=['Font family','Font size (pt)','Bold','Italic','Underline'].includes(name)?0:field?.tagName==='BUTTON'||field?.type==='color'?1:2;rows[row].append(item);
+          const row=['Font family','Font size (pt)','Bold','Italic','Underline','Strikethrough'].includes(name)?0:field?.tagName==='BUTTON'||field?.type==='color'?1:2;rows[row].append(item);
         }
         scroll.replaceChildren(...rows);copy.classList.add('ocm-three-row-format');
       }
@@ -228,6 +266,27 @@
   style.textContent+='.ocm-shape-format .ocm-home-format-scroll{overflow:visible}.ocm-shape-format .ocm-home-format-scroll>.text-format-line:has(select[aria-label="Line style"]){display:grid;grid-template-columns:43px 43px 32px minmax(0,1fr);grid-template-rows:30px 30px;align-items:center;gap:4px;width:100%;min-width:0;height:auto;min-height:64px;flex:0 0 auto;white-space:normal;overflow:visible}.ocm-shape-format .ocm-home-format-scroll>.text-format-line:has(select[aria-label="Line style"])>label:has(input[type="color"]){width:32px;min-width:32px;grid-row:1}.ocm-shape-format .ocm-home-format-scroll>.text-format-line:has(select[aria-label="Line style"])>button.format-no-fill{width:28px;min-width:28px;grid-row:1}.ocm-shape-format .ocm-home-format-scroll>.text-format-line:has(select[aria-label="Line style"])>label:has(select[aria-label="Line style"]){grid-row:2;grid-column:1/3;min-width:0}.ocm-shape-format .ocm-home-format-scroll>.text-format-line:has(select[aria-label="Line style"])>label:has(input[aria-label="Line thickness"]){grid-row:2;grid-column:3/5;min-width:0}.ocm-shape-format .ocm-home-format-scroll>.text-format-line:has(select[aria-label="Line style"]) select[aria-label="Line style"]{width:90px;min-width:0}.ocm-shape-format .ocm-home-format-scroll>.text-format-line:has(select[aria-label="Line style"]) input[aria-label="Line thickness"]{width:70px;min-width:0}';
 
   window.buildContextFormattingTools=host=>buildHomeTools(host,true);
+  // A line can span several SVG runs. Count gaps only when text on
+  // both sides brackets the pointer in the object's own coordinates.
+  function betweenLetters(index, x, y) {
+    const object=window.liveOverlay?.()?.querySelector('[data-label-element="'+index+'"]');
+    const matrix=object?.getScreenCTM?.();
+    if(!matrix)return false;
+    const inverse=matrix.inverse(),point=new DOMPoint(x,y).matrixTransform(inverse);
+    let left=false,right=false;
+    for(const run of object.querySelectorAll('text')){
+      const screen=run.getScreenCTM();
+      if(!screen||!run.textContent.trim())continue;
+      const box=run.getBBox(),toObject=inverse.multiply(screen);
+      const a=new DOMPoint(box.x,box.y).matrixTransform(toObject);
+      const b=new DOMPoint(box.x+box.width,box.y+box.height).matrixTransform(toObject);
+      if(point.y<Math.min(a.y,b.y)||point.y>Math.max(a.y,b.y))continue;
+      left ||= point.x>=Math.min(a.x,b.x);
+      right ||= point.x<=Math.max(a.x,b.x);
+      if(left&&right)return true;
+    }
+    return false;
+  }
   function open(event) {
     if (!editing) return;
     const resetTransform=window.pauseEditorTransform?.();
@@ -235,9 +294,10 @@
     let hit = event.target.closest?.('.hit[data-hit]');
     if (hit) {
       const index = Number(hit.dataset.hit);
-      // A text object's hit area is its whole box; a right click that misses every letter is a click on empty label space.
+      // Preserve the stricter glyph test for inline editing elsewhere.
       const overText = editing.elements[index]?.type === 'text' && window.textGlyphUnderPoint;
-      if (overText && !window.textGlyphUnderPoint(index, event.clientX, event.clientY)) hit = null;
+      if (overText && !window.textGlyphUnderPoint(index, event.clientX, event.clientY)
+          && !betweenLetters(index,event.clientX,event.clientY)) hit = null;
       else if (!editorSelection.has(index)) selectElement(index);
     }
     // A right click on empty label space must not show the tools of the object that happens to stay selected: it shows the label menu.
@@ -268,7 +328,8 @@
     const activate=(name,persist=true)=>{const inserting=insertAvailable&&(!homeAvailable||name==='Insert'),activeName=inserting?'Insert':'Home';insertPane.hidden=!inserting;homePane.hidden=inserting||!homeAvailable;actionsTab.setAttribute('aria-selected',String(!inserting&&homeAvailable));insertTab.setAttribute('aria-selected',String(inserting));if(persist)rememberToolTab(activeName);showRibbonTab(activeName);placeMenu(event.clientX,event.clientY);};
     actionsTab.onclick=()=>activate('Home');insertTab.onclick=()=>{if(insertAvailable)activate('Insert');};
     const availableGroups=(selected.length?groups:labelGroups).map(group=>group.filter(item=>{
-      if(item[0]==='Edit')return selected.length===1&&editing.elements[selected[0]]?.type==='text';
+      if(item[0]==='Cut'||item[0]==='Delete')return selected.some(i=>!editing.elements[i]?.locked);
+      if(item[0]==='Edit')return selected.length===1&&editing.elements[selected[0]]?.type==='text'&&!editing.elements[selected[0]].locked;
       if(exportImageLabels.has(item[0]))return selectionSupportsExportImage(selected);
       return true;
     })).filter(group=>group.length);
@@ -330,9 +391,12 @@
   }
 
   function editSelected() {
-    const index = editorSel;
-    if (!editing?.elements?.[index]) return;
-    if (editing.elements[index].type === 'text') focusTextProperty(index, true);
+    const [index] = selectedIndices();
+    const object = editing?.elements?.[index];
+    if(object?.type !== 'text' || object.locked) return;
+    const input = document.getElementById('canvasTextEditor');
+    if(input && Number(input.dataset.elementIndex)===index){input.focus({preventScroll:true});input.select();return;}
+    focusTextProperty(index,true);
   }
 
   // Keep the inline text selection alive while using the menu: buttons must not take focus from the text editor.

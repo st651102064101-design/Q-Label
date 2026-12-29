@@ -1,0 +1,166 @@
+TAP version 13
+# Subtest: symbology list is BarTender's own list: same names, same order, every entry has an encoder
+ok 1 - symbology list is BarTender's own list: same names, same order, every entry has an encoder
+  ---
+  duration_ms: 1.9056
+  type: 'test'
+  ...
+# Subtest: barcodes made with the sample data decode back to that data
+ok 2 - barcodes made with the sample data decode back to that data
+  ---
+  duration_ms: 614.191
+  type: 'test'
+  ...
+# Subtest: the print dialog opens on the printer and the copies only; everything else is behind the More settings menu
+ok 3 - the print dialog opens on the printer and the copies only; everything else is behind the More settings menu
+  ---
+  duration_ms: 1.9973
+  type: 'test'
+  ...
+# Subtest: the long media warning is a short banner, not a paragraph in the middle of the dialog
+ok 4 - the long media warning is a short banner, not a paragraph in the middle of the dialog
+  ---
+  duration_ms: 0.3892
+  type: 'test'
+  ...
+# Subtest: print preview shows the whole paper: the gap around a die-cut sticker is dark grey and the picture is not clipped to the sticker
+ok 5 - print preview shows the whole paper: the gap around a die-cut sticker is dark grey and the picture is not clipped to the sticker
+  ---
+  duration_ms: 0.4387
+  type: 'test'
+  ...
+# Subtest: the editor draws the paper margin and the corners of a rounded sticker in the same dark gap grey
+ok 6 - the editor draws the paper margin and the corners of a rounded sticker in the same dark gap grey
+  ---
+  duration_ms: 0.2926
+  type: 'test'
+  ...
+# Subtest: an empty record list prints no label instead of a blank one
+ok 7 - an empty record list prints no label instead of a blank one
+  ---
+  duration_ms: 19.5356
+  type: 'test'
+  ...
+# Subtest: a serial start with leading zeros keeps its width
+ok 8 - a serial start with leading zeros keeps its width
+  ---
+  duration_ms: 6.1225
+  type: 'test'
+  ...
+# Subtest: page preview rotation parses the viewBox with a whitespace split, and a label size entry cannot become zero or not a number
+ok 9 - page preview rotation parses the viewBox with a whitespace split, and a label size entry cannot become zero or not a number
+  ---
+  duration_ms: 6.0607
+  type: 'test'
+  ...
+# Subtest: the printer-resolution drawing of a barcode keeps the editor size, and is used only when it does
+ok 10 - the printer-resolution drawing of a barcode keeps the editor size, and is used only when it does
+  ---
+  duration_ms: 2215.33
+  type: 'test'
+  ...
+# Subtest: a text object that reaches the printer-font path keeps its box and sizes the characters from the font size
+ok 11 - a text object that reaches the printer-font path keeps its box and sizes the characters from the font size
+  ---
+  duration_ms: 2.9962
+  type: 'test'
+  ...
+# Subtest: darkness and speed are checked before they become ~SD and ^PR commands
+ok 12 - darkness and speed are checked before they become ~SD and ^PR commands
+  ---
+  duration_ms: 2.2011
+  type: 'test'
+  ...
+# Subtest: a printer calibrated on other stock does not squeeze the label: the measured paper is kept and its length is sent to the printer
+ok 13 - a printer calibrated on other stock does not squeeze the label: the measured paper is kept and its length is sent to the printer
+  ---
+  duration_ms: 1.8973
+  type: 'test'
+  ...
+# Subtest: a page with margins is not moved on the sticker: no ^LS or ^LT shift is sent for margins
+ok 14 - a page with margins is not moved on the sticker: no ^LS or ^LT shift is sent for margins
+  ---
+  duration_ms: 1.3054
+  type: 'test'
+  ...
+# Subtest: a full-page picture is moved by the page margins by cutting its first rows and columns, not with ^LT/^LS
+ok 15 - a full-page picture is moved by the page margins by cutting its first rows and columns, not with ^LT/^LS
+  ---
+  duration_ms: 1.7185
+  type: 'test'
+  ...
+# Subtest: a full-page picture is never squeezed into the width or length a printer reports: the stated paper is sent 1:1
+ok 16 - a full-page picture is never squeezed into the width or length a printer reports: the stated paper is sent 1:1
+  ---
+  duration_ms: 34.1157
+  type: 'test'
+  ...
+# Subtest: reads printer dots and resolution without feeding or printing
+ok 17 - reads printer dots and resolution without feeding or printing
+  ---
+  duration_ms: 10.2459
+  type: 'test'
+  ...
+# Subtest: rejects overridden or invalid readings instead of remembering guesses
+ok 18 - rejects overridden or invalid readings instead of remembering guesses
+  ---
+  duration_ms: 1.3713
+  type: 'test'
+  ...
+# Subtest: derives media mode capabilities from printer-reported allcv choices
+ok 19 - derives media mode capabilities from printer-reported allcv choices
+  ---
+  duration_ms: 2.4446
+  type: 'test'
+  ...
+# Subtest: remembered profile wins over stale document height, manual mode persists
+ok 20 - remembered profile wins over stale document height, manual mode persists
+  ---
+  duration_ms: 18.5287
+  type: 'test'
+  ...
+# Subtest: RAW query waits for fragmented quoted responses
+ok 21 - RAW query waits for fragmented quoted responses
+  ---
+  duration_ms: 68.6704
+  type: 'test'
+  ...
+# Subtest: Zebra host status distinguishes all four faults and preserves raw fields
+ok 22 - Zebra host status distinguishes all four faults and preserves raw fields
+  ---
+  duration_ms: 4.7507
+  type: 'test'
+  ...
+# Subtest: Incomplete replies and timeouts are unknown, refused connections are disconnected
+ok 23 - Incomplete replies and timeouts are unknown, refused connections are disconnected
+  ---
+  duration_ms: 1.9999
+  type: 'test'
+  ...
+# Subtest: Multiple records round trip through rendered Code 128, EAN-13 and QR pixels
+ok 24 - Multiple records round trip through rendered Code 128, EAN-13 and QR pixels
+  ---
+  duration_ms: 764.1543
+  type: 'test'
+  ...
+# Subtest: Edge diagnostic produces a single simulated label with four inset boxes
+ok 25 - Edge diagnostic produces a single simulated label with four inset boxes
+  ---
+  duration_ms: 2.1233
+  type: 'test'
+  ...
+# Subtest: Per-job speed and darkness compare two jobs without persisting printer changes
+ok 26 - Per-job speed and darkness compare two jobs without persisting printer changes
+  ---
+  duration_ms: 121.7996
+  type: 'test'
+  ...
+1..26
+# tests 26
+# suites 0
+# pass 26
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2947.4406
