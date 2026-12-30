@@ -180,7 +180,7 @@ async function closeSetup(){
   await commitSetup();
 }document.getElementById('setupClose').onclick=closeSetup;document.getElementById('setupDone').onclick=closeSetup;
 setupDialog.addEventListener('cancel',event=>{event.preventDefault();cancelSetup();});
-async function cancelSetup(){if(setupOriginal){editing=JSON.parse(JSON.stringify(setupOriginal));refreshEditorUI();touchEditor();await persistEditor();}setupDialog.close();setupOriginal=null;window.pageSetupCanvasSnapshot=null;drawEditorCanvas();document.getElementById('pageSetupOpen').focus();}
+async function cancelSetup(){/* A field that keeps the cursor would be read again with the number that is being cancelled. */if(setupDialog.contains(document.activeElement))document.activeElement.blur();if(setupOriginal){editing=JSON.parse(JSON.stringify(setupOriginal));window.layoutReplaced?.();refreshEditorUI();touchEditor();await persistEditor();}setupDialog.close();setupOriginal=null;window.pageSetupCanvasSnapshot=null;drawEditorCanvas();document.getElementById('pageSetupOpen').focus();}
 document.getElementById('setupCancel').onclick=cancelSetup;
 // A second Escape closes a modal dialog even when 'cancel' is prevented; release the canvas whichever way it closed.
 setupDialog.addEventListener('close',()=>{if(setupDialog.open||!window.pageSetupCanvasSnapshot)return;setupOriginal=null;window.pageSetupCanvasSnapshot=null;if(editing)drawEditorCanvas();});

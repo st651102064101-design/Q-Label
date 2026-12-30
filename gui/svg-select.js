@@ -48,7 +48,7 @@
     const openMenu=(place=null)=>{
       closeList();
       let typed='',typedAt=0;
-      const list=doc.createElement('div');list.className='svg-select-list';list.setAttribute('role','listbox');list.oncontextmenu=event=>{event.preventDefault();event.stopPropagation();};
+      const list=doc.createElement('div');list.className='svg-select-list';list.setAttribute('role','listbox');list.tabIndex=-1;list.oncontextmenu=event=>{event.preventDefault();event.stopPropagation();};
       // The scroll bar must not take the focus out of the list, or the keys would go to the window behind it.
       list.onmousedown=event=>{if(event.target===list)event.preventDefault();};
       const rect=button.getBoundingClientRect(),view=doc.defaultView;
@@ -65,26 +65,31 @@
         row.setAttribute('aria-selected',String(option===current()));row.disabled=option.disabled;
         row.innerHTML=iconFor(option.value,option.textContent)+'<span class="svg-select-text">'+esc(option.textContent)+'</span>';
         row.oncontextmenu=event=>{event.preventDefault();event.stopPropagation();};
-        row.onclick=()=>choose(option);
+        // The second click of a double click that opened this list is neither a choice nor a deletion.
+        row.onclick=event=>{if(event.detail<2)choose(option);};
         if(!remove){list.append(row);continue;}
         const line=doc.createElement('div'),cross=doc.createElement('button'),reason=remove.blocked?.(option.value)||'';
         line.className='svg-select-row';line.setAttribute('role','presentation');
         // The keyboard uses the Delete key, so the × is not one more stop on every row.
         cross.type='button';cross.className='svg-select-remove';cross.tabIndex=-1;cross.textContent='×';cross.disabled=!!reason||option.disabled;
         cross.title=reason||'Delete';cross.setAttribute('aria-label','Delete '+option.textContent);
-        cross.onclick=()=>removeRow(option,index);row.onkeydown=event=>{if(event.key==='Delete'){event.preventDefault();event.stopPropagation();void removeRow(option,index);}};
+        cross.onclick=event=>{if(event.detail<2)void removeRow(option,index);};row.onkeydown=event=>{if(event.key==='Delete'){event.preventDefault();event.stopPropagation();void removeRow(option,index);}};
         line.append(row,cross);list.append(line);
       }
       const height=Math.min(300,list.children.length*30+4);
-      list.style.cssText='left:'+Math.max(4,rect.left)+'px;top:'+Math.max(4,Math.min(rect.bottom+1,view.innerHeight-height-8))+'px;min-width:'+rect.width+'px;max-height:'+height+'px';
+      list.style.cssText='left:'+Math.max(4,rect.left)+'px;top:'+Math.max(4,Math.min(rect.bottom+1,view.innerHeight-height-8))+'px;min-width:'+rect.width+'px;max-width:'+(view.innerWidth-Math.max(4,rect.left)-8)+'px;max-height:'+height+'px';
       list.onkeydown=event=>{
         const rows=[...list.querySelectorAll('[role=option]:not(:disabled)')],i=rows.indexOf(doc.activeElement);
         if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeList();button.focus();}
+        // Enter presses the row; the window around the list must not take it as its own OK.
+        else if(event.key==='Enter')event.stopPropagation();
         else if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)){event.preventDefault();event.stopPropagation();rows[event.key==='Home'?0:event.key==='End'?rows.length-1:(i+(event.key==='ArrowUp'?-1:1)+rows.length)%rows.length]?.focus();}
+        // Tab leaves the list of labels from its button, so the list never stays open without the focus.
+        else if(event.key==='Tab'&&remove){closeList();button.focus();}
         // Typing goes to the next row that starts with the typed text, as in a native drop-down list.
-        else if(event.key.length===1&&event.key!==' '&&!event.ctrlKey&&!event.metaKey&&!event.altKey){
+        else if(event.key.length===1&&(event.key!==' '||(typed&&Date.now()-typedAt<=700))&&!event.ctrlKey&&!event.metaKey&&!event.altKey){
           event.preventDefault();event.stopPropagation();const now=Date.now();typed=(now-typedAt>700?'':typed)+event.key.toLowerCase();typedAt=now;
-          const from=typed.length>1?Math.max(0,i):i+1;[...rows.slice(from),...rows.slice(0,from)].find(row=>row.textContent.trim().toLowerCase().startsWith(typed))?.focus();
+          const from=typed.length>1?Math.max(0,i):i+1;[...rows.slice(from),...rows.slice(0,from)].find(row=>row.querySelector('.svg-select-text').textContent.trim().toLowerCase().startsWith(typed))?.focus();
         }
       };
       const down=event=>{if(!list.contains(event.target)&&!button.contains(event.target))closeList();};
@@ -98,7 +103,7 @@
       (selected||list.querySelector('[role=option]:not(:disabled)'))?.focus();selected?.scrollIntoView({block:'nearest'});
     };
     button.onclick=()=>{if(openList&&openList.button===button)closeList();else openMenu();};
-    button.onkeydown=event=>{if(['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();event.stopPropagation();openMenu();}};
+    button.onkeydown=event=>{if(['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();event.stopPropagation();openMenu();}else if(event.key==='Enter')event.stopPropagation();};
     refresh();
     return {button,refresh,destroy(){closeList();button.remove();select.hidden=false;delete select.dataset.svgSelect;}};
   }

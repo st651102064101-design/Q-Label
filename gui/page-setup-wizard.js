@@ -138,7 +138,7 @@
 
   function apply() {
     if (!editing || !validate()) return false;
-    readEditorIntoDraft(); pushSnapshot();
+    readEditorIntoDraft(); pushSnapshot(); window.layoutReplaced?.();
     const stock = currentStock();
     if (stock) {
       if(!window.StockApply){q('pswError').textContent='The stock is still loading. Choose custom settings or try again.';return false;}

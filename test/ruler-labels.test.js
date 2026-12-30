@@ -79,7 +79,7 @@ test('the light area behind an edge number stops exactly at the paper, on both r
   }
 });
 
-test('off-paper ruler numbers clear tick marks beneath text without painting a background strip',()=>{
+test('off-paper ruler numbers clear tick marks beneath text and leave no box in the strip',()=>{
   const horizontal=context(),vertical=context();
   RulerLabels.horizontal(horizontal.value,{pos:40,label:'-1',onPaper:false},4,RulerLabels.THICKNESS);
   RulerLabels.vertical(vertical.value,{pos:60,label:'-1',onPaper:false},RulerLabels.THICKNESS);
@@ -87,9 +87,10 @@ test('off-paper ruler numbers clear tick marks beneath text without painting a b
     const text=calls.find(call=>call.type==='fillText');
     assert.equal(text?.args[0],'-1','the off-paper integer coordinate is still drawn');
     assert.equal(text.fillStyle,'#16a34a','off-paper coordinates keep ruler number styling');
-    assert.equal(calls.some(call=>call.type==='fillRect'),false,'transparent workspace remains visible behind off-paper labels');
-    assert.deepEqual(calls.filter(call=>call.type==='clearRect').map(call=>call.args),[
-      horizontal.calls===calls?[32.5,4,15,RulerLabels.THICKNESS]:[0,52.5,RulerLabels.THICKNESS,15]
+    assert.equal(calls.some(call=>call.type==='clearRect'),false,'no hole in the strip: the dark theme or a sheet behind the ruler would show through as a box');
+    assert.ok(calls.filter(call=>call.type==='fillRect').every(call=>call.fillStyle===RulerLabels.STRIP_OUTSIDE),'the number stands on the colour of the strip outside the paper');
+    assert.deepEqual(calls.filter(call=>call.type==='fillRect').map(call=>call.args),[
+      horizontal.calls===calls?[32.5,6,15,15.5]:[0,52.5,RulerLabels.THICKNESS,15]
     ],'the ruler tick is erased only from behind the coordinate digits');
   }
 });
@@ -98,12 +99,19 @@ test('off-paper label clearing preserves any part of its text band that overlaps
   const horizontal=context(),vertical=context();
   RulerLabels.horizontal(horizontal.value,{pos:4,label:'-1',onPaper:false,paperStart:0,paperEnd:10},4,RulerLabels.THICKNESS);
   RulerLabels.vertical(vertical.value,{pos:4,label:'-1',onPaper:false,paperStart:0,paperEnd:10},RulerLabels.THICKNESS);
-  assert.deepEqual(horizontal.calls.filter(call=>call.type==='clearRect').map(call=>call.args),[
-    [-3.5,4,3.5,RulerLabels.THICKNESS],[10,4,1.5,RulerLabels.THICKNESS]
+  assert.deepEqual(horizontal.calls.filter(call=>call.type==='fillRect').map(call=>call.args),[
+    [-3.5,6,3.5,15.5],[10,6,1.5,15.5]
   ]);
-  assert.deepEqual(vertical.calls.filter(call=>call.type==='clearRect').map(call=>call.args),[
+  assert.deepEqual(vertical.calls.filter(call=>call.type==='fillRect').map(call=>call.args),[
     [0,-3.5,RulerLabels.THICKNESS,3.5],[0,10,RulerLabels.THICKNESS,1.5]
   ]);
+});
+
+test('the ruler numbers meet both paper edges, and far from a small label the rounding does not grow',()=>{
+  // 10 mm are 25.4 pixels, painted as 25 whole pixels from 100 to 125.
+  const at=mm=>RulerLabels.tickPosition(mm,100,25,10,2.54);
+  assert.deepEqual([at(0),at(5),at(10)],[100,112.5,125]);
+  for(const [mm,exact] of [[100,125+90*2.54],[11,125+2.54],[-1,100-2.54],[-50,100-50*2.54]])assert.ok(Math.abs(at(mm)-exact)<1e-9,mm+' mm: '+at(mm));
 });
 
 test('vertical ruler zero stays aligned to the paper top after frame borders and scrolling',()=>{

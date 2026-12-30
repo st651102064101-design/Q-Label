@@ -2,6 +2,7 @@ node_modules/
 dist/
 dist-app/
 dist-*/
+installer-out/
 tmp/
 tmp-*.png
 test-results/

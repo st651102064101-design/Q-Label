@@ -4,7 +4,7 @@
 // Run: NODE_OPTIONS=--require=./test/helpers/isolated-electron.cjs electron test/page-setup-quick-actions-runtime.js
 const {app}=require('electron'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
 app.setPath('appData',fs.mkdtempSync(path.join(os.tmpdir(),'qlabel-quick-')));
-const timer=setTimeout(()=>{console.error('Page Setup quick actions timed out');app.exit(1);},80000);
+const timer=setTimeout(()=>{console.error('Page Setup quick actions timed out');app.exit(1);},95000);
 const failures=[],check=(name,actual,expected)=>{try{if(expected instanceof RegExp)assert.match(String(actual),expected);else assert.deepEqual(actual,expected);}catch(error){failures.push(name+'\n    '+error.message.split('\n').slice(0,14).join('\n    '));}};
 let started=false;
 app.on('browser-window-created',(_event,win)=>{win.webContents.setBackgroundThrottling(false);win.webContents.on('did-finish-load',async()=>{try{
@@ -14,6 +14,7 @@ app.on('browser-window-created',(_event,win)=>{win.webContents.setBackgroundThro
   const until=async(code,ms=4000)=>{for(const end=Date.now()+ms;Date.now()<end;){if(await run(code))return true;await pause(20);}return false;};
   // A real mouse click on what is seen at that place, and real keys.
   const click=async code=>{const at=await run(`(()=>{let node=null;try{node=${code};}catch{}if(!node)return null;const r=node.getBoundingClientRect(),x=Math.round(r.left+r.width/2),y=Math.round(r.top+r.height/2);return r.width&&node.contains(document.elementFromPoint(x,y))?{x,y}:null;})()`);if(!at)return false;for(const type of ['mouseMove','mouseDown','mouseUp'])win.webContents.sendInputEvent({type,...at,...(type==='mouseMove'?{}:{button:'left',clickCount:1})});await pause(40);return true;};
+  const doubleClick=async at=>{win.webContents.sendInputEvent({type:'mouseMove',...at});for(const clickCount of [1,2]){for(const type of ['mouseDown','mouseUp'])win.webContents.sendInputEvent({type,...at,button:'left',clickCount});await pause(90);}await pause(150);};
   const key=async keyCode=>{win.webContents.sendInputEvent({type:'keyDown',keyCode});if(keyCode==='Enter')win.webContents.sendInputEvent({type:'char',keyCode:'\r'});win.webContents.sendInputEvent({type:'keyUp',keyCode});await pause(40);};
   const type=async text=>{for(const letter of text){win.webContents.sendInputEvent({type:'char',keyCode:letter});await pause(40);}};
   const picture=async name=>{if(process.env.QLABEL_PICTURES)fs.writeFileSync(path.join(process.env.QLABEL_PICTURES,name+'.png'),(await win.webContents.capturePage()).toPNG());};
@@ -48,6 +49,20 @@ app.on('browser-window-created',(_event,win)=>{win.webContents.setBackgroundThro
   check('the label is gone from the list',await until("L.names().length===13&&!L.row('my-label 03')"),true);
   check('and from the disk, and only that one',files.map(there),files.map((_file,i)=>i!==3));check('the next label is ready',await run('L.focused()'),'my-label 04');
 
+  // A double click answers nothing: its second click falls on the Delete button of the question, or on the list that opens again.
+  const middle=node=>`(()=>{const r=(${node}).getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)};})()`;
+  await click("L.cross('my-label 05')");await until('!!L.asked()');const answer=await run(middle("L.asked().querySelector('[data-confirm]')"));await key('Escape');await until("L.rows().length>11");
+  const under=await run(`(()=>{const list=document.querySelector('.svg-select-list'),a=${JSON.stringify(answer)};for(let i=0;i<40;i++){for(const row of L.rows()){const x=row.parentElement.querySelector('.svg-select-remove'),r=x.getBoundingClientRect(),y=r.top+r.height/2;if(!x.disabled&&row.textContent.trim().startsWith('my-label')&&y>a.top+3&&y<a.bottom-3)return {name:row.textContent.trim(),x:Math.round(r.left+r.width/2),y:Math.round(y)};}list.scrollTop+=7;}return null;})()`);
+  check('one × lies under the Delete button of the question',[!!under,under&&under.x>answer.left&&under.x<answer.right],[true,true]);
+  if(under){const place={x:under.x,y:under.y},number=Number(under.name.slice(-2));await doubleClick(place);check('a double click on × only asks',[await run("!!L.asked()"),there(files[number])],[true,true]);
+    const cancel=await run(middle("L.asked()?.querySelector('[data-cancel]')||document.body"));await doubleClick({x:cancel.x,y:cancel.y});check('a double click on Cancel opens no other label',[await run('[editing.name,!!L.asked()]'),there(files[number])],[['my-label 01',false],true]);}
+  if(!await run("!!document.querySelector('.svg-select-list')"))await click("document.getElementById('setupTemplateButton')");await until("L.rows().length>11");
+  // The inactive × and the keys: the focus stays in the list, so Escape closes the list and not Page Setup.
+  await run("L.row('my-label 01').scrollIntoView({block:'nearest'})");await run("(()=>{const r=L.cross('my-label 01').getBoundingClientRect();return window.G={x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)};})()");const grey=await run('G');for(const type of ['mouseDown','mouseUp'])win.webContents.sendInputEvent({type,...grey,button:'left',clickCount:1});await pause(80);
+  await key('Escape');check('Escape after a click on the inactive × closes the list only',await run("[!!document.querySelector('.svg-select-list'),document.getElementById('pageSetupDialog').open]"),[false,true]);
+  await click("document.getElementById('setupTemplateButton')");await until("L.rows().length>11");for(const letter of 'my-label 09')await key(letter===' '?'Space':letter);
+  check('a name with a space can be typed',[await run('L.focused()'),await run('editing.name')],['my-label 09','my-label 01']);await run("L.row('my-label 04').focus()");
+
   // 3. The Delete key deletes the focused label, never the object that is selected on the label behind the window.
   await key('Delete');check('the Delete key asks too',await until('!!L.asked()'),true);await click("L.asked().querySelector('[data-confirm]')");await until("L.names().length===12");
   check('the label file is deleted, the object on the open label stays',[there(files[4]),await run('[editing.name,editing.elements.length,editing.elements[0].text]')],[false,['my-label 01',1,'KEEP 1']]);
@@ -70,6 +85,38 @@ app.on('browser-window-created',(_event,win)=>{win.webContents.setBackgroundThro
   await click(field('pageRows'));await run(field('pageRows')+'.select()');await type('2');await pause(120);check('another row opens the vertical gap',await state(),[true,false,false,false]);
   await click(field('pageGapManual'));await pause(80);check('the tick can be taken away again',(await state())[0],false);
   await click(field('pageRows'));await key('Up');await pause(120);check('and comes back with the next change, also with the arrow keys',[(await state())[0],await run('editing.page.rows')],[true,3]);
+
+  // 6. Labels of a fixed size: a gap that was ticked by itself and not typed still follows the margins, the label size and the paper; a typed gap stays.
+  await run(`document.activeElement.blur();Object.assign(editing.page,{width_mm:120,height_mm:80,rows:1,columns:2,left_mm:0,right_mm:0,top_mm:0,bottom_mm:0,gap_x_mm:60,gap_y_mm:0,manual_template:true,manual_gap:false});editing.width_mm=30;editing.height_mm=80;document.getElementById('edW').value='30.00';document.getElementById('edH').value='80.00';refreshPageSetup()`);
+  const write=async(id,text)=>{const clicked=await click(field(id));await run(field(id)+'.select()');await type(text);await pause(300);return clicked;},fixed=()=>run("[pageGapManual.checked,editing.page.columns,Math.round(editing.page.gap_x_mm*100)/100,editing.page.left_mm,Math.round(editing.width_mm*100)/100,[...document.querySelectorAll('dialog[open]')].length>1]");
+  await write('pageCols','3');check('three labels share the paper',await fixed(),[true,3,15,0,30,false]);
+  await write('pageLeft','6');check('a margin takes its space from the gap',await fixed(),[true,3,12,6,30,false]);
+  await write('edW','32');check('and so does a wider label',await fixed(),[true,3,9,6,32,false]);
+  await write('pageGapX','9');await write('pageLeft','5');check('a typed gap is never changed, also when it is the calculated number',await fixed(),[true,3,9,5,32,false]);
+
+  // 7. A number is one edit: the 1 of 150 or 10 is only its beginning, a refused number changes nothing, and Escape drops the number that still has the cursor.
+  const sheet=(label,page)=>run(`document.activeElement.blur();Object.assign(editing.page,{rows:1,columns:1,left_mm:0,right_mm:0,top_mm:0,bottom_mm:0,gap_x_mm:0,gap_y_mm:0,manual_template:true,manual_gap:true},${JSON.stringify(page)});Object.assign(editing,${JSON.stringify(label)});calculatedGapKey=null;refreshEditorUI();`);
+  const layout=()=>run("[editing.page.rows,editing.page.columns,editing.page.gap_x_mm,editing.page.gap_y_mm,editing.width_mm,editing.height_mm].map(value=>Math.round(value*100)/100)"),onDisk=()=>{const label=JSON.parse(fs.readFileSync(path.join(documents,files[7]),'utf8'));return [label.page.columns,label.page.left_mm,label.page.gap_x_mm,label.width_mm];};
+  await sheet({width_mm:30,height_mm:80},{width_mm:120,height_mm:80,columns:2,left_mm:6,right_mm:6,gap_x_mm:48,manual_gap:false});await write('pageCols','3');await run("document.getElementById('tabPage').click()");await write('pageW','150');
+  check('a wider paper gives its space to the gap',await layout(),[1,3,24,24,30,80]);await run("document.getElementById('tabLayout').click()");
+  await sheet({width_mm:100,height_mm:20},{width_mm:110,height_mm:290,rows:2,left_mm:5,right_mm:5,top_mm:5,bottom_mm:5,gap_x_mm:5,gap_y_mm:5});await write('pageRows','10');check('ten rows of the same label with the typed gap',await layout(),[10,1,5,5,100,20]);
+  await sheet({width_mm:30,height_mm:80},{width_mm:120,height_mm:80,columns:3,left_mm:20,gap_x_mm:5,gap_y_mm:5});await write('pageLeft','100');
+  check('a margin that does not fit is refused',await run("document.querySelector('.modern-confirm-dialog[open] h2,.modern-confirm-dialog[open] h3,.modern-confirm-dialog[open] strong')?.textContent"),/Does not fit the paper/);await click("document.querySelector('.modern-confirm-dialog[open] [data-confirm]')");await pause(150);
+  check('and the margin before it is back',await run('[editing.page.left_mm,pageLeft.value]'),[20,'20.00']);
+  await sheet({width_mm:50,height_mm:80},{width_mm:120,height_mm:80,columns:2});await click(field('setupDone'));await until("document.getElementById('scaleConfirmDialog')?.open");await click(field('scaleConfirmNo'));check('OK closes Page Setup',await until("!document.querySelector('dialog[open]')&&!editorDirty"),true);await pause(300);const open=async()=>{await run("document.getElementById('pageSetupOpen').click();document.getElementById('tabLayout').click()");await until("document.getElementById('pageSetupDialog').open");await pause(120);};
+  check('a label with a typed gap of 0 is saved',onDisk(),[2,0,0,50]);
+  await open();await write('pageCols','10');check('ten columns are on the label',await run('editing.page.columns'),10);await click(field('setupCancel'));await until("!document.getElementById('pageSetupDialog').open");await pause(400);check('Cancel brings it back, in the window and in the file',[await layout(),onDisk()],[[1,2,0,0,50,80],[2,0,0,50]]);
+  await open();await write('pageLeft','3');check('the number is used while it is typed',await run('editing.page.left_mm'),3);await key('Escape');await until("!document.getElementById('pageSetupDialog').open");await pause(400);check('Escape does the same as Cancel for the field that has the cursor',[await run('editing.page.left_mm'),onDisk()],[0,[2,0,0,50]]);
+  await run("pushSnapshot();editing.elements[0].x_mm=9;touchEditor();refreshEditorUI()");await open();await click(field('pageGapManual'));await write('pageCols','3');await click(field('setupDone'));await until("!document.querySelector('dialog[open]')");await pause(300);check('three columns are on the label',await run('editing.page.columns'),3);await run('undo()');await pause(700);
+  check('Undo brings back the typed gap of 0',[await layout(),onDisk()],[[1,2,0,0,50,80],[2,0,0,50]]);
+
+  // 8. Auto Save off and a changed label: the second click of a double click on another label does not answer "Save your changes?" with Don't Save.
+  await run("(async()=>{await window.setAutoSaveEnabled(false);editing.elements[0].text='CHANGED';touchEditor();document.getElementById('pageSetupOpen').click();document.getElementById('tabTemplates').click();})()");await pause(200);
+  const save="document.getElementById('unsavedCloseTitle')?.closest('dialog')",discard=save+"?.querySelector('[data-close-discard]')";await click("document.getElementById('setupTemplateButton')");await until("L.rows().length>10");await click("L.row('my-label 08')");
+  check('another label asks to save this one',await until('!!('+save+')'),true);const no=await run(middle(discard+'||document.body'));await key('Escape');await until('!('+save+')');await pause(150);
+  if(!await run("!!document.querySelector('.svg-select-list')"))await click("document.getElementById('setupTemplateButton')");await until("L.rows().length>10");
+  const row=await run(`(()=>{const list=document.querySelector('.svg-select-list'),a=${JSON.stringify(no)};for(let i=0;i<60;i++){for(const row of L.rows()){const r=row.getBoundingClientRect(),y=r.top+r.height/2,x=Math.min(r.right,a.right)-12;if(row.textContent.trim().startsWith('my-label')&&row.textContent.trim()!==editing.name&&y>a.top+3&&y<a.bottom-3&&x>Math.max(r.left,a.left)+6)return {x:Math.round(x),y:Math.round(y)};}list.scrollTop+=6;}return null;})()`);
+  check('one row lies under Don’t Save',!!row,true);if(row){await doubleClick(row);check('a double click only asks; the label and its change stay',await run('[!!('+save+'),editing.name,editing.elements[0].text]'),[true,'my-label 07','CHANGED']);await key('Escape');}
 
   if(failures.length)throw Error(failures.length+' checks failed:\n  '+failures.join('\n  '));
   console.log('Page Setup quick actions runtime passed');clearTimeout(timer);app.exit(0);

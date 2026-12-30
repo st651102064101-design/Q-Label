@@ -15,6 +15,18 @@ test('modern alerts show one OK button, retain line breaks and queue in order',a
  dialog.querySelector('[data-confirm]').click();assert.equal(await first,true);await new Promise(resolve=>setImmediate(resolve));dialog=w.document.querySelector('dialog');assert.equal(dialog.querySelector('p').textContent,'Another notice');dialog.querySelector('[data-confirm]').click();assert.equal(await second,true);assert.equal(w.document.querySelector('dialog'),null);dom.window.close();
 });
 
+test('the second click of a double click does not answer the question that the first click opened',async()=>{
+ const {dom,w}=harness();let answer='none';void w.confirmAction({title:'Delete?',confirmLabel:'Delete'}).then(value=>answer=value);
+ const press=detail=>w.document.querySelector('[data-confirm]').dispatchEvent(new w.MouseEvent('click',{bubbles:true,detail})),later=()=>new Promise(resolve=>setImmediate(resolve));
+ press(2);await later();assert.equal(answer,'none');assert.ok(w.document.querySelector('dialog'));press(1);await later();assert.equal(answer,true);dom.window.close();
+});
+
+test('fast clicks are not ignored for longer than the double click, and never on a notice',async()=>{
+ const {dom,w}=harness(),answers=[],later=()=>new Promise(resolve=>setImmediate(resolve)),press=detail=>w.document.querySelector('[data-confirm]').dispatchEvent(new w.MouseEvent('click',{bubbles:true,detail}));let clock=5000;w.performance.now=()=>clock;
+ void w.confirmAction({title:'Delete?',confirmLabel:'Delete'}).then(value=>answers.push(value));clock+=900;press(3);await later();assert.deepEqual(answers,[]);clock+=200;press(4);await later();assert.deepEqual(answers,[true],'somebody who keeps clicking gets an answer after one second');
+ void w.alertAction({message:'First'}).then(()=>answers.push('first'));void w.alertAction({message:'Second'}).then(()=>answers.push('second'));await later();press(1);await later();press(2);await later();assert.deepEqual(answers,[true,'first','second'],'two notices can be closed with two fast clicks');dom.window.close();
+});
+
 test('modern confirmation returns false on cancel and true on confirmation',async()=>{
  const {dom,w}=harness();let answer=w.confirmAction({title:'Delete?',message:'Delete the selected item?',confirmLabel:'Delete'}),dialog=w.document.querySelector('dialog');assert.equal(dialog.querySelector('[data-cancel]').hidden,false);dialog.querySelector('[data-cancel]').click();assert.equal(await answer,false);assert.equal(w.document.activeElement.id,'prior');
  answer=w.confirmAction({title:'Delete?',confirmLabel:'Delete'});dialog=w.document.querySelector('dialog');dialog.querySelector('[data-confirm]').click();assert.equal(await answer,true);dom.window.close();

@@ -1689,7 +1689,8 @@ function readPageFieldMm(id,key,unit){
 function refreshPageGapControls(p){
   const rows=Math.max(1,Number(p.rows)||1),cols=Math.max(1,Number(p.columns)||1);
   const multiLayout=cols>=2||rows>=2;
-  const manual=multiLayout&&!!p.manual_gap;
+  // Labels of the versions before 1.001 have no manual_gap entry; their gap was typed when the layout was set manually.
+  const manual=multiLayout&&!!(p.manual_gap??p.manual_template);
   for(const id of ['pageGapHeading','pageGapRow','pageGapXField','pageGapYField'])el(id).hidden=false;
   el('pageGapX').disabled=cols<2||!manual;el('pageGapY').disabled=rows<2||!manual;
   if(el('pageGapManual')){
@@ -1702,6 +1703,26 @@ function refreshPageGapControls(p){
 function calculatedPageGaps(p){
   return {gap_x_mm:p.columns>1?Math.max(0,(p.width_mm-p.left_mm-p.right_mm-p.columns*editing.width_mm)/(p.columns-1)):0,gap_y_mm:p.rows>1?Math.max(0,(p.height_mm-p.top_mm-p.bottom_mm-p.rows*editing.height_mm)/(p.rows-1)):0};
 }
+// The gap that was ticked by itself and not typed yet. It still follows the paper, the margins and the label size.
+let calculatedGapKey=null;
+function pageGapKey(p){return [current?.file,p?.gap_x_mm,p?.gap_y_mm].join('|');}
+// Typing a number is one edit, however many digits it has: '1' can be the beginning of '10'. The layout before the first digit is kept.
+// Every digit starts from it again, and a number that is refused goes back to it.
+let layoutEdit=null;
+function layoutState(){return {page:editing.page&&{...editing.page},width_mm:editing.width_mm,height_mm:editing.height_mm,gapKey:calculatedGapKey};}
+function setLayoutState(state){editing.page=state.page&&{...state.page};editing.width_mm=state.width_mm;editing.height_mm=state.height_mm;calculatedGapKey=state.gapKey;}
+function beginLayoutEdit(id){
+  if(!editing||document.activeElement!==el(id))layoutEdit=null;
+  else if(layoutEdit?.id!==id||layoutEdit.ended||layoutEdit.file!==current?.file)layoutEdit={id,file:current?.file,start:layoutState()};
+}
+function restartLayoutEdit(id){
+  if(!editing||layoutEdit?.id!==id||layoutEdit.file!==current?.file)return;
+  const text=el(id).value;setLayoutState(layoutEdit.start);refreshPageSetup();
+  for(const [field,key] of [['edW','width_mm'],['edH','height_mm']])el(field).value=formatPageMarginInput(editing[key],(settings&&settings.unit)||'mm',editing.dpi);
+  if(el(id).value!==text)el(id).value=text;
+}
+// The whole label was opened, undone, restored or cancelled: the gap it has now was not calculated here, and no half typed number belongs to it.
+function layoutReplaced(){calculatedGapKey=null;layoutEdit=null;}
 // Q-Label behaviour: another number of rows or columns ticks "Set Manually", so the gap can be typed at once.
 // A gap that nobody has typed is still the calculated one: it follows the new number, so the labels stay spread over the paper.
 function pageCountEdited(id){
@@ -1710,7 +1731,7 @@ function pageCountEdited(id){
   if(p.manual_template!==false&&el('pageGapManual').checked){
     const [gap,other]=key==='columns'?['gap_x_mm','gap_y_mm']:['gap_y_mm','gap_x_mm'],known=p[key]>1?gap:other;
     if(Math.abs(p[known]-calculatedPageGaps(p)[known])<.01){
-      p[gap]=calculatedPageGaps({...p,[key]:count})[gap];
+      const calculated=pageGapKey(p)===calculatedGapKey;p[gap]=calculatedPageGaps({...p,[key]:count})[gap];if(calculated)calculatedGapKey=pageGapKey(p);
       el(key==='columns'?'pageGapX':'pageGapY').value=formatPageGapInput(p[gap],(settings&&settings.unit)||'mm',editing.dpi);
     }
   }
@@ -1718,7 +1739,8 @@ function pageCountEdited(id){
 }
 function tickPageGapManual(){
   if(el('pageGapManual').disabled)return;
-  el('pageGapManual').checked=true;readPageSetup();
+  const calculated=!el('pageGapManual').checked&&editing.page?.manual_template!==false;
+  el('pageGapManual').checked=true;readPageSetup();if(calculated)calculatedGapKey=pageGapKey(editing.page);
 }
 // One row and one column: the label is the whole sheet, so its size always follows the paper and the page margins.
 function applySingleSheetTemplate(page,{writeDom=false,unit,preserveId=null}={}){
@@ -1767,7 +1789,7 @@ function pageLayoutProblem(page=editing?.page,labelW=editing?.width_mm,labelH=ed
   return '';
 }
 function rejectLayoutEdit(snapshot,message){
-  editing.page=snapshot.page;editing.width_mm=snapshot.width_mm;editing.height_mm=snapshot.height_mm;
+  setLayoutState(snapshot);
   measurementUnitChanging=true;try{refreshPageSetup();}finally{measurementUnitChanging=false;}
   for(const id of ['edW','edH'])if(el(id))el(id).value=formatPageMarginInput(id==='edW'?editing.width_mm:editing.height_mm,(settings&&settings.unit)||'mm',editing.dpi);
   setEditorStatus('err',message);void window.alertAction?.({title:'Does not fit the paper',message});
@@ -1804,6 +1826,8 @@ function readPageSetup(options={}) {
     if(writeDom){if(preserveId!=='pageRight')el('pageRight').value=formatPageMarginInput(p.right_mm,unit,editing.dpi);if(preserveId!=='pageBottom')el('pageBottom').value=formatPageMarginInput(p.bottom_mm,unit,editing.dpi);}
   }
   el('pageRight').disabled=el('pageBottom').disabled=!p.manual_template;
+  const calculatedGap=p.enabled&&p.manual_template&&p.manual_gap&&pageGapKey(p)===calculatedGapKey;
+  if(calculatedGap){Object.assign(p,calculatedPageGaps(p));if(writeDom)for(const [id,key] of [['pageGapX','gap_x_mm'],['pageGapY','gap_y_mm']])el(id).value=formatPageGapInput(p[key],unit,editing.dpi);}
   // With one column (or one row) there is nothing to separate, so that gap follows the other one,
   // the same way Right and Bottom follow Left and Top.
   if(p.manual_gap){
@@ -1822,7 +1846,11 @@ function readPageSetup(options={}) {
   if(p.enabled&&(p.width_mm-p.left_mm-p.right_mm-(p.columns-1)*p.gap_x_mm<=0||p.height_mm-p.top_mm-p.bottom_mm-(p.rows-1)*p.gap_y_mm<=0)){
     const manualGap=!el('pageGapManual')?.disabled&&!!el('pageGapManual')?.checked;
     if(manualGap!==!!editing.page?.manual_gap){editing.page={...editing.page,manual_gap:manualGap};}
-    if(writeDom)refreshPageGapControls({...editing.page,manual_gap:manualGap,rows:p.rows,columns:p.columns});
+    if(writeDom){
+      refreshPageGapControls({...editing.page,manual_gap:manualGap,rows:p.rows,columns:p.columns});
+      // The label keeps its gap, so the fields must not go on showing the 0 that was calculated for the refused size.
+      if(calculatedGap)for(const id of ['pageGapX','pageGapY'])el(id).value=formatPageGapInput(editing.page[pageFields[id]],unit,editing.dpi);
+    }
     editing.width_mm=sizeBeforeLayout.width_mm;editing.height_mm=sizeBeforeLayout.height_mm;
     if(writeDom){if(preserveId!=='edW')el('edW').value=formatPageMarginInput(editing.width_mm,unit,editing.dpi);if(preserveId!=='edH')el('edH').value=formatPageMarginInput(editing.height_mm,unit,editing.dpi);}
     setEditorStatus('err','Margins and gaps leave no printable label area.');
@@ -1830,7 +1858,7 @@ function readPageSetup(options={}) {
   }
   editing.page=p;
   if(writeDom){
-    refreshPageGapControls(p);syncTemplateSizeFields(p);
+    calculatedGapKey=calculatedGap?pageGapKey(p):null;refreshPageGapControls(p);syncTemplateSizeFields(p);
     if(p.enabled&&!p.manual_template){
       const w=(p.width_mm-p.left_mm-p.right_mm-(p.columns-1)*p.gap_x_mm)/p.columns;
       const h=(p.height_mm-p.top_mm-p.bottom_mm-(p.rows-1)*p.gap_y_mm)/p.rows;
@@ -2218,6 +2246,7 @@ function openEditor(raw,{markEncodedDirty=true,deferSavedBaseline=false,deferUiR
   adoptBarcodeFields();
   databasePreviewRecord = window.databasePreviewRecord = 0;
   factoryEdited = false;
+  layoutReplaced();
   const page = editing.page || {};
   const near = (a, b) => Math.abs(Number(a) - b) < 0.02;
   // Repair the known inches conversion regression from v0.09/v0.10 on the
@@ -2312,7 +2341,7 @@ function undo() {
   if (!undoStack.length) return;
   abandonInlineCanvasEditors();
   redoStack=redoStack.concat([window.EditHistory.cloneForUndo(editing)]);
-  editing = window.EditHistory.reviveUndoEntry(undoStack.pop());
+  editing = window.EditHistory.reviveUndoEntry(undoStack.pop());layoutReplaced();
   editorSel = null; editorSelection.clear(); refreshEditorUI(); updateUndoButtons();
   recordEditRevision(editing,'Undo');persistEditHistory();
   touchEditor();
@@ -2321,7 +2350,7 @@ function redo() {
   if (!redoStack.length) return;
   abandonInlineCanvasEditors();
   undoStack=undoStack.concat([window.EditHistory.cloneForUndo(editing)]);
-  editing = window.EditHistory.reviveUndoEntry(redoStack.pop());
+  editing = window.EditHistory.reviveUndoEntry(redoStack.pop());layoutReplaced();
   editorSel = null; editorSelection.clear(); refreshEditorUI(); updateUndoButtons();
   recordEditRevision(editing,'Redo');persistEditHistory();
   touchEditor();
@@ -2342,7 +2371,7 @@ function openEditHistory(){
   list.replaceChildren();let selected=-1;
   const selectRevision=index=>{selected=index;[...list.children].forEach((button,i)=>button.setAttribute('aria-current',String(i===index)));const revision=revisions[index];if(!revision)return;stamp.textContent=new Date(revision.time).toLocaleString();restore.disabled=!!revision.ephemeral||window.DatabaseImport.connections.storage.equal(revision.state,editing);try{const state=revision.state,svg=window.LabelPreview.renderPreviewSVG(state,sampleData(state),null,qrCache,{paperPage:!!state.page?.enabled,designSheet:true});preview.innerHTML=svg;preview.querySelector('svg')?.setAttribute('aria-label',`Preview of revision ${index+1}`);}catch(error){preview.innerHTML='';const message=document.createElement('p');message.className='history-empty';message.textContent='This revision preview could not be rendered.';preview.append(message);console.warn('Could not render edit history preview:',error);}};
   revisions.forEach((revision,index)=>{const button=document.createElement('button');button.type='button';button.dataset.revision=String(index);const title=document.createElement('span');title.textContent=`${index+1}. ${revision.label||'Edit'}`;const date=document.createElement('small');date.textContent=new Date(revision.time).toLocaleString();button.append(title,date);button.onclick=()=>selectRevision(index);list.append(button);});
-  restore.onclick=()=>{const revision=revisions[selected];if(!revision||revision.ephemeral)return;pushSnapshot();editing=copyLabelState(revision.state);editorSel=null;editorSelection.clear();el('edName').value=editing.name||current?.name||'';refreshEditorUI();renderEditorElements();drawEditorCanvas();recordEditRevision(editing,'Restored revision');updateUndoButtons();dialog.close();touchEditor();setEditorStatus('ok','Revision restored.');};
+  restore.onclick=()=>{const revision=revisions[selected];if(!revision||revision.ephemeral)return;pushSnapshot();editing=copyLabelState(revision.state);layoutReplaced();editorSel=null;editorSelection.clear();el('edName').value=editing.name||current?.name||'';refreshEditorUI();renderEditorElements();drawEditorCanvas();recordEditRevision(editing,'Restored revision');updateUndoButtons();dialog.close();touchEditor();setEditorStatus('ok','Revision restored.');};
   if(revisions.length){selectRevision(revisions.length-1);if(!dialog.open)dialog.showModal();}else{preview.innerHTML='<p class="history-empty">No edit history yet. Changes will appear here as you edit this label.</p>';stamp.textContent='';restore.disabled=true;if(!dialog.open)dialog.showModal();}
 }
 window.openEditHistory=openEditHistory;
@@ -3260,7 +3289,7 @@ function showUnsavedClosePrompt({closeWindow=true}={}){
   document.body.append(dialog);
   const finish=choice=>{closePromptOpen=false;window.zebra?.setModalWindowActive?.(false);dialog.remove();resolve(choice);};
   dialog.querySelector('[data-close-cancel]').onclick=()=>{dialog.close();finish('cancel');};
-  dialog.querySelector('[data-close-discard]').onclick=()=>{window.discardChangesBeforeClose();if(closeWindow)allowWindowClose=true;dialog.close();finish('discard');if(closeWindow)approveAppWindowClose();};
+  const opened=performance.now();dialog.querySelector('[data-close-discard]').onclick=event=>{/* The second click of a double click on what opened this question is not an answer. */if(event.detail>1&&performance.now()-opened<1000)return;window.discardChangesBeforeClose();if(closeWindow)allowWindowClose=true;dialog.close();finish('discard');if(closeWindow)approveAppWindowClose();};
   dialog.querySelector('[data-close-save]').onclick=async event=>{const button=event.currentTarget;button.disabled=true;try{const saved=await window.saveBeforeClose();if(saved){if(closeWindow)allowWindowClose=true;dialog.close();finish('save');if(closeWindow)approveAppWindowClose();}else button.disabled=false;}catch(error){button.disabled=false;setEditorStatus('err',error.message||String(error));}};
   dialog.addEventListener('cancel',event=>{event.preventDefault();dialog.close();finish('cancel');});
   // Something else can close it, for example the window below it. Without an answer the program could not ask again.
@@ -5088,8 +5117,8 @@ function previewPaperFrameRect(frame,svg){
   return {
     left:snapPreviewCssPx(screen.left-fr.left-frame.clientLeft,dpr),
     top:snapPreviewCssPx(screen.top-fr.top-frame.clientTop,dpr),
-    width:snapPreviewCssPx(screen.width,dpr),
-    height:snapPreviewCssPx(screen.height,dpr),
+    width:snapPreviewCssPx(screen.left+screen.width-fr.left-frame.clientLeft,dpr)-snapPreviewCssPx(screen.left-fr.left-frame.clientLeft,dpr),
+    height:snapPreviewCssPx(screen.top+screen.height-fr.top-frame.clientTop,dpr)-snapPreviewCssPx(screen.top-fr.top-frame.clientTop,dpr),
   };
 }
 function previewPaperScreenRect(frame,svg){
@@ -5124,7 +5153,7 @@ function updateRulerPointerMarkers(){
   const showCoordinates=!document.body.classList.contains('ruler-coordinates-hidden');xValue.hidden=yValue.hidden=!showCoordinates;
   const blur=activeObjectGesture?'none':'blur(5px)';
   if(xValue.style.backdropFilter!==blur){xValue.style.backdropFilter=blur;yValue.style.backdropFilter=blur;}
-  const paper=previewPaperScreenRect(frame,svg),view=svg.viewBox.baseVal,unit=measureUnit(),decimals=2;
+  const paper=previewPaperScreenRect(frame,svg),face=previewLabelFaceUserRect(svg),view={width:face.w,height:face.h},unit=measureUnit(),decimals=2;
   const xCoordinate=Number(mmToUnit((rulerPointer.x-paper.left)/(paper.width/view.width),unit,measureDpi())),yCoordinate=Number(mmToUnit((rulerPointer.y-paper.top)/(paper.height/view.height),unit,measureDpi()));
   const format=value=>`${window.RulerLabels.formatCoordinate(value,decimals)} ${unitSuffix(unit)}`;
   const markerX=window.RulerLabels.coordinatePosition(rulerPointer.x,paper.left,xCoordinate,decimals),markerY=window.RulerLabels.coordinatePosition(rulerPointer.y,paper.top,yCoordinate,decimals);
@@ -5498,7 +5527,7 @@ function drawPreviewRuler() {
   const paper=previewPaperFrameRect(frame,svg);
   if(!paper.width||!paper.height)return;
   const unit=measureUnit(),factor=unit==='in'?25.4:unit==='cm'?10:unit==='mil'?0.0254:unit==='dots'?25.4/(editing?.dpi||203):1;
-  const mmW=svg.viewBox.baseVal.width,mmH=svg.viewBox.baseVal.height;
+  const {w:mmW,h:mmH}=previewLabelFaceUserRect(svg);
   // Keep the strip and its labels at the same 150% presentation scale.
   const dpr=window.devicePixelRatio||1,pad=window.RulerLabels.THICKNESS,w=frame.clientWidth,h=frame.clientHeight;
   const frameRect=fr;
@@ -5528,7 +5557,7 @@ function drawPreviewRuler() {
   c.strokeStyle='#263445';c.fillStyle='#111827';c.lineWidth=0.8;c.font='600 15px Segoe UI, sans-serif';
   c.beginPath();c.moveTo(leftPad,horizontalPad);c.lineTo(frameRulerRight,horizontalPad);c.moveTo(leftPad,verticalPad);c.lineTo(leftPad,frameRulerBottom);c.stroke();
   const cornerSize=pad;
-  function axis(length,origin,paperLength,pxPerMm,vertical){
+  function axis(length,origin,paperLength,labelMm,pxPerMm,vertical){
     let major=factor;const series=[1,2,5];let power=Math.pow(10,Math.floor(Math.log10(70/(pxPerMm*factor))));
     major=series.map(n=>n*power).find(n=>n*pxPerMm*factor>=55)||10*power;
     const step=major*factor/10;
@@ -5540,7 +5569,7 @@ function drawPreviewRuler() {
       const value=i*step/factor,isIntegerTick=Math.abs(value-Math.round(value))<1e-6;
       // Draw half as many minor divisions while keeping every whole-unit tick.
       if(i%2!==0&&!isIntegerTick)continue;
-      const pos=origin+i*step*pxPerMm,full=i%10===0,len=full?9:i%5===0?6:3;
+      const pos=window.RulerLabels.tickPosition(i*step,origin,paperLength,labelMm,pxPerMm),full=i%10===0,len=full?9:i%5===0?6:3;
       if(!vertical&&pos<leftPad)continue;
       if(vertical&&pos<verticalPad)continue;
       const onPaper=pos>=origin-0.5&&pos<=origin+paperLength+0.5;
@@ -5551,7 +5580,7 @@ function drawPreviewRuler() {
     if(vertical){for(const entry of labels){if(entry.pos<verticalPad)continue;c.save();c.fillStyle='#111827';c.textAlign='center';c.textBaseline='middle';c.translate(leftPad/2,entry.pos);c.rotate(-Math.PI/2);c.fillText(entry.label,0,0);c.restore();}}
     else{c.font='600 15px Segoe UI,sans-serif';for(const entry of labels)window.RulerLabels.horizontal(c,entry,rulerTop,pad);}
   }
-  axis(frameRulerRight,ox,paperW,paperW/mmW,false);axis(frameRulerBottom,oy,paperH,paperH/mmH,true);
+  axis(frameRulerRight,ox,paperW,mmW,paperRect.width/mmW,false);axis(frameRulerBottom,oy,paperH,mmH,paperRect.height/mmH,true);
   window.RulerLabels.paintIntersectionCorner(c,rulerInset,rulerTop,cornerSize);
   if(scrollbarGutter>0){
     window.RulerLabels.paintIntersectionCorner(c,Math.max(rulerInset,frameRulerRight-cornerSize),rulerTop,cornerSize);
@@ -5567,12 +5596,13 @@ function drawPreviewRuler() {
   const yRulerHeight=Math.max(frameRulerBottom,window.RulerLabels.visibleHeight(h,paperBottom,frameRect.bottom,yTop));
   const yVisibleSpan=window.RulerLabels.visibleSpan(0,yRulerHeight,yRulerHeight,yTopPadding);
   yRuler.style.left=(frameRect.left+rulerInset+frame.clientLeft)+'px';yRuler.style.top=yTop+'px';yRuler.style.display=ruler.style.display;
-  yRuler.style.clipPath=`inset(${yVisibleSpan.start}px 0 ${Math.max(0,yRulerHeight-yVisibleSpan.end)}px 0)`;yRuler.style.width=pad+'px';yRuler.style.height=yRulerHeight+'px';assignCanvasPixels(yRuler,pad,yRulerHeight,dpr);
-  const yc=yRuler.getContext('2d');yc.setTransform(dpr,0,0,dpr,0,0);yc.clearRect(0,0,pad,yRulerHeight);
+  yRuler.style.clipPath=`inset(${yVisibleSpan.start}px 0 ${Math.max(0,yRulerHeight-yVisibleSpan.end)}px 0)`;yRuler.style.width=pad+'px';/* As high as its whole screen pixels, or the picture is squeezed and its edges are blurred. */yRuler.style.height=snapPreviewCssPx(yRulerHeight,dpr)+'px';assignCanvasPixels(yRuler,pad,yRulerHeight,dpr);
+  // The strip is 19.5 px wide, the canvas has whole pixels: it is cleared and filled up to its last pixel, or its right edge keeps the former paper position.
+  const yc=yRuler.getContext('2d');yc.setTransform(1,0,0,1,0,0);yc.clearRect(0,0,yRuler.width,yRuler.height);yc.setTransform(yRuler.width/pad,0,0,dpr,0,0);
   if(oy>yTopPadding)window.RulerLabels.paintOffPaperStrip(yc,'vertical',yRulerHeight,pad,0,yTopPadding,Math.min(yRulerHeight,oy));
   window.RulerLabels.paintPaperStrip(yc,'vertical',oy,paperH,yRulerHeight,pad,0,yTopPadding);
   if(oy+paperH<yRulerHeight)window.RulerLabels.paintOffPaperStrip(yc,'vertical',yRulerHeight,pad,0,Math.max(yTopPadding,oy+paperH),yRulerHeight);
-  const yScale=paperH/mmH,yFactor=factor,ySeries=[1,2,5];
+  const yScale=paperRect.height/mmH,yFactor=factor,ySeries=[1,2,5];
   const yPower=Math.pow(10,Math.floor(Math.log10(70/(yScale*yFactor))));
   const yMajor=ySeries.map(n=>n*yPower).find(n=>n*yScale*yFactor>=55)||10*yPower,yStep=yMajor*yFactor/10;
   const yStart=window.RulerLabels.tickStartIndex(oy,yTopPadding,yRulerHeight,yScale*yStep),yEnd=Math.floor((yRulerHeight-oy)/yScale/yStep);
@@ -5580,7 +5610,7 @@ function drawPreviewRuler() {
   for(let i=yStart;i<=yEnd;i++){
     const value=i*yStep/yFactor,isIntegerTick=Math.abs(value-Math.round(value))<1e-6;
     if(i%2!==0&&!isIntegerTick)continue;
-    const pos=oy+i*yStep*yScale,full=i%10===0,len=full?9:i%5===0?6:3,onPaper=pos>=oy-.5&&pos<=oy+paperH+.5;
+    const pos=window.RulerLabels.tickPosition(i*yStep,oy,paperH,mmH,yScale),full=i%10===0,len=full?9:i%5===0?6:3,onPaper=pos>=oy-.5&&pos<=oy+paperH+.5;
     if(pos<yTopPadding+pad||pos>frameRulerBottom+.5)continue;
     yc.strokeStyle=tickStroke;yc.lineWidth=full?1.1:0.8;
     const mid=pad/2;yc.beginPath();yc.moveTo(mid-len/2,pos);yc.lineTo(mid+len/2,pos);yc.stroke();
@@ -8114,9 +8144,13 @@ async function init() {
   // Proprietà editor → anteprima live
   el('edName').addEventListener('input', () => { syncEdTitleText(); syncWindowDocumentTitle(); });
   ['edName', 'edDesc', 'edW', 'edH', 'edDpi', 'edTear', 'stockName', 'stockType', 'stockLeft', 'stockRight'].forEach((id) =>
-    el(id).addEventListener('input', debounce(() => { const snapshot={page:editing.page&&{...editing.page},width_mm:editing.width_mm,height_mm:editing.height_mm}; templateSizeEditing = id === 'edW' || id === 'edH'; templateSizeProblem = ''; try { readEditorIntoDraft(); } finally { templateSizeEditing = false; } if((id==='edW'||id==='edH')){const problem=templateSizeProblem||pageLayoutProblem();templateSizeProblem='';if(problem){rejectLayoutEdit(snapshot,problem);touchEditor();updateEditorPreview();return;}} touchEditor(); updateEditorPreview(); })));
+    el(id).addEventListener('input', debounce(() => { if(!editing)return;restartLayoutEdit(id);const snapshot=layoutState(); templateSizeEditing = id === 'edW' || id === 'edH'; templateSizeProblem = ''; try { readEditorIntoDraft(); } finally { templateSizeEditing = false; } if((id==='edW'||id==='edH')){const problem=templateSizeProblem||pageLayoutProblem();templateSizeProblem='';if(problem){rejectLayoutEdit(snapshot,problem);touchEditor();updateEditorPreview();return;}} touchEditor(); updateEditorPreview(); })));
   ['pageEnabled', 'pageW', 'pageH', 'pageRows', 'pageCols', 'pageTop', 'pageBottom', 'pageLeft', 'pageRight', 'pageGapX', 'pageGapY', 'pageTemplateManual']
-    .forEach((id) => el(id).addEventListener('input', () => {if(!editing)return;if(['pageTop','pageBottom','pageLeft','pageRight'].includes(id))limitPageMarginInput(el(id));if(el(id).type==='number'&&(el(id).value===''||!el(id).checkValidity()))return;if((id==='pageRows'||id==='pageCols')&&Number(el(id).value)>1)el('pageEnabled').checked=true;const countEdited=pageCountEdited(id),snapshot={page:editing.page&&{...editing.page},width_mm:editing.width_mm,height_mm:editing.height_mm},marginEdit=['pageTop','pageBottom','pageLeft','pageRight','pageGapX','pageGapY'].includes(id);if(readPageSetup({paperEdited:id==='pageW'||id==='pageH'?id:null})===false){if(marginEdit){const draft=el(id).value;rejectLayoutEdit(snapshot,'Margins and gaps are larger than the paper and leave no printable label area. Reduce the margin or gap without changing the paper size.');if(id==='pageGapX'||id==='pageGapY')el(id).value=draft;touchEditor();updateEditorPreview();return;}if((id==='pageRows'||id==='pageCols')&&commitLayoutCountsWithUsableGaps()){if(countEdited)tickPageGapManual();touchEditor();updateEditorPreview();}return;}if(marginEdit){const problem=pageLayoutProblem();if(problem){rejectLayoutEdit(snapshot,problem);touchEditor();updateEditorPreview();return;}}if(countEdited)tickPageGapManual();touchEditor();updateEditorPreview();}));
+    .forEach((id) => el(id).addEventListener('input', () => {if(!editing)return;if(['pageTop','pageBottom','pageLeft','pageRight'].includes(id))limitPageMarginInput(el(id));if(el(id).type==='number'&&(el(id).value===''||!el(id).checkValidity()))return;restartLayoutEdit(id);if((id==='pageRows'||id==='pageCols')&&Number(el(id).value)>1)el('pageEnabled').checked=true;const countEdited=pageCountEdited(id),snapshot=layoutState(),marginEdit=['pageTop','pageBottom','pageLeft','pageRight','pageGapX','pageGapY'].includes(id);if(id==='pageGapX'||id==='pageGapY')calculatedGapKey=null;if(readPageSetup({paperEdited:id==='pageW'||id==='pageH'?id:null})===false){if(marginEdit){const draft=el(id).value;rejectLayoutEdit(snapshot,'Margins and gaps are larger than the paper and leave no printable label area. Reduce the margin or gap without changing the paper size.');if(id==='pageGapX'||id==='pageGapY')el(id).value=draft;touchEditor();updateEditorPreview();return;}if((id==='pageRows'||id==='pageCols')&&commitLayoutCountsWithUsableGaps()){if(countEdited)tickPageGapManual();touchEditor();updateEditorPreview();}return;}if(marginEdit){const problem=pageLayoutProblem();if(problem){rejectLayoutEdit(snapshot,problem);touchEditor();updateEditorPreview();return;}}if(countEdited)tickPageGapManual();touchEditor();updateEditorPreview();}));
+  // The first digit is noted before the handlers above use it. An arrow key ends its edit at once, so every step counts by itself.
+  for(const id of ['edW','edH','pageW','pageH','pageRows','pageCols','pageTop','pageBottom','pageLeft','pageRight','pageGapX','pageGapY']){
+    el(id).addEventListener('input',()=>beginLayoutEdit(id),true);for(const type of ['change','blur'])el(id).addEventListener(type,()=>{if(layoutEdit?.id===id)layoutEdit.ended=true;});
+  }
   el('copies').addEventListener('input', rememberPrintPageSoon);
 
   async function insertPictureFromDecodedImage(image,{label='Picture',isSvgFile=false,svgText=''}={}){
@@ -8338,7 +8372,7 @@ window.confirmAction=({title='Confirm',message='',confirmLabel='OK',cancelLabel=
  const previousFocus=document.activeElement,dialog=document.createElement('dialog');dialog.className='modern-confirm-dialog';dialog.style.cssText='width:min(480px,calc(100vw - 36px));box-sizing:border-box;padding:0;border:1px solid var(--border,#d6dbe2);border-radius:12px;background:var(--card,#fff);color:var(--text,#344054);font:13px Segoe UI,sans-serif;box-shadow:0 16px 48px #0f172a33';
  dialog.innerHTML='<div style="display:flex;gap:15px;padding:24px 24px 20px"><span aria-hidden="true" style="display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;border-radius:50%;background:#fff7e6;color:#d97706;font-size:24px;font-weight:700">!</span><div><h2 style="margin:0 0 8px;font-size:18px"></h2><p style="margin:0;line-height:1.5;overflow-wrap:anywhere"></p></div></div><footer style="display:flex;justify-content:flex-end;gap:9px;padding:14px 20px;border-top:1px solid var(--border,#e4e7ec)"><button type="button" data-cancel style="padding:8px 14px;border:1px solid var(--border,#cbd5e1);border-radius:7px;background:var(--card,#fff);color:inherit;cursor:pointer">Cancel</button><button type="button" data-confirm style="padding:8px 14px;border:1px solid var(--accent,#16a34a);border-radius:7px;background:var(--accent,#16a34a);color:#fff;font-weight:600;cursor:pointer"></button></footer>';
  dialog.querySelector('[data-cancel]').hidden=!showCancel;dialog.querySelector('[data-cancel]').textContent=cancelLabel;dialog.querySelector('p').style.whiteSpace='pre-line';
- dialog.querySelector('h2').textContent=title;dialog.querySelector('p').textContent=message;const confirmButton=dialog.querySelector('[data-confirm]');confirmButton.textContent=confirmLabel;confirmButton.style.display='inline-flex';confirmButton.style.alignItems='center';confirmButton.style.justifyContent='center';confirmButton.style.gap='7px';const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');icon.setAttribute('width','16');icon.setAttribute('height','16');icon.style.cssText='display:block;flex:0 0 16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round';const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',/delete|remove/i.test(confirmLabel)?'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5':/save/i.test(confirmLabel)?'M4 3h14l3 3v15H4zM8 3v6h9V3M8 21v-8h9v8':'M5 12l4 4L19 6');icon.append(path);confirmButton.prepend(icon);const finish=value=>{dialog.close();dialog.remove();previousFocus?.focus?.({preventScroll:true});resolve(value);};dialog.querySelector('[data-cancel]').onclick=()=>finish(false);dialog.querySelector('[data-confirm]').onclick=()=>finish(true);dialog.addEventListener('cancel',event=>{event.preventDefault();finish(false);});document.body.append(dialog);dialog.showModal();dialog.querySelector('[data-cancel]').focus();
+ dialog.querySelector('h2').textContent=title;dialog.querySelector('p').textContent=message;const confirmButton=dialog.querySelector('[data-confirm]');confirmButton.textContent=confirmLabel;confirmButton.style.display='inline-flex';confirmButton.style.alignItems='center';confirmButton.style.justifyContent='center';confirmButton.style.gap='7px';const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');icon.setAttribute('width','16');icon.setAttribute('height','16');icon.style.cssText='display:block;flex:0 0 16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round';const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',/delete|remove/i.test(confirmLabel)?'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5':/save/i.test(confirmLabel)?'M4 3h14l3 3v15H4zM8 3v6h9V3M8 21v-8h9v8':'M5 12l4 4L19 6');icon.append(path);confirmButton.prepend(icon);const finish=value=>{dialog.close();dialog.remove();previousFocus?.focus?.({preventScroll:true});resolve(value);};dialog.querySelector('[data-cancel]').onclick=()=>finish(false);const opened=performance.now();dialog.querySelector('[data-confirm]').onclick=event=>{/* The second click of a double click on what opened this question is not an answer. */if(event.detail<2||!showCancel||performance.now()-opened>1000)finish(true);};dialog.addEventListener('cancel',event=>{event.preventDefault();finish(false);});document.body.append(dialog);dialog.showModal();dialog.querySelector('[data-cancel]').focus();
  if(!showCancel)confirmButton.focus();
 });
 let pendingModernAlert=Promise.resolve();

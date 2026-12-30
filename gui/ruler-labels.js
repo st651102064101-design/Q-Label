@@ -44,8 +44,9 @@
       ?[[start,Math.min(end,paperStart)],[Math.max(start,paperEnd),end]]:[[start,end]];
     for(const [from,to] of ranges){
       if(to<=from)continue;
-      if(axis==='horizontal')context.clearRect(from,offset,to-from,thickness);
-      else context.clearRect(0,from,thickness,to-from);
+      context.fillStyle=STRIP_OUTSIDE;
+      if(axis==='horizontal')context.fillRect(from,offset,to-from,thickness);
+      else context.fillRect(0,from,thickness,to-from);
     }
   }
   function horizontalLabelBandHeight(pad){
@@ -53,11 +54,10 @@
   }
   function horizontal(context,entry,top,pad){
     context.font=FONT;
-    if(entry.onPaper===false)clearOffPaperLabelArea(context,entry,pad,'horizontal',top);
-    else{
-      const band=horizontalLabelBandHeight(pad);
-      paintLabelArea(context,entry,'horizontal',top+(pad-band)/2,band);
-    }
+    // The box behind a number never reaches the dark line under the ruler, on the paper and beside it.
+    const band=horizontalLabelBandHeight(pad);
+    if(entry.onPaper===false)clearOffPaperLabelArea(context,entry,band,'horizontal',top+(pad-band)/2);
+    else paintLabelArea(context,entry,'horizontal',top+(pad-band)/2,band);
     context.fillStyle='#16a34a';
     context.textAlign='center';
     context.textBaseline='middle';
@@ -90,6 +90,11 @@
     const visibleBottom=Math.max(0,Math.min(frameHeight,viewportHeight-top));
     return Math.max(visibleBottom,paperBottom);
   }
+  // Where a millimetre stands on the ruler. The label is painted on whole pixels, and its first and last number meet the painted edges.
+  // Outside the label the exact scale goes on: the rounding of a small label would grow with the distance.
+  function tickPosition(mm,origin,paperLength,labelMm,pxPerMm){
+    return mm<0?origin+mm*pxPerMm:mm<labelMm?origin+mm*paperLength/labelMm:origin+paperLength+(mm-labelMm)*pxPerMm;
+  }
   // Pick a scale-only cadence; viewport clipping must never choose its phase.
   function labelInterval(pixelsPerUnit,minPixels=64){
     if(!Number.isFinite(pixelsPerUnit)||pixelsPerUnit<=0||!Number.isFinite(minPixels)||minPixels<=0)throw new RangeError('Ruler scale and label spacing must be positive');
@@ -102,7 +107,7 @@
   }
   function formatCoordinate(value,decimals=2){const fixed=Number(value).toFixed(decimals);return Number(fixed)===0?(0).toFixed(decimals):fixed;}
   function coordinatePosition(pointer,origin,value,decimals=2){return Number(formatCoordinate(value,decimals))===0?origin:pointer;}
-  const api={labelInterval,isLabelTick,horizontal,horizontalLabelBandHeight,vertical,verticalOrigin,visibleSpan,tickStartIndex,visibleHeight,formatCoordinate,coordinatePosition,paintOffPaperStrip,paintPaperStrip,paintIntersectionCorner,THICKNESS,BACKGROUND,STRIP_OUTSIDE,TICK_STROKE,FONT};
+  const api={labelInterval,isLabelTick,tickPosition,horizontal,horizontalLabelBandHeight,vertical,verticalOrigin,visibleSpan,tickStartIndex,visibleHeight,formatCoordinate,coordinatePosition,paintOffPaperStrip,paintPaperStrip,paintIntersectionCorner,THICKNESS,BACKGROUND,STRIP_OUTSIDE,TICK_STROKE,FONT};
   if(typeof module!=='undefined')module.exports=api;
   root.RulerLabels=api;
 })(typeof window!=='undefined'?window:globalThis);

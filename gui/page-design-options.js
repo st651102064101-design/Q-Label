@@ -110,7 +110,7 @@
     event.stopImmediatePropagation();if(!editing)return;readEditorIntoDraft();const wasLandscape=String(editing.page_orientation||'normal').startsWith('landscape');pushSnapshot();const selected=orientation.value,landscape=selected.startsWith('landscape'),p=editing.page;
     if(landscape!==wasLandscape){
       PageDesignOptions.rotateTemplateLayout(editing,!landscape);
-      const page=editing.page;if(page?.enabled){[page.width_mm,page.height_mm]=[page.height_mm,page.width_mm];[page.rows,page.columns]=[page.columns,page.rows];[page.left_mm,page.top_mm]=[page.top_mm,page.left_mm];[page.right_mm,page.bottom_mm]=[page.bottom_mm,page.right_mm];[page.gap_x_mm,page.gap_y_mm]=[page.gap_y_mm,page.gap_x_mm];}
+      const page=editing.page;if(page?.enabled){[page.width_mm,page.height_mm]=[page.height_mm,page.width_mm];[page.rows,page.columns]=[page.columns,page.rows];[page.left_mm,page.top_mm]=[page.top_mm,page.left_mm];[page.right_mm,page.bottom_mm]=[page.bottom_mm,page.right_mm];const calculated=pageGapKey(page)===calculatedGapKey;[page.gap_x_mm,page.gap_y_mm]=[page.gap_y_mm,page.gap_x_mm];if(calculated)calculatedGapKey=pageGapKey(page);}
     }
     editing.page_orientation=selected;editing.print_orientation=selected.includes('inverted')?'inverted':'normal';refreshEditorUI();orientation.value=selected;drawEditorCanvas();touchEditor();
     // This handler stops the event before the dialog's own preview listener runs, so redraw the paper preview explicitly.

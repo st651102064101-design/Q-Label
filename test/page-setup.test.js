@@ -236,6 +236,86 @@ test('labels that share the whole paper keep their gap when Set Manually is tick
   await h.set('pageCols',3);assert.equal(w.el('pageGapManual').checked,true);assert.equal(w.editing.page.gap_x_mm,3);assert.equal(w.editing.width_mm,23);h.close();
 });
 
+// Labels of a fixed size on a sheet, and numbers as a user types them: the field has the focus and every digit is an input of its own.
+async function fixedLabels(label,page){const h=await harness(),w=h.w;Object.assign(w.editing,label);Object.assign(w.editing.page,{width_mm:120,height_mm:80,manual_template:true,manual_gap:true,...page});w.refreshEditorUI();w.el('pageSetupOpen').click();await h.tab('Layout');return h;}
+async function typeNumber(h,id,text,wait=0){const input=h.w.el(id);input.focus();for(let i=1;i<=text.length;i++){await h.set(id,text.slice(0,i));if(wait)await new Promise(resolve=>setTimeout(resolve,wait));}}
+function leave(h,id){h.w.el(id).dispatchEvent(new h.w.Event('change',{bubbles:true}));h.w.el(id).blur();}
+const layoutOf=w=>[w.editing.page.rows,w.editing.page.columns,...[w.editing.page.gap_x_mm,w.editing.page.gap_y_mm,w.editing.width_mm,w.editing.height_mm].map(value=>Math.round(value*1000)/1000)];
+
+test('Cancel brings back a typed gap of 0, also when the calculated gap was 0 a moment ago',async()=>{
+  const h=await fixedLabels({width_mm:50,height_mm:80},{columns:2}),w=h.w;
+  await typeNumber(h,'pageCols','10');leave(h,'pageCols');assert.equal(w.editing.page.columns,10);w.el('setupCancel').click();await tick();await tick();
+  w.readEditorIntoDraft();assert.deepEqual([...layoutOf(w),w.editing.page.manual_gap],[1,2,0,0,50,80,true]);h.close();
+});
+
+test('Cancel and Escape also drop the number in the field that still has the cursor',async()=>{
+  for(const cancel of [w=>w.el('setupCancel').click(),w=>w.el('pageSetupDialog').dispatchEvent(new w.Event('cancel',{cancelable:true}))]){
+    const h=await fixedLabels({width_mm:30,height_mm:80},{columns:3,left_mm:6,gap_x_mm:5}),w=h.w;await typeNumber(h,'pageLeft','3');assert.equal(w.editing.page.left_mm,3);cancel(w);await tick();await tick();
+    assert.equal(w.el('pageSetupDialog').open,false);w.readEditorIntoDraft();assert.equal(w.editing.page.left_mm,6);h.close();
+  }
+});
+
+test('the gap that ticked itself follows a new paper size, although the first digits leave no room',async()=>{
+  for(const focus of [false,true])for(const [size,count,digits,label,page,key,expected] of [
+    ['pageW','pageCols','150',{width_mm:30,height_mm:80},{columns:2,left_mm:6,right_mm:6,gap_x_mm:48,manual_gap:false},'gap_x_mm',[9,24]],
+    ['pageH','pageRows','100',{width_mm:120,height_mm:20},{rows:2,top_mm:2,gap_y_mm:38,manual_gap:false},'gap_y_mm',[9,19]]]){
+    const h=await fixedLabels(label,page),w=h.w,where=size+(focus?' with':' without')+' the focus';await h.set(count,3);assert.equal(w.editing.page[key],expected[0],where);
+    if(focus)w.el(size).focus();for(let i=1;i<=digits.length;i++)await h.set(size,digits.slice(0,i));if(focus)leave(h,size);
+    assert.equal(w.editing.page[key],expected[1],where);assert.equal(w.el(key==='gap_x_mm'?'pageGapX':'pageGapY').value,expected[1]+'.00',where);
+    await h.set(size==='pageW'?'pageLeft':'pageTop',size==='pageW'?8:4);assert.equal(w.editing.page[key],expected[1]-1,where+': and still follows a margin');h.close();
+  }
+  // A size that leaves no room is refused; the gap field shows the gap of the label, so the next edit does not take 0 for a typed gap.
+  const h=await fixedLabels({width_mm:30,height_mm:80},{columns:2,left_mm:6,right_mm:6,gap_x_mm:48,manual_gap:false});await h.set('pageCols',3);await h.set('pageW',1);assert.equal(h.w.el('pageGapX').value,'9.00');h.close();
+});
+
+test('a label of an old version that has no manual_gap entry keeps its gap',async()=>{
+  const h=await harness(),w=h.w;Object.assign(w.editing,{width_mm:30,height_mm:80});w.editing.page={...w.editing.page,manual_template:true,columns:3,width_mm:120,height_mm:80,gap_x_mm:3};delete w.editing.page.manual_gap;
+  w.refreshEditorUI();assert.equal(w.el('pageGapManual').checked,true);w.readEditorIntoDraft();assert.deepEqual([w.editing.page.gap_x_mm,w.editing.page.manual_gap],[3,true]);
+  w.editing.page.manual_gap=false;w.refreshEditorUI();w.readEditorIntoDraft();assert.equal(w.editing.page.gap_x_mm,15,'a label that says it has calculated gaps still gets them');h.close();
+});
+
+test('a refused number brings back the layout from before the typing, not its first digits',async()=>{
+  for(const [id,text,page,expected,shown] of [['pageGapX','90',{gap_x_mm:15},['gap_x_mm',15],'90'],['pageLeft','100',{left_mm:20,gap_x_mm:5},['left_mm',20],'20.00'],['edW','50',{gap_x_mm:5},['width_mm',30],'30.00']]){
+    const h=await fixedLabels({width_mm:30,height_mm:80},{columns:3,...page}),w=h.w;let message='';w.alertAction=async request=>{message=request.title;};
+    await typeNumber(h,id,text,id==='edW'?140:0);const [key,value]=expected;assert.equal(message,'Does not fit the paper',id);assert.equal((id==='edW'?w.editing:w.editing.page)[key],value,id);assert.equal(w.el(id).value,shown,id);
+    leave(h,id);h.close();
+  }
+  const h=await fixedLabels({width_mm:30,height_mm:80},{columns:2,gap_x_mm:60,manual_gap:false}),w=h.w;await h.set('pageCols',3);assert.equal(w.editing.page.gap_x_mm,15);
+  await typeNumber(h,'pageGapX','90');leave(h,'pageGapX');await typeNumber(h,'pageLeft','6');assert.deepEqual([w.editing.page.left_mm,w.editing.page.gap_x_mm],[6,12],'a refused gap was never typed, so the gap still follows');h.close();
+});
+
+test('every step of the arrow keys is an edit of its own: the limit keeps the last step that fits',async()=>{
+  const h=await fixedLabels({width_mm:30,height_mm:80},{columns:3,left_mm:18,gap_x_mm:5}),w=h.w;w.el('pageLeft').focus();
+  for(const value of [19,20,21]){await h.set('pageLeft',value);w.el('pageLeft').dispatchEvent(new w.Event('change',{bubbles:true}));}
+  assert.equal(w.editing.page.left_mm,20);h.close();
+});
+
+test('10 rows or 12 columns can be typed: the 1 on the way does not make the label as large as the sheet',async()=>{
+  const tall={width_mm:110,height_mm:290,left_mm:5,right_mm:5,top_mm:5,bottom_mm:5},label={width_mm:100,height_mm:20};
+  for(const [name,id,text,size,page,expected] of [
+    ['a typed gap','pageRows','10',label,{...tall,rows:2,gap_x_mm:5,gap_y_mm:5},[10,1,5,5,100,20]],
+    ['a calculated gap','pageRows','10',label,{...tall,rows:2,gap_y_mm:240,manual_gap:false},[10,1,8.889,8.889,100,20]],
+    ['typed gaps in both directions','pageRows','10',{width_mm:20,height_mm:20},{...tall,rows:2,columns:3,gap_x_mm:3,gap_y_mm:8},[10,3,3,8,20,20]],
+    ['one row','pageCols','12',{width_mm:20,height_mm:100},{width_mm:290,height_mm:110,left_mm:5,right_mm:5,top_mm:5,bottom_mm:5,columns:2,gap_x_mm:3,gap_y_mm:3},[1,12,3,3,20,100]]]){
+    const h=await fixedLabels(size,page);await typeNumber(h,id,text);assert.deepEqual(layoutOf(h.w),expected,name);assert.equal(h.w.el('edW').value,expected[4]+'.00',name);assert.equal(h.w.el('pageGapManual').checked,true,name);leave(h,id);h.w.readEditorIntoDraft();assert.deepEqual(layoutOf(h.w),expected,name+' after leaving the field');h.close();
+  }
+  const h=await fixedLabels(label,{...tall,rows:2,gap_y_mm:240,manual_gap:false}),w=h.w;await typeNumber(h,'pageRows','1');leave(h,'pageRows');assert.deepEqual(layoutOf(w).slice(4),[100,280],'one row and one column are still the whole sheet');
+  await typeNumber(h,'pageRows','2');assert.equal(w.editing.height_mm,280,'and a later number starts from there');h.close();
+});
+
+test('a click into the gap field types nothing, so the gap still follows',async()=>{
+  const h=await fixedLabels({width_mm:30,height_mm:80},{columns:2,gap_x_mm:60,manual_gap:false}),w=h.w;await h.set('pageCols',3);
+  w.el('pageGapX').focus();w.readEditorIntoDraft();w.el('pageGapX').blur();await typeNumber(h,'pageLeft','6');assert.deepEqual([w.editing.page.left_mm,w.editing.page.gap_x_mm],[6,12]);leave(h,'pageLeft');
+  await typeNumber(h,'pageGapX','12.00');leave(h,'pageGapX');await typeNumber(h,'pageLeft','3');assert.deepEqual([w.editing.page.left_mm,w.editing.page.gap_x_mm],[3,12],'the same number typed is a typed gap');h.close();
+});
+
+test('Landscape turns the gaps: one that nobody typed still follows, a typed one stays',async()=>{
+  const turn=async h=>{h.w.el('setupOrientation').value='landscape';h.w.el('setupOrientation').dispatchEvent(new h.w.Event('change',{bubbles:true}));await tick();},gaps=w=>[w.editing.page.gap_x_mm,w.editing.page.gap_y_mm];
+  let h=await fixedLabels({width_mm:30,height_mm:20},{rows:2,columns:2,gap_x_mm:60,gap_y_mm:40,manual_gap:false});await h.set('pageCols',3);assert.deepEqual(gaps(h.w),[15,40]);await turn(h);assert.deepEqual(gaps(h.w),[40,15]);
+  await h.set('pageLeft',6);assert.deepEqual([h.w.editing.page.left_mm,...gaps(h.w)],[6,34,15]);h.close();
+  h=await fixedLabels({width_mm:30,height_mm:20},{rows:2,columns:2,gap_x_mm:0,gap_y_mm:5});await turn(h);h.w.readEditorIntoDraft();assert.deepEqual(gaps(h.w),[5,0]);h.close();
+});
+
 test('all Page Setup tabs show solid label edges independently of Print borders',async()=>{
   const h=await harness(),w=h.w,target=h.preview();
   const tabs=['Stock','Page','Layout','Shape','Printing Order','Templates','Background'];
@@ -644,7 +724,13 @@ test('Templates: a × after every saved label deletes it after a question; the o
   await press('Gone');assert.match(asked.at(-1).message,/no longer exists/);assert.deepEqual(purged,['gone.qlabel']);assert.equal(reloads,1);assert.deepEqual(names(),['Original']);
   assert.equal(w.el('pageSetupDialog').open,true,'Page Setup stays open');assert.equal(w.editing.name,'Original','the open label is not touched');assert.equal(w.el('setupTemplateSelect').value,'original.json');
   templates.push({file:'locked.json',name:'Locked',editable:true});result={ok:false,error:'File is locked'};w.el('pageSetupOpen').click();await tick();assert.equal(w.document.querySelector('.svg-select-list'),null,'opening Page Setup starts with a closed list');
-  button.click();await press('Locked');assert.match(w.alerted,/File is locked/);assert.deepEqual(names(),['Original','Locked']);h.close();
+  button.click();await press('Locked');assert.match(w.alerted,/File is locked/);assert.deepEqual(names(),['Original','Locked']);
+  let closeMessage;w.alertAction=request=>{w.alerted=request.message;return new Promise(done=>{closeMessage=done;});};w.alerted='';await press('Locked');assert.match(w.alerted,/File is locked/);assert.deepEqual(names(),[],'the list waits until the message is closed');
+  closeMessage();await tick();assert.deepEqual(names(),['Original','Locked']);assert.equal(w.document.activeElement.textContent.trim(),'Locked','then the keys go to the list');delete w.alertAction;
+  result={ok:false,error:'Template not found.'};w.reloadTemplates=async()=>drop('locked.json');await press('Locked');assert.deepEqual(names(),['Original'],'a label whose file is gone leaves the list');
+  result={ok:true};w.reloadTemplates=async()=>{};templates.push({file:'late.json',name:'Late',editable:true},{file:'a.json',name:'Twin',editable:true},{file:'a - Copy.json',name:'Twin',editable:true});w.el('pageSetupOpen').click();await tick();button.click();
+  drop('late.json');const before=asked.length;await press('Late');assert.equal(asked.length,before,'no question about a label that is not there any more');assert.deepEqual(names(),['Original','Twin','Twin']);
+  await press('Twin');assert.equal(asked.at(-1).message,'Delete “Twin” (a.json) permanently?','two labels with the same name: the question names the file');h.close();
 });
 test('stock sub-tabs and guide panels hide when another Page Setup tab is active',async()=>{
   const h=await harness();

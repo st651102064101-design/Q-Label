@@ -1,0 +1,47 @@
+'use strict';
+// A 2 x 1 inch label, 1 row, 2 columns, gap 0.3 inch: the rulers and the pointer value measure the label, also after View > Show gap was clicked,
+// and the left ruler keeps nothing of the picture before that click. On a sheet of small labels the numbers far from the first label stay right,
+// and the numbers outside the paper do not interrupt the dark line of the ruler.
+// Run: NODE_OPTIONS=--require=./test/helpers/isolated-electron.cjs electron test/ruler-gap-scale-runtime.js
+const {app}=require('electron'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
+app.commandLine.appendSwitch('force-device-scale-factor','1');app.setPath('appData',fs.mkdtempSync(path.join(os.tmpdir(),'qlabel-ruler-gap-')));
+const timer=setTimeout(()=>{console.error('Ruler gap scale timed out');app.exit(1);},50000);let started=false;
+app.on('browser-window-created',(_event,win)=>{win.webContents.setBackgroundThrottling(false);win.webContents.on('did-finish-load',async()=>{try{
+  const run=code=>win.webContents.executeJavaScript(code),pause=ms=>new Promise(done=>setTimeout(done,ms));
+  if(started||!await run("typeof appInitializing!=='undefined'"))return;started=true;win.setSize(1280,800);
+  const click=async code=>{const at=await run(`(()=>{const node=${code};if(!node)return null;const r=node.getBoundingClientRect(),x=Math.round(r.left+r.width/2),y=Math.round(r.top+r.height/2);return r.width&&node.contains(document.elementFromPoint(x,y))?{x,y}:null;})()`);if(!at)return false;for(const type of ['mouseMove','mouseDown','mouseUp'])win.webContents.sendInputEvent({type,...at,...(type==='mouseMove'?{}:{button:'left',clickCount:1})});await pause(150);return true;};
+  await run(`(async()=>{while(appInitializing)await new Promise(done=>setTimeout(done,30));hideProjectHome();autoSaveEnabled=false;editorGrid.show=false;RulerVisibility.applyRulerVisibility(true);settings.unit='in';
+    editing={name:'Ruler gap',width_mm:50.8,height_mm:25.4,dpi:203,unit:'in',margin_mm:{left:0,top:0},elements:[],values:{},page:{enabled:true,width_mm:109.22,height_mm:25.4,rows:1,columns:2,top_mm:0,bottom_mm:0,left_mm:0,right_mm:0,gap_x_mm:7.62,gap_y_mm:0,manual_template:false,manual_gap:true}};
+    const across=RulerLabels.horizontal,down=RulerLabels.vertical;window.R={};RulerLabels.horizontal=(context,entry,top,pad)=>{R['x'+entry.label]=entry.pos;across(context,entry,top,pad);};RulerLabels.vertical=(context,entry,pad)=>{R['y'+entry.label]=entry.pos;down(context,entry,pad);};
+    drawEditorCanvas();fitPreviewPage();})()`);
+  // The white label in the picture, measured with the distance between the ruler numbers 0 and 1.
+  const read=async()=>{await pause(400);await run('R={};drawPreviewRuler()');const g=await run("(()=>{const frame=el('previewFrame'),r=frame.getBoundingClientRect();return {R,x:r.left+frame.clientLeft,y:r.top+frame.clientTop};})()"),image=await win.webContents.capturePage(),bits=image.toBitmap(),width=image.getSize().width,white=(x,y)=>[0,1,2].every(c=>bits[(y*width+x)*4+c]>250);
+    const x=Math.round(g.x+g.R.x0)+20,y=Math.round(g.y+g.R.y0)+20;let left=x,right=x,top=y,bottom=y;while(white(left-1,y))left--;while(white(right+1,y))right++;while(white(x,top-1))top--;while(white(x,bottom+1))bottom++;
+    win.webContents.sendInputEvent({type:'mouseMove',x:right,y:bottom});await pause(250);const pointer=await run("[...document.querySelectorAll('#rulerPointerMarkers [data-value]')].map(node=>parseFloat(node.textContent))");
+    return {width:(right+1-left)/(g.R.x1-g.R.x0),height:(bottom+1-top)/(g.R.y1-g.R.y0),pointer};};
+  const hidden=await read(),tab=await click("[...document.querySelectorAll('[role=tab]')].find(node=>node.textContent.trim()==='View')"),shown=await click("[...document.querySelectorAll('button')].find(node=>node.title==='Show gap')"),gap=await read();
+  // The same ruler on a new canvas: every pixel must be equal.
+  const stale=await run(`(()=>{const pixels=()=>{const ruler=document.getElementById('previewLeftRuler');return {width:ruler.width,height:ruler.height,data:ruler.getContext('2d').getImageData(0,0,ruler.width,ruler.height).data};},used=pixels();document.getElementById('previewLeftRuler').remove();drawPreviewRuler();const fresh=pixels(),columns=new Set();let count=0;
+    for(let i=0;i<used.data.length;i+=4)if([0,1,2,3].some(c=>used.data[i+c]!==fresh.data[i+c])){count++;columns.add(i/4%used.width);}return {size:[used.width,used.height,fresh.width,fresh.height],count,columns:[...columns]};})()`);
+  console.log(JSON.stringify({hidden,gap,stale}));assert.deepEqual([tab,shown],[true,true],'View > Show gap can be clicked');
+  for(const [name,size] of Object.entries({hidden,gap}))assert.ok(Math.abs(size.width-2)<.03&&Math.abs(size.height-1)<.03&&size.pointer.length===2&&size.pointer.some(value=>Math.abs(value-2)<.05)&&size.pointer.some(value=>Math.abs(value-1)<.05),'the rulers do not measure a 2 x 1 inch label with the gap '+(name==='gap'?'shown':'hidden')+': '+JSON.stringify(size));
+  assert.equal(stale.count,0,'the left ruler still shows pixels of the former paper position: '+JSON.stringify(stale));
+  // Sheets of 4 x 10 labels of 25 x 10 mm and 2 x 3 labels of 50 x 40 mm at several zoom steps: every drawn number stands at its millimetre of the sheet,
+  // and the last one of the label exactly on the paper edge.
+  const far=await run(`(async()=>{settings.unit='mm';const N=[],ends=[],off=[],across=RulerLabels.horizontal,down=RulerLabels.vertical;let all=0;RulerLabels.horizontal=(context,entry,top,pad)=>{N.push(['x',entry]);across(context,entry,top,pad);};RulerLabels.vertical=(context,entry,pad)=>{N.push(['y',entry]);down(context,entry,pad);};
+    for(const [w,h,columns,rows] of [[25,10,4,10],[50,40,2,3]]){editing={name:'Sheet',width_mm:w,height_mm:h,dpi:203,unit:'mm',margin_mm:{left:0,top:0},elements:[],values:{},page:{enabled:true,width_mm:w*columns+3*columns+1,height_mm:h*rows+3*rows+1,rows,columns,top_mm:2,bottom_mm:2,left_mm:2,right_mm:2,gap_x_mm:3,gap_y_mm:3,manual_template:true,manual_gap:true}};
+    drawEditorCanvas();fitPreviewPage();await new Promise(done=>setTimeout(done,200));const frame=el('previewFrame'),wrap=frame.querySelector('.canvaswrap'),fit=previewZoom;
+    for(const step of [.6,.7,.8,.9,1,1.1,1.25,1.4]){previewZoom=previewZoomTarget=fit*step;sizePreviewCanvas(frame,wrap,wrap.querySelector('svg'));N.length=0;drawPreviewRuler();const m=wrap.querySelector('svg').getScreenCTM(),box=frame.getBoundingClientRect();
+      for(const [axis,entry] of N){const value=Number(entry.label),x=axis==='x',place=entry.pos+(x?box.left+frame.clientLeft:box.top+frame.clientTop),want=(x?m.e:m.f)+value*(x?m.a:m.d);all++;if(Math.abs(place-want)>1.01)off.push([axis,value,step,Math.round((place-want)*10)/10]);if(value===(x?w:h))ends.push(entry.onPaper&&Math.abs(entry.pos-entry.paperEnd)<1e-6);}}}
+    return {all,off:off.length,worst:off.sort((a,b)=>Math.abs(b[3])-Math.abs(a[3])).slice(0,3),ends:ends.length,wrong:ends.filter(end=>!end).length};})()`);
+  console.log(JSON.stringify(far));assert.ok(far.all>40&&far.ends>0);assert.deepEqual([far.off,far.wrong],[0,0],'ruler numbers beside their millimetre: '+JSON.stringify(far));
+  // The dark line under the top ruler, from the start of the ruler to the paper, and the right edge of the left ruler.
+  await run("(async()=>{editing={name:'Line',width_mm:50.8,height_mm:25.4,dpi:203,unit:'mm',margin_mm:{left:0,top:0},elements:[],values:{}};editorGapVisible=false;drawEditorCanvas();fitPreviewPage();previewZoom=previewZoomTarget=.6;const frame=el('previewFrame'),wrap=frame.querySelector('.canvaswrap');sizePreviewCanvas(frame,wrap,wrap.querySelector('svg'));drawPreviewRuler();})()");await pause(400);
+  const strip=await run("(()=>{const frame=el('previewFrame'),r=frame.getBoundingClientRect(),paper=previewPaperFrameRect(frame,frame.querySelector('.canvaswrap > svg')),ruler=el('previewRuler'),left=document.getElementById('previewLeftRuler'),from=Math.ceil(Number(ruler.dataset.pointerTop))+2,edge=left.getContext('2d').getImageData(left.width-1,from,1,left.height-from-20).data;let thin=0;for(let i=3;i<edge.length;i+=4)if(edge[i]<255)thin++;return {x:r.left+frame.clientLeft,line:Math.floor(r.top+frame.clientTop+Number(ruler.dataset.pointerTop)+RulerLabels.THICKNESS),from:Number(ruler.dataset.pointerLeft)+2,to:paper.left-2,end:paper.left+paper.width+2,view:frame.clientWidth-40,thin};})()");
+  const image=await win.webContents.capturePage(),bits=image.toBitmap(),width=image.getSize().width,shades=(from,to)=>{const found=[];for(let x=Math.ceil(strip.x+from);x<strip.x+to;x++)found.push(bits[(strip.line*width+x)*4+2]);return [Math.min(...found),Math.max(...found)];},before=shades(strip.from,strip.to),after=shades(strip.end,strip.view);
+  console.log(JSON.stringify({strip,before,after}));assert.ok(strip.to-strip.from>120&&strip.view-strip.end>120,'numbers outside the paper are visible on both sides');
+  // One step of difference is the rounding of the graphics card; a number that covered the line made it 70 steps lighter.
+  assert.deepEqual([before[1]-before[0]<4,after[1]-after[0]<4,before[1]<120,strip.thin],[true,true,true,0],'the line of the ruler is interrupted, or its right edge is half transparent: '+JSON.stringify({before,after,thin:strip.thin}));
+  console.log('PASS ruler with the gap shown');clearTimeout(timer);app.exit(0);
+}catch(error){console.error(error.stack||error);clearTimeout(timer);app.exit(1);}});});
+require('../gui/main');
