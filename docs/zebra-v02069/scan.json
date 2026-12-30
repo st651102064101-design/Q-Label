@@ -1,0 +1,38 @@
+[
+  {
+    "type": "barcode128",
+    "expected": "BOX-001",
+    "actual": "BOX-001",
+    "ok": true
+  },
+  {
+    "type": "barcode128",
+    "expected": "BOX-002",
+    "actual": "BOX-002",
+    "ok": true
+  },
+  {
+    "type": "ean13",
+    "expected": "4006381333931",
+    "actual": "4006381333931",
+    "ok": true
+  },
+  {
+    "type": "ean13",
+    "expected": "5901234123457",
+    "actual": "5901234123457",
+    "ok": true
+  },
+  {
+    "type": "qrcode",
+    "expected": "BOX-001",
+    "actual": "BOX-001",
+    "ok": true
+  },
+  {
+    "type": "qrcode",
+    "expected": "BOX-002",
+    "actual": "BOX-002",
+    "ok": true
+  }
+]

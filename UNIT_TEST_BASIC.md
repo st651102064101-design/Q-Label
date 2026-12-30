@@ -1,3 +1,9 @@
+## Zebra v0.2069
+
+- `test/record-template-preflight.test.js` ตรวจ Preflight จากฉลากต้นฉบับเมื่อแต่ละระเบียนใช้ภาพที่เรนเดอร์ไว้
+- `test/zebra-gesture-matrix-runtime.js` ตรวจลากขอบข้อความห้าแนวและ QR สี่มุมใน Electron
+- `test/zebra-full-label-scan-runtime.js` ถอดรหัสภาพ Preview ทั้งฉลากจากสามชนิดบาร์โค้ด
+
 ## Zebra v0.2068
 
 - `test/zebra-preflight.test.js` ตรวจขอบพื้นที่พิมพ์ ระยะว่างบาร์โค้ด ข้อมูลระเบียน การปัดจุดพิมพ์ Thermal Method และ Backfeed

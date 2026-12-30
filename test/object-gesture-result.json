@@ -14,9 +14,9 @@
       "unrelatedNodePreserved": true,
       "medianMs": 8.300000000000182,
       "p95Ms": 8.400000000000546,
-      "averageHz": 119.20953676294101,
-      "frameWorkP95Ms": 0.7999999970197678,
-      "maxFrameWorkMs": 9.400000005960464,
+      "averageHz": 119.19999999999999,
+      "frameWorkP95Ms": 0.7000000029802322,
+      "maxFrameWorkMs": 2.5999999940395355,
       "finalWidth": 18,
       "finalX": 15
     },
@@ -29,8 +29,8 @@
       "medianMs": 8.300000000000182,
       "p95Ms": 8.400000000000546,
       "averageHz": 119.99677860997022,
-      "frameWorkP95Ms": 0.5,
-      "maxFrameWorkMs": 1,
+      "frameWorkP95Ms": 0.7000000029802322,
+      "maxFrameWorkMs": 1.2000000029802322,
       "finalX": 15.299193216924365
     },
     {
@@ -41,9 +41,9 @@
       "unrelatedNodePreserved": true,
       "medianMs": 8.300000000000182,
       "p95Ms": 8.400000000001455,
-      "averageHz": 120.00644329896903,
-      "frameWorkP95Ms": 0.5999999940395355,
-      "maxFrameWorkMs": 4.0999999940395355,
+      "averageHz": 119.20953676294098,
+      "frameWorkP95Ms": 0.7000000029802322,
+      "maxFrameWorkMs": 11,
       "finalWidth": 32,
       "finalX": 52.281553059444335
     },
@@ -53,11 +53,11 @@
       "bakes": 0,
       "scenePreserved": true,
       "unrelatedNodePreserved": true,
-      "medianMs": 8.299999999999272,
+      "medianMs": 8.300000000001091,
       "p95Ms": 8.400000000001455,
-      "averageHz": 119.99677860997012,
-      "frameWorkP95Ms": 0.3999999910593033,
-      "maxFrameWorkMs": 2.199999988079071,
+      "averageHz": 119.9967786099703,
+      "frameWorkP95Ms": 0.5999999940395355,
+      "maxFrameWorkMs": 5.100000008940697,
       "finalWidth": 25.299999999999997,
       "finalX": 8
     },
@@ -69,9 +69,9 @@
       "unrelatedNodePreserved": true,
       "medianMs": 8.300000000001091,
       "p95Ms": 8.400000000001455,
-      "averageHz": 120.00644329896922,
+      "averageHz": 120.00644329896903,
       "frameWorkP95Ms": 0.4000000059604645,
-      "maxFrameWorkMs": 1.5999999940395355,
+      "maxFrameWorkMs": 2.7999999970197678,
       "finalX": 8.006088536721492
     },
     {
@@ -83,9 +83,9 @@
       "tableGeometryMatchesFullRender": true,
       "medianMs": 8.300000000001091,
       "p95Ms": 8.400000000001455,
-      "averageHz": 117.62848346096148,
-      "frameWorkP95Ms": 1.7000000029802322,
-      "maxFrameWorkMs": 18.900000005960464,
+      "averageHz": 120.00644329896903,
+      "frameWorkP95Ms": 1.5999999940395355,
+      "maxFrameWorkMs": 8.700000002980232,
       "finalWidth": 39.3,
       "finalX": 45
     },
@@ -97,19 +97,19 @@
       "unrelatedNodePreserved": true,
       "medianMs": 8.300000000001091,
       "p95Ms": 8.400000000001455,
-      "averageHz": 120.00644329896922,
+      "averageHz": 120.00644329896903,
       "frameWorkP95Ms": 0.4000000059604645,
-      "maxFrameWorkMs": 1.2000000029802322,
+      "maxFrameWorkMs": 4.0999999940395355,
       "finalWidth": 23.282,
       "finalX": 90
     }
   ],
   "idleBefore": {
-    "averageHz": 102.13635202996,
-    "p95Ms": 8.5
+    "averageHz": 92.90802105915145,
+    "p95Ms": 8.400000000000091
   },
   "idleAfter": {
-    "averageHz": 119.98800119988019,
+    "averageHz": 119.012198750372,
     "p95Ms": 8.400000000001455
   }
 }

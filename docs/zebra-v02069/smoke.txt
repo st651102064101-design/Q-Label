@@ -1,0 +1,11 @@
+{
+  "version": "0.2069",
+  "nativeImport": true,
+  "objects": 4,
+  "preview": true,
+  "rendered": [
+    "MFR QZ9R4",
+    "SER 0000042",
+    "[)><RS>12<GS>\u001dMFRQZ9R4\u001dSER0000042\u001e\u0004"
+  ]
+}

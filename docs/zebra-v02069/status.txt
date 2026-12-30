@@ -1,0 +1,18 @@
+✔ reads printer dots and resolution without feeding or printing (3.711ms)
+✔ rejects overridden or invalid readings instead of remembering guesses (1.1708ms)
+✔ derives media mode capabilities from printer-reported allcv choices (1.9779ms)
+✔ remembered profile wins over stale document height, manual mode persists (10.8257ms)
+✔ RAW query waits for fragmented quoted responses (49.5329ms)
+✔ Zebra host status distinguishes all four faults and preserves raw fields (2.5429ms)
+✔ Incomplete replies and timeouts are unknown, refused connections are disconnected (1.9469ms)
+✔ Multiple records round trip through rendered Code 128, EAN-13 and QR pixels (452.5107ms)
+✔ Edge diagnostic produces a single simulated label with four inset boxes (2.7698ms)
+✔ Per-job speed and darkness compare two jobs without persisting printer changes (44.1972ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 658.756

@@ -1,6 +1,6 @@
 {
-  "timestamp": "2026-12-29T09:17:43.815Z",
-  "version": "0.2068",
+  "timestamp": "2026-12-29T09:28:43.726Z",
+  "version": "0.2069",
   "command": "npm run test:basic",
   "unitFiles": [
     "test/a4a-native-package.test.js",
@@ -269,6 +269,7 @@
     "test/qr-preview.test.js",
     "test/rea-alternatives.test.js",
     "test/recent-thumbnails.test.js",
+    "test/record-template-preflight.test.js",
     "test/renderer-dialog-bridge.test.js",
     "test/rfid-encoder.test.js",
     "test/ribbon-action-icons.test.js",
@@ -673,6 +674,7 @@
         "test/qr-preview.test.js",
         "test/rea-alternatives.test.js",
         "test/recent-thumbnails.test.js",
+        "test/record-template-preflight.test.js",
         "test/renderer-dialog-bridge.test.js",
         "test/rfid-encoder.test.js",
         "test/ribbon-action-icons.test.js",
@@ -800,10 +802,10 @@
       ],
       "exitCode": 0,
       "signal": null,
-      "durationMs": 253978,
+      "durationMs": 265384,
       "counts": {
-        "tests": 2910,
-        "pass": 2910,
+        "tests": 2911,
+        "pass": 2911,
         "fail": 0,
         "cancelled": 0,
         "skipped": 0,
@@ -818,7 +820,7 @@
       ],
       "exitCode": 0,
       "signal": null,
-      "durationMs": 170,
+      "durationMs": 158,
       "counts": {},
       "passed": true
     },
@@ -829,7 +831,7 @@
       ],
       "exitCode": 0,
       "signal": null,
-      "durationMs": 427,
+      "durationMs": 429,
       "counts": {},
       "passed": true
     },
@@ -840,7 +842,7 @@
       ],
       "exitCode": 0,
       "signal": null,
-      "durationMs": 185,
+      "durationMs": 170,
       "counts": {},
       "passed": true
     }
